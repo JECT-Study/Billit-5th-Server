@@ -10,6 +10,7 @@ import com.ject.module.expense.implement.ExpenseCalculator
 import com.ject.module.expense.implement.ExpenseCreator
 import com.ject.module.expense.implement.ExpenseDetailReader
 import com.ject.module.expense.implement.ExpenseEditValidator
+import com.ject.module.expense.implement.ExpenseRateSnapshotValidator
 import com.ject.module.expense.implement.ExpenseShareValidator
 import com.ject.module.trip.domain.TripRepository
 import org.springframework.stereotype.Service
@@ -29,6 +30,7 @@ class UpdateExpenseUseCase(
     private val expenseRepository: ExpenseRepository,
     private val expenseEditValidator: ExpenseEditValidator,
     private val expenseShareValidator: ExpenseShareValidator,
+    private val expenseRateSnapshotValidator: ExpenseRateSnapshotValidator,
     private val expenseCalculator: ExpenseCalculator,
     private val expenseCreator: ExpenseCreator,
     private val expenseDetailReader: ExpenseDetailReader,
@@ -38,14 +40,15 @@ class UpdateExpenseUseCase(
      * 1. 요청 권한은 [ExpenseEditValidator]를 따릅니다.
      * 2. 분배 방식과 부담자 입력의 조합, 결제자와 부담자의 참여 상태는 [ExpenseShareValidator]를 따릅니다.
      *    수정 전 지출의 결제자와 부담자는 여행을 나갔거나 탈퇴했어도 그대로 둘 수 있습니다.
-     * 3. 금액 검증과 부담액 계산은 생성과 같이 [ExpenseCalculator]를 따릅니다.
-     * 4. 요청한 회원의 잠금이고 토큰이 같으며 만료 전이고, 정산이 점유하지 않은 지출만 조건부 UPDATE로 바꿉니다.
+     * 3. 환율 제공 기관과 기준일은 생성과 같이 [ExpenseRateSnapshotValidator]를 따릅니다.
+     * 4. 금액 검증과 부담액 계산은 생성과 같이 [ExpenseCalculator]를 따릅니다.
+     * 5. 요청한 회원의 잠금이고 토큰이 같으며 만료 전이고, 정산이 점유하지 않은 지출만 조건부 UPDATE로 바꿉니다.
      *    바꾸지 못하면 다시 읽어 그 사이 삭제는 404, 정산 점유는 409 `EXPENSE_SETTLEMENT_LOCKED`, 나머지는 409 `EXPENSE_EDIT_LOCK_INVALID`입니다.
-     * 5. 기존 품목, 품목별 부담자와 참여자별 부담액을 모두 지우고 요청한 값으로 다시 저장합니다. 품목 ID는 수정할 때마다 바뀝니다.
-     * 6. 수정 잠금을 해제하고 수정한 지출의 상세를 반환합니다.
+     * 6. 기존 품목, 품목별 부담자와 참여자별 부담액을 모두 지우고 요청한 값으로 다시 저장합니다. 품목 ID는 수정할 때마다 바뀝니다.
+     * 7. 수정 잠금을 해제하고 수정한 지출의 상세를 반환합니다.
      *
      * 지출 갱신으로 얻은 행 잠금을 커밋까지 유지하므로, 같은 지출의 다른 수정과 정산 점유는 이 트랜잭션이 끝난 뒤의 값으로 다시 판단합니다.
-     * 기록자, 지출 생성 고유키와 환율 제공 기관은 바꾸지 않습니다.
+     * 기록자와 지출 생성 고유키는 바꾸지 않습니다.
      */
     @Transactional
     fun update(
@@ -63,6 +66,7 @@ class UpdateExpenseUseCase(
             retainedPayerTripMemberId = expense.payerTripMemberId,
             retainedShareTripMemberIds = expenseRepository.findShareAmounts(expenseId).map { it.tripMemberId }.toSet(),
         )
+        expenseRateSnapshotValidator.validate(command)
         val calculation = expenseCalculator.calculate(command)
 
         val now = clock.instant()

@@ -90,6 +90,8 @@ interface ExpenseJpaRepository : JpaRepository<Expense, Long> {
             e.paymentMethod = :paymentMethod,
             e.exchangeRate = :exchangeRate,
             e.exchangeRateSource = :exchangeRateSource,
+            e.exchangeRateProvider = :exchangeRateProvider,
+            e.exchangeRateBaseDate = :exchangeRateBaseDate,
             e.krwAmount = :krwAmount,
             e.updatedAt = :now
         WHERE e.id = :expenseId AND e.tripId = :tripId AND e.deletedAt IS NULL AND e.settlementId IS NULL
@@ -112,6 +114,8 @@ interface ExpenseJpaRepository : JpaRepository<Expense, Long> {
         @Param("paymentMethod") paymentMethod: PaymentMethod,
         @Param("exchangeRate") exchangeRate: BigDecimal,
         @Param("exchangeRateSource") exchangeRateSource: RateSource,
+        @Param("exchangeRateProvider") exchangeRateProvider: String?,
+        @Param("exchangeRateBaseDate") exchangeRateBaseDate: LocalDate?,
         @Param("krwAmount") krwAmount: Long,
         @Param("now") now: Instant,
     ): Int

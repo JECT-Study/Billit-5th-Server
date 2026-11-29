@@ -43,7 +43,7 @@ class ExpenseDetailReader(
             exchangeRate = expense.exchangeRate,
             exchangeRateSource = expense.exchangeRateSource,
             exchangeRateProvider = expense.exchangeRateProvider,
-            exchangeRateBaseDate = null,
+            exchangeRateBaseDate = expense.exchangeRateBaseDate,
             amountKrw = BigDecimal.valueOf(expense.krwAmount),
             items =
                 expenseRepository.findItems(expenseId).map {
