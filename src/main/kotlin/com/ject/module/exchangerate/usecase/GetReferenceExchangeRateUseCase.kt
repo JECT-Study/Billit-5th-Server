@@ -5,6 +5,7 @@ import com.ject.global.error.CommonErrorCode
 import com.ject.module.exchangerate.domain.ExchangeRateErrorCode
 import com.ject.module.exchangerate.domain.ReferenceExchangeRateRepository
 import com.ject.module.exchangerate.domain.ReferenceExchangeRateResult
+import com.ject.module.exchangerate.domain.ReferenceRateStoragePolicy
 import com.ject.module.exchangerate.usecase.port.ReferenceRateProviderPort
 import org.springframework.stereotype.Service
 import java.math.BigDecimal
@@ -53,12 +54,12 @@ class GetReferenceExchangeRateUseCase(
         }
 
         val published = referenceRateProviderPort.fetch(currency, paidDate)
-        if (published == null || published.baseDate.isBefore(paidDate.minusDays(MAX_FALLBACK_DAYS))) {
+        if (published == null || !ReferenceRateStoragePolicy.isWithinFallbackRange(paidDate, published.baseDate)) {
             throw BusinessException(ExchangeRateErrorCode.NOT_PUBLISHED)
         }
 
         val today = now.atZone(SEOUL).toLocalDate()
-        if (published.baseDate == paidDate || !paidDate.isAfter(today.minusDays(MIN_DAYS_BEFORE_STORING_FALLBACK))) {
+        if (ReferenceRateStoragePolicy.shouldStore(paidDate, published.baseDate, today)) {
             referenceExchangeRateRepository.saveIfAbsent(provider, currency, paidDate, published.baseDate, published.rate, now)
         }
         return result(currency, published.rate, provider, published.baseDate)
@@ -74,7 +75,5 @@ class GetReferenceExchangeRateUseCase(
     companion object {
         private val SEOUL = ZoneId.of("Asia/Seoul")
         private val LATEST_OFFSET = ZoneOffset.ofHours(14)
-        private const val MAX_FALLBACK_DAYS = 7L
-        private const val MIN_DAYS_BEFORE_STORING_FALLBACK = 2L
     }
 }

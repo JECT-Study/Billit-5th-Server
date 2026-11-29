@@ -110,6 +110,8 @@ spring:
 
 Frankfurter URL은 `https://api.frankfurter.dev`, 연결 타임아웃은 2초, 응답 타임아웃은 5초로 클라이언트 구성에 고정합니다.
 
+기준 환율 일일 수집의 실행 주기는 `app.exchange-rate.collection.cron`이며 네 프로필 모두 `0 0 3 * * *`(한국 시각 매일 03:00)입니다. 수집 대상 14일과 수집 실행권 10분은 설정이 아니라 [CollectReferenceExchangeRatesUseCase](../../src/main/kotlin/com/ject/module/exchangerate/usecase/CollectReferenceExchangeRatesUseCase.kt)에 고정합니다. 한 날짜의 수집은 통화 4개를 순서대로 조회하고 요청마다 최대 7초(연결 2초, 응답 5초)가 걸리므로 실행권 10분 안에 끝납니다. 처리 순서와 실패 처리는 [환율 설계서](https://github.com/JECT-Study/Billit-5th-Docs/blob/main/design/exchange-rate.md#기준-환율-일일-수집)를 따릅니다.
+
 `test`는 외부 환경변수를 참조하지 않고 환율 제공 기관을 `ECB`로 고정합니다. 클라이언트 생성 시 외부 요청을 보내지 않습니다. 조회 계약과 실패 처리는 [환율 연동](exchange-rate.md)을 따릅니다.
 
 ## API 문서
