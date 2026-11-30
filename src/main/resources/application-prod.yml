@@ -55,6 +55,8 @@ app:
   exchange-rate:
     frankfurter:
       source: ${EXCHANGE_RATE_SOURCE:ECB}
+    collection:
+      cron: "0 0 3 * * *"
   storage:
     enabled: ${STORAGE_ENABLED:false}
     s3:
