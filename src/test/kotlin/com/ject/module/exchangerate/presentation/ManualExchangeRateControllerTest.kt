@@ -200,6 +200,25 @@ class ManualExchangeRateControllerTest : IntegrationTestSupport() {
                 }
             }
 
+            test("exchangeDate를 지정하면 그 환전 날짜의 본인 기록만 반환하고 없는 날짜는 빈 목록을 반환한다") {
+                // given
+                val trip = createTrip()
+                post(trip.tripId, trip.token, VALID_BODY)
+                post(trip.tripId, trip.token, VALID_BODY.replace("2026-11-05", "2026-11-06").replace("9.12", "9.30"))
+
+                // when
+                val found = get(trip.tripId, trip.token, "currency=JPY&exchangeDate=2026-11-06")
+                val missing = get(trip.tripId, trip.token, "currency=JPY&exchangeDate=2026-11-07")
+
+                // then
+                assertSoftly {
+                    found.statusCode() shouldBe 200
+                    (body(found)["data"] as List<*>).map { (it as Map<*, *>)["exchangeDate"] } shouldBe listOf("2026-11-06")
+                    missing.statusCode() shouldBe 200
+                    body(missing)["data"] shouldBe emptyList<Any>()
+                }
+            }
+
             test("기록이 없으면 빈 목록을 반환한다") {
                 // given
                 val trip = createTrip()
@@ -214,7 +233,17 @@ class ManualExchangeRateControllerTest : IntegrationTestSupport() {
                 }
             }
 
-            listOf("page=-1", "size=0", "size=101", "page=a", "currency=KRW", "currency=GBP", "currency=usd").forEach { query ->
+            listOf(
+                "page=-1",
+                "size=0",
+                "size=101",
+                "page=a",
+                "currency=KRW",
+                "currency=GBP",
+                "currency=usd",
+                "exchangeDate=2026-1-5",
+                "exchangeDate=2026-02-30",
+            ).forEach { query ->
                 test("$query 요청은 400 COMMON_INVALID_REQUEST를 반환한다") {
                     // given
                     val trip = createTrip()

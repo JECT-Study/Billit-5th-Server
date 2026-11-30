@@ -83,8 +83,8 @@ class ExpenseCreator(
      * - 결제 수단이 `CASH`나 `TRAVEL_CARD`이고, 결제자가 [requesterTripMemberId] 본인이고, 결제 통화가 `KRW`가 아니고, 환율 출처가 `MANUAL`일 때만 저장합니다.
      *   그 밖의 지출은 저장하지 않습니다. 환율 출처가 `MANUAL`이면 개인 환율을 그대로 쓴 지출과 새로 입력한 지출을 구분하지 않고 같은 기준을 적용합니다.
      * - 환전 날짜는 지출의 결제 날짜, 환전 수단은 지출의 결제 수단입니다.
-     * - 같은 여행에서 본인이 같은 통화로 등록한 가장 최근 기록과 환율이 같으면 저장하지 않습니다. 자세한 기준은
-     *   [ManualExchangeRateRepository.saveIfRateDiffersFromLatest]를 따릅니다.
+     * - 같은 여행에서 본인이 같은 통화로 등록한 기록 중 지출의 결제 날짜 기준 기본 환율을 정하는 기록과 환율이 같으면 저장하지 않습니다. 자세한 기준은
+     *   [ManualExchangeRateRepository.saveIfRateDiffersFromDefault]를 따릅니다.
      * - 트랜잭션은 호출하는 쪽이 엽니다. 저장에 실패하면 지출도 저장하지 않도록 그 트랜잭션을 롤백해야 합니다.
      */
     fun autoSaveManualExchangeRate(
@@ -105,7 +105,7 @@ class ExpenseCreator(
                 PaymentMethod.CARD -> return
             }
 
-        manualExchangeRateRepository.saveIfRateDiffersFromLatest(
+        manualExchangeRateRepository.saveIfRateDiffersFromDefault(
             manualExchangeRate =
                 ManualExchangeRate(
                     tripId = tripId,

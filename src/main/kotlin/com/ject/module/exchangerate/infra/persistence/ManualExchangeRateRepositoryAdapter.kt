@@ -12,6 +12,7 @@ import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Sort
 import org.springframework.stereotype.Repository
 import java.time.Instant
+import java.time.LocalDate
 
 @Repository
 class ManualExchangeRateRepositoryAdapter(
@@ -27,11 +28,11 @@ class ManualExchangeRateRepositoryAdapter(
             throw BusinessException(ExchangeRateErrorCode.DUPLICATED, exception)
         }
 
-    override fun saveIfRateDiffersFromLatest(
+    override fun saveIfRateDiffersFromDefault(
         manualExchangeRate: ManualExchangeRate,
         now: Instant,
     ): Boolean =
-        manualExchangeRateJpaRepository.insertIfRateDiffersFromLatest(
+        manualExchangeRateJpaRepository.insertIfRateDiffersFromDefault(
             tripId = manualExchangeRate.tripId,
             createdByTripMemberId = manualExchangeRate.createdByTripMemberId,
             currency = manualExchangeRate.currency,
@@ -45,19 +46,43 @@ class ManualExchangeRateRepositoryAdapter(
         tripId: Long,
         createdByTripMemberId: Long,
         currency: ExchangeCurrency?,
+        exchangeDate: LocalDate?,
         page: Int,
         size: Int,
     ): List<ManualExchangeRate> {
         val pageable = PageRequest.of(page, size, Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id")))
-        return if (currency == null) {
-            manualExchangeRateJpaRepository.findByTripIdAndCreatedByTripMemberId(tripId, createdByTripMemberId, pageable)
-        } else {
-            manualExchangeRateJpaRepository.findByTripIdAndCreatedByTripMemberIdAndCurrency(
-                tripId,
-                createdByTripMemberId,
-                currency.name,
-                pageable,
-            )
+        return when {
+            currency == null && exchangeDate == null -> {
+                manualExchangeRateJpaRepository.findByTripIdAndCreatedByTripMemberId(tripId, createdByTripMemberId, pageable)
+            }
+
+            currency != null && exchangeDate == null -> {
+                manualExchangeRateJpaRepository.findByTripIdAndCreatedByTripMemberIdAndCurrency(
+                    tripId,
+                    createdByTripMemberId,
+                    currency.name,
+                    pageable,
+                )
+            }
+
+            currency == null -> {
+                manualExchangeRateJpaRepository.findByTripIdAndCreatedByTripMemberIdAndExchangeDate(
+                    tripId,
+                    createdByTripMemberId,
+                    checkNotNull(exchangeDate),
+                    pageable,
+                )
+            }
+
+            else -> {
+                manualExchangeRateJpaRepository.findByTripIdAndCreatedByTripMemberIdAndCurrencyAndExchangeDate(
+                    tripId,
+                    createdByTripMemberId,
+                    currency.name,
+                    checkNotNull(exchangeDate),
+                    pageable,
+                )
+            }
         }
     }
 
@@ -65,11 +90,37 @@ class ManualExchangeRateRepositoryAdapter(
         tripId: Long,
         createdByTripMemberId: Long,
         currency: ExchangeCurrency?,
+        exchangeDate: LocalDate?,
     ): Long =
-        if (currency == null) {
-            manualExchangeRateJpaRepository.countByTripIdAndCreatedByTripMemberId(tripId, createdByTripMemberId)
-        } else {
-            manualExchangeRateJpaRepository.countByTripIdAndCreatedByTripMemberIdAndCurrency(tripId, createdByTripMemberId, currency.name)
+        when {
+            currency == null && exchangeDate == null -> {
+                manualExchangeRateJpaRepository.countByTripIdAndCreatedByTripMemberId(tripId, createdByTripMemberId)
+            }
+
+            currency != null && exchangeDate == null -> {
+                manualExchangeRateJpaRepository.countByTripIdAndCreatedByTripMemberIdAndCurrency(
+                    tripId,
+                    createdByTripMemberId,
+                    currency.name,
+                )
+            }
+
+            currency == null -> {
+                manualExchangeRateJpaRepository.countByTripIdAndCreatedByTripMemberIdAndExchangeDate(
+                    tripId,
+                    createdByTripMemberId,
+                    checkNotNull(exchangeDate),
+                )
+            }
+
+            else -> {
+                manualExchangeRateJpaRepository.countByTripIdAndCreatedByTripMemberIdAndCurrencyAndExchangeDate(
+                    tripId,
+                    createdByTripMemberId,
+                    currency.name,
+                    checkNotNull(exchangeDate),
+                )
+            }
         }
 
     override fun deleteRecord(

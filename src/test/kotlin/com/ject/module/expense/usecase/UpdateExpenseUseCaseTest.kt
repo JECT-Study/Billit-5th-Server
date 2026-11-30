@@ -500,7 +500,7 @@ class UpdateExpenseUseCaseTest : IntegrationTestSupport() {
             val before = snapshot(expenseId)
             doThrow(DataIntegrityViolationException("개인 환율 저장 실패"))
                 .`when`(manualExchangeRateRepository)
-                .saveIfRateDiffersFromLatest(anyRecord(), anyInstant())
+                .saveIfRateDiffersFromDefault(anyRecord(), anyInstant())
             val command = foreignCommand(trip.recorderId, "1390.00")
 
             // when
