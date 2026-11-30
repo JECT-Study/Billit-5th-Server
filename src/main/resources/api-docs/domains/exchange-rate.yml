@@ -161,7 +161,7 @@ paths:
       - name: exchangeDate
         in: query
         required: false
-        description: 조회할 기록의 환전 날짜입니다. 생략하면 모든 환전 날짜의 기록을 조회합니다. `YYYY-MM-DD` 형식만 받습니다.
+        description: 조회할 기록의 환전 날짜입니다. 생략하거나 빈 값을 보내면 모든 환전 날짜의 기록을 조회합니다. 값이 있으면 `YYYY-MM-DD` 형식만 받습니다.
         schema:
           type: string
           format: date

@@ -219,6 +219,23 @@ class ManualExchangeRateControllerTest : IntegrationTestSupport() {
                 }
             }
 
+            test("exchangeDate가 빈 값이면 생략한 것으로 보고 모든 환전 날짜의 기록을 반환한다") {
+                // given
+                val trip = createTrip()
+                post(trip.tripId, trip.token, VALID_BODY)
+                post(trip.tripId, trip.token, VALID_BODY.replace("2026-11-05", "2026-11-06").replace("9.12", "9.30"))
+
+                // when
+                val response = get(trip.tripId, trip.token, "exchangeDate=")
+
+                // then
+                assertSoftly {
+                    response.statusCode() shouldBe 200
+                    (body(response)["data"] as List<*>).map { (it as Map<*, *>)["exchangeDate"] } shouldBe
+                        listOf("2026-11-06", "2026-11-05")
+                }
+            }
+
             test("기록이 없으면 빈 목록을 반환한다") {
                 // given
                 val trip = createTrip()
