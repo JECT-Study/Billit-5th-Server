@@ -11,6 +11,7 @@ import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Sort
 import org.springframework.stereotype.Repository
+import java.time.Instant
 
 @Repository
 class ManualExchangeRateRepositoryAdapter(
@@ -25,6 +26,20 @@ class ManualExchangeRateRepositoryAdapter(
             }
             throw BusinessException(ExchangeRateErrorCode.DUPLICATED, exception)
         }
+
+    override fun saveIfRateDiffersFromLatest(
+        manualExchangeRate: ManualExchangeRate,
+        now: Instant,
+    ): Boolean =
+        manualExchangeRateJpaRepository.insertIfRateDiffersFromLatest(
+            tripId = manualExchangeRate.tripId,
+            createdByTripMemberId = manualExchangeRate.createdByTripMemberId,
+            currency = manualExchangeRate.currency,
+            rate = manualExchangeRate.rate,
+            exchangeDate = manualExchangeRate.exchangeDate,
+            exchangeMethod = manualExchangeRate.exchangeMethod.name,
+            now = now,
+        ) > 0
 
     override fun findRecords(
         tripId: Long,
