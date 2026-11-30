@@ -43,6 +43,8 @@ class CreateExpenseUseCase(
      * 4. 분배 방식과 부담자 입력의 조합, 결제자와 부담자의 참여 상태는 [ExpenseShareValidator]를 따릅니다. 생성에는 그대로 둘 기존 참여자가 없습니다.
      * 5. 환율 제공 기관과 기준일은 [ExpenseRateSnapshotValidator]를 따릅니다.
      * 6. 금액 검증과 부담액 계산은 [ExpenseCalculator]를 따르고, 요청한 회원을 기록자로 지출을 저장합니다.
+     *    본인이 현금이나 트래블 카드로 결제한 외화 지출의 환율을 직접 입력했으면 [ExpenseCreator.autoSaveManualExchangeRate]에 따라
+     *    같은 트랜잭션에서 개인 환율도 저장합니다.
      * 7. 저장이 고유키 중복으로 실패하면 같은 키의 요청이 먼저 저장된 것이므로 2번처럼 처리합니다.
      */
     fun create(

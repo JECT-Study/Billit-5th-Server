@@ -2,28 +2,38 @@ package com.ject.module.expense.implement
 
 import com.ject.global.error.BusinessException
 import com.ject.global.error.CommonErrorCode
+import com.ject.module.exchangerate.domain.ExchangeMethod
+import com.ject.module.exchangerate.domain.ManualExchangeRate
+import com.ject.module.exchangerate.domain.ManualExchangeRateRepository
 import com.ject.module.expense.domain.CreateExpenseCommand
 import com.ject.module.expense.domain.Expense
 import com.ject.module.expense.domain.ExpenseCalculation
+import com.ject.module.expense.domain.ExpenseCurrency
 import com.ject.module.expense.domain.ExpenseIdempotencyKeyDuplicatedException
 import com.ject.module.expense.domain.ExpenseItem
 import com.ject.module.expense.domain.ExpenseItemMember
 import com.ject.module.expense.domain.ExpenseRepository
 import com.ject.module.expense.domain.ExpenseShareAmount
+import com.ject.module.expense.domain.PaymentMethod
+import com.ject.module.expense.domain.RateSource
 import com.ject.module.trip.domain.TripRepository
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
+import java.time.Clock
 import java.util.UUID
 
 @Component
 class ExpenseCreator(
     private val expenseRepository: ExpenseRepository,
     private val tripRepository: TripRepository,
+    private val manualExchangeRateRepository: ManualExchangeRateRepository,
+    private val clock: Clock,
 ) {
     /**
      * 지출과 고유키, 품목, 품목별 부담자와 참여자별 최종 부담액을 한 트랜잭션에 저장하고 지출 ID를 반환합니다. 하나라도 실패하면 모두 저장하지 않습니다.
      *
      * - 품목, 품목별 부담자와 부담액의 저장은 [createItemsAndShareAmounts]를 따릅니다.
+     * - 직접 입력한 환율의 개인 환율 자동 저장은 [autoSaveManualExchangeRate]를 따르며 지출과 같은 트랜잭션에서 저장합니다.
      * - 같은 고유키의 지출이 이미 있으면 [ExpenseIdempotencyKeyDuplicatedException]으로 롤백합니다. 기존 지출 조회는 호출하는 쪽이 이 트랜잭션 밖에서 합니다.
      * - 저장 전에 여행 행을 잠가 여행 삭제와 순서를 맞춥니다. 그 사이 여행이 삭제됐으면 404입니다.
      */
@@ -63,7 +73,50 @@ class ExpenseCreator(
                 ),
             )
         createItemsAndShareAmounts(tripId, expenseId, command, calculation)
+        autoSaveManualExchangeRate(tripId, createdByTripMemberId, command)
         return expenseId
+    }
+
+    /**
+     * 본인이 현금이나 트래블 카드로 결제한 외화 지출의 환율을 직접 입력했으면 그 환율을 [requesterTripMemberId]의 개인 환율로 자동 저장합니다.
+     *
+     * - 결제 수단이 `CASH`나 `TRAVEL_CARD`이고, 결제자가 [requesterTripMemberId] 본인이고, 결제 통화가 `KRW`가 아니고, 환율 출처가 `MANUAL`일 때만 저장합니다.
+     *   그 밖의 지출은 저장하지 않습니다. 환율 출처가 `MANUAL`이면 개인 환율을 그대로 쓴 지출과 새로 입력한 지출을 구분하지 않고 같은 기준을 적용합니다.
+     * - 환전 날짜는 지출의 결제 날짜, 환전 수단은 지출의 결제 수단입니다.
+     * - 같은 여행에서 본인이 같은 통화로 등록한 가장 최근 기록과 환율이 같으면 저장하지 않습니다. 자세한 기준은
+     *   [ManualExchangeRateRepository.saveIfRateDiffersFromLatest]를 따릅니다.
+     * - 트랜잭션은 호출하는 쪽이 엽니다. 저장에 실패하면 지출도 저장하지 않도록 그 트랜잭션을 롤백해야 합니다.
+     */
+    fun autoSaveManualExchangeRate(
+        tripId: Long,
+        requesterTripMemberId: Long,
+        command: CreateExpenseCommand,
+    ) {
+        if (command.exchangeRateSource != RateSource.MANUAL ||
+            command.currency == ExpenseCurrency.KRW ||
+            command.payerTripMemberId != requesterTripMemberId
+        ) {
+            return
+        }
+        val exchangeMethod =
+            when (command.paymentMethod) {
+                PaymentMethod.CASH -> ExchangeMethod.CASH
+                PaymentMethod.TRAVEL_CARD -> ExchangeMethod.TRAVEL_CARD
+                PaymentMethod.CARD -> return
+            }
+
+        manualExchangeRateRepository.saveIfRateDiffersFromLatest(
+            manualExchangeRate =
+                ManualExchangeRate(
+                    tripId = tripId,
+                    currency = command.currency.name,
+                    rate = command.exchangeRate,
+                    exchangeDate = command.paidDate,
+                    exchangeMethod = exchangeMethod,
+                    createdByTripMemberId = requesterTripMemberId,
+                ),
+            now = clock.instant(),
+        )
     }
 
     /**

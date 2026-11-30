@@ -45,7 +45,9 @@ class UpdateExpenseUseCase(
      * 5. 요청한 회원의 잠금이고 토큰이 같으며 만료 전이고, 정산이 점유하지 않은 지출만 조건부 UPDATE로 바꿉니다.
      *    바꾸지 못하면 다시 읽어 그 사이 삭제는 404, 정산 점유는 409 `EXPENSE_SETTLEMENT_LOCKED`, 나머지는 409 `EXPENSE_EDIT_LOCK_INVALID`입니다.
      * 6. 기존 품목, 품목별 부담자와 참여자별 부담액을 모두 지우고 요청한 값으로 다시 저장합니다. 품목 ID는 수정할 때마다 바뀝니다.
-     * 7. 수정 잠금을 해제하고 수정한 지출의 상세를 반환합니다.
+     * 7. 요청한 환율이 수정 전 지출의 환율과 다르면 [ExpenseCreator.autoSaveManualExchangeRate]에 따라 개인 환율을 자동 저장합니다.
+     *    환율을 바꾸지 않았으면 저장하지 않습니다. 이 저장이 실패하면 수정 전체를 롤백합니다.
+     * 8. 수정 잠금을 해제하고 수정한 지출의 상세를 반환합니다.
      *
      * 지출 갱신으로 얻은 행 잠금을 커밋까지 유지하므로, 같은 지출의 다른 수정과 정산 점유는 이 트랜잭션이 끝난 뒤의 값으로 다시 판단합니다.
      * 기록자와 지출 생성 고유키는 바꾸지 않습니다.
@@ -60,6 +62,7 @@ class UpdateExpenseUseCase(
     ): ExpenseDetailResult {
         val requesterTripMemberId = expenseEditValidator.validate(memberId = memberId, tripId = tripId, expenseId = expenseId)
         val expense = checkNotNull(expenseRepository.findExpense(expenseId)) { "지출이 없습니다. expenseId=$expenseId" }
+        val previousExchangeRate = expense.exchangeRate
         expenseShareValidator.validate(
             command = command,
             participants = tripRepository.findParticipants(tripId),
@@ -90,6 +93,9 @@ class UpdateExpenseUseCase(
         }
         expenseRepository.deleteItemsAndShareAmounts(expenseId)
         expenseCreator.createItemsAndShareAmounts(tripId = tripId, expenseId = expenseId, command = command, calculation = calculation)
+        if (command.exchangeRate.compareTo(previousExchangeRate) != 0) {
+            expenseCreator.autoSaveManualExchangeRate(tripId = tripId, requesterTripMemberId = requesterTripMemberId, command = command)
+        }
 
         // 지출 행의 잠금을 이 트랜잭션이 쥐고 있어 해제는 실패할 수 없습니다. 실패하면 내부 결함이므로 500으로 수정 전체를 되돌립니다.
         val released =

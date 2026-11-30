@@ -2,6 +2,9 @@ package com.ject.module.expense.usecase
 
 import com.ject.global.error.BusinessException
 import com.ject.global.error.CommonErrorCode
+import com.ject.module.exchangerate.domain.ExchangeMethod
+import com.ject.module.exchangerate.domain.ManualExchangeRate
+import com.ject.module.exchangerate.domain.ManualExchangeRateRepository
 import com.ject.module.expense.domain.CreateExpenseCommand
 import com.ject.module.expense.domain.ExpenseCurrency
 import com.ject.module.expense.domain.ExpenseDetailResult
@@ -14,11 +17,14 @@ import com.ject.support.IntegrationTestSupport
 import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
+import org.mockito.ArgumentMatchers
 import org.mockito.Mockito.doAnswer
+import org.mockito.Mockito.doThrow
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean
 import java.math.BigDecimal
+import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 import java.util.concurrent.CyclicBarrier
@@ -33,6 +39,9 @@ class CreateExpenseUseCaseTest : IntegrationTestSupport() {
     @MockitoSpyBean
     private lateinit var expenseRepository: ExpenseRepository
 
+    @MockitoSpyBean
+    private lateinit var manualExchangeRateRepository: ManualExchangeRateRepository
+
     private val memberIds = mutableListOf<Long>()
     private val tripIds = mutableListOf<Long>()
 
@@ -43,6 +52,7 @@ class CreateExpenseUseCaseTest : IntegrationTestSupport() {
                 jdbc.update("DELETE FROM expense_item_member WHERE expense_id IN (SELECT id FROM expense WHERE trip_id = ?)", id)
                 jdbc.update("DELETE FROM expense_item WHERE expense_id IN (SELECT id FROM expense WHERE trip_id = ?)", id)
                 jdbc.update("DELETE FROM expense WHERE trip_id = ?", id)
+                jdbc.update("DELETE FROM manual_exchange_rate WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM trip_member WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM trip WHERE id = ?", id)
             }
@@ -314,6 +324,132 @@ class CreateExpenseUseCaseTest : IntegrationTestSupport() {
                 countExpenses(idempotencyKey) shouldBe 1
                 results[0] shouldBe results[1]
                 countRows("expense_share_amount", results[0].expenseId) shouldBe 2
+            }
+        }
+
+        test("본인 현금 지출을 직접 입력 환율로 등록하면 결제 날짜와 현금으로 개인 환율을 지출과 함께 저장한다") {
+            // given
+            val trip = confirmedTrip()
+            val command = foreignCommand(trip.adminId, PaymentMethod.CASH, "1380.55")
+
+            // when
+            val result = createExpenseUseCase.create(trip.adminMemberId, trip.tripId, UUID.randomUUID(), command)
+
+            // then
+            assertSoftly {
+                countTripExpenses(trip.tripId) shouldBe 1
+                result.exchangeRateSource shouldBe RateSource.MANUAL
+                manualRates(trip.tripId) shouldBe
+                    listOf(
+                        mapOf(
+                            "created_by_trip_member_id" to trip.adminId,
+                            "currency" to "USD",
+                            "rate" to "1380.55",
+                            "exchange_date" to "2026-11-05",
+                            "exchange_method" to "CASH",
+                        ),
+                    )
+            }
+        }
+
+        test("본인 트래블 카드 지출을 직접 입력 환율로 등록하면 환전 수단을 트래블 카드로 저장한다") {
+            // given
+            val trip = confirmedTrip()
+            val command = foreignCommand(trip.adminId, PaymentMethod.TRAVEL_CARD, "1380.55")
+
+            // when
+            createExpenseUseCase.create(trip.adminMemberId, trip.tripId, UUID.randomUUID(), command)
+
+            // then
+            manualRates(trip.tripId).map { it["exchange_method"] } shouldBe listOf("TRAVEL_CARD")
+        }
+
+        test("가장 최근 개인 환율과 같은 환율로 등록하면 개인 환율은 저장하지 않고 지출은 저장한다") {
+            // given
+            val trip = confirmedTrip()
+            insertManualRate(trip.tripId, trip.adminId, rate = "1380.55", createdAt = "2026-11-04T00:00:00Z")
+            val command = foreignCommand(trip.adminId, PaymentMethod.CASH, "1380.55")
+
+            // when
+            createExpenseUseCase.create(trip.adminMemberId, trip.tripId, UUID.randomUUID(), command)
+
+            // then
+            assertSoftly {
+                countTripExpenses(trip.tripId) shouldBe 1
+                manualRates(trip.tripId).size shouldBe 1
+            }
+        }
+
+        test("일반 카드, 타인 결제, 원화, AUTO 환율 지출은 개인 환율을 저장하지 않는다") {
+            // given
+            val trip = confirmedTrip()
+            val commands =
+                listOf(
+                    foreignCommand(trip.adminId, PaymentMethod.CARD, "1380.55"),
+                    foreignCommand(trip.memberId, PaymentMethod.CASH, "1380.55"),
+                    equal(trip.adminId, "10000.00", listOf(trip.adminId)).copy(paymentMethod = PaymentMethod.CASH),
+                    foreignCommand(trip.adminId, PaymentMethod.CASH, "1380.55")
+                        .copy(
+                            exchangeRateSource = RateSource.AUTO,
+                            exchangeRateProvider = "ECB",
+                            exchangeRateBaseDate = LocalDate.parse("2026-11-03"),
+                        ),
+                )
+
+            // when
+            commands.forEach { createExpenseUseCase.create(trip.adminMemberId, trip.tripId, UUID.randomUUID(), it) }
+
+            // then
+            assertSoftly {
+                countTripExpenses(trip.tripId) shouldBe 4
+                manualRates(trip.tripId) shouldBe emptyList()
+            }
+        }
+
+        test("개인 환율 저장이 실패하면 지출도 저장하지 않는다") {
+            // given
+            val trip = confirmedTrip()
+            doThrow(DataIntegrityViolationException("개인 환율 저장 실패"))
+                .`when`(manualExchangeRateRepository)
+                .saveIfRateDiffersFromLatest(anyRecord(), anyInstant())
+            val command = foreignCommand(trip.adminId, PaymentMethod.CASH, "1380.55")
+
+            // when
+            val failure =
+                shouldThrow<DataIntegrityViolationException> {
+                    createExpenseUseCase.create(
+                        trip.adminMemberId,
+                        trip.tripId,
+                        UUID.randomUUID(),
+                        command,
+                    )
+                }
+
+            // then
+            assertSoftly {
+                failure.message.orEmpty().contains("개인 환율 저장 실패") shouldBe true
+                countTripExpenses(trip.tripId) shouldBe 0
+                jdbc.queryForObject("SELECT count(*) FROM expense_share_amount WHERE trip_id = ?", Int::class.java, trip.tripId) shouldBe 0
+                manualRates(trip.tripId) shouldBe emptyList()
+            }
+        }
+
+        test("같은 Idempotency-Key로 다시 요청하면 개인 환율을 다시 저장하지 않는다") {
+            // given
+            val trip = confirmedTrip()
+            val idempotencyKey = UUID.randomUUID()
+            val command = foreignCommand(trip.adminId, PaymentMethod.CASH, "1380.55")
+            val first = createExpenseUseCase.create(trip.adminMemberId, trip.tripId, idempotencyKey, command)
+            // 다른 환율이 가장 최근 기록이 되면 자동 저장이 다시 실행될 때 같은 환율을 한 번 더 저장합니다.
+            insertManualRate(trip.tripId, trip.adminId, rate = "1390.00", createdAt = Instant.now().plusSeconds(3600).toString())
+
+            // when
+            val second = createExpenseUseCase.create(trip.adminMemberId, trip.tripId, idempotencyKey, command)
+
+            // then
+            assertSoftly {
+                second.expenseId shouldBe first.expenseId
+                manualRates(trip.tripId).map { it["rate"] } shouldBe listOf("1380.55", "1390.00")
             }
         }
 
@@ -660,6 +796,60 @@ class CreateExpenseUseCaseTest : IntegrationTestSupport() {
             tripMemberIds = tripMemberIds,
             items = items,
         )
+
+    /** USD 지출을 `MANUAL` 환율로 등록하는 입력입니다. 결제 날짜는 2026-11-05입니다. */
+    private fun foreignCommand(
+        payer: Long,
+        paymentMethod: PaymentMethod,
+        exchangeRate: String,
+    ): CreateExpenseCommand =
+        command(
+            splitType = SplitType.EQUAL,
+            currency = ExpenseCurrency.USD,
+            payer = payer,
+            originalAmount = "10.00",
+            discountAmount = "0.00",
+            exchangeRate = exchangeRate,
+            tripMemberIds = listOf(payer),
+            items = null,
+        ).copy(paymentMethod = paymentMethod)
+
+    private fun insertManualRate(
+        tripId: Long,
+        tripMemberId: Long,
+        rate: String,
+        createdAt: String,
+    ) {
+        jdbc.update(
+            "INSERT INTO manual_exchange_rate (trip_id, currency, rate, exchange_date, exchange_method, created_by_trip_member_id, " +
+                "created_at, updated_at) VALUES (?, 'USD', ?, '2026-11-01', 'CASH'::exchange_method, ?, ?::timestamptz, ?::timestamptz)",
+            tripId,
+            BigDecimal(rate),
+            tripMemberId,
+            createdAt,
+            createdAt,
+        )
+    }
+
+    /** 등록 시각의 오름차순으로 개인 환율을 읽습니다. 환율은 소수점 둘째 자리까지 문자열로 읽습니다. */
+    private fun manualRates(tripId: Long): List<Map<String, Any?>> =
+        jdbc.queryForList(
+            "SELECT created_by_trip_member_id, currency::text AS currency, to_char(rate, 'FM999990.00') AS rate, " +
+                "exchange_date::text AS exchange_date, exchange_method::text AS exchange_method " +
+                "FROM manual_exchange_rate WHERE trip_id = ? ORDER BY created_at, id",
+            tripId,
+        )
+
+    /** Mockito 인자 일치자가 null을 반환해 Kotlin의 non-null 매개변수 검사에 걸리지 않도록 일치자를 등록하고 더미 값을 돌려줍니다. */
+    private fun anyRecord(): ManualExchangeRate {
+        ArgumentMatchers.any(ManualExchangeRate::class.java)
+        return ManualExchangeRate(0, "USD", BigDecimal.ONE, LocalDate.EPOCH, ExchangeMethod.CASH, 0)
+    }
+
+    private fun anyInstant(): Instant {
+        ArgumentMatchers.any(Instant::class.java)
+        return Instant.EPOCH
+    }
 
     private fun findExpense(expenseId: Long): Map<String, Any?> =
         jdbc.queryForMap(
