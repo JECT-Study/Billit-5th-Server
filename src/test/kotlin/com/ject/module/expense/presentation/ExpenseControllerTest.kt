@@ -137,6 +137,8 @@ class ExpenseControllerTest : IntegrationTestSupport() {
                       "discountAmount": "0.34",
                       "exchangeRate": "1380.55",
                       "exchangeRateSource": "AUTO",
+                      "exchangeRateProvider": "ECB",
+                      "exchangeRateBaseDate": "2026-11-05",
                       "items": [
                         { "name": "피자", "amount": "10.00", "discountAmount": "1.00", "tripMemberIds": ["${trip.guestId}", "${trip.adminId}"] },
                         { "amount": "2.34", "discountAmount": "0.00", "tripMemberIds": ["${trip.adminId}"] }
@@ -157,7 +159,8 @@ class ExpenseControllerTest : IntegrationTestSupport() {
                     data["currency"] shouldBe "USD"
                     data["paymentMethod"] shouldBe "TRAVEL_CARD"
                     data["exchangeRateSource"] shouldBe "AUTO"
-                    data["exchangeRateProvider"] shouldBe null
+                    data["exchangeRateProvider"] shouldBe "ECB"
+                    data["exchangeRateBaseDate"] shouldBe "2026-11-05"
                     data["originalAmount"] shouldBe "12.34"
                     data["discountAmount"] shouldBe "0.34"
                     data["amount"] shouldBe "11.00"
@@ -235,6 +238,16 @@ class ExpenseControllerTest : IntegrationTestSupport() {
                 val valid = validRequest(trip)
                 val item = mapOf("amount" to "12000.00", "discountAmount" to "0.00", "tripMemberIds" to listOf(trip.adminId.toString()))
                 val validByItem = valid - "tripMemberIds" + mapOf("splitType" to "BY_ITEM", "items" to listOf(item))
+                val autoUsd =
+                    valid +
+                        mapOf(
+                            "currency" to "USD",
+                            "originalAmount" to "10.00",
+                            "exchangeRate" to "1380.55",
+                            "exchangeRateSource" to "AUTO",
+                            "exchangeRateProvider" to "ECB",
+                            "exchangeRateBaseDate" to "2026-11-05",
+                        )
                 val requests =
                     mapOf(
                         "지출명 누락" to valid - "name",
@@ -253,6 +266,18 @@ class ExpenseControllerTest : IntegrationTestSupport() {
                         "1이 아닌 KRW 환율" to valid + ("exchangeRate" to "1.50"),
                         "소수점 이하 3자리 환율" to valid + ("exchangeRate" to "1.000"),
                         "허용하지 않는 환율 결정 방식" to valid + ("exchangeRateSource" to "BANK"),
+                        "AUTO 외화인데 제공 기관 누락" to autoUsd - "exchangeRateProvider",
+                        "AUTO 외화인데 기준일 누락" to autoUsd - "exchangeRateBaseDate",
+                        "공백만 입력한 제공 기관" to autoUsd + ("exchangeRateProvider" to "  "),
+                        "51자 제공 기관" to autoUsd + ("exchangeRateProvider" to "E".repeat(51)),
+                        "날짜 형식이 아닌 기준일" to autoUsd + ("exchangeRateBaseDate" to "2026/11/05"),
+                        "결제일보다 늦은 기준일" to autoUsd + ("exchangeRateBaseDate" to "2026-11-06"),
+                        "결제일보다 8일 이른 기준일" to autoUsd + ("exchangeRateBaseDate" to "2026-10-28"),
+                        "제공 기관 null" to autoUsd + ("exchangeRateProvider" to null),
+                        "기준일 null" to autoUsd + ("exchangeRateBaseDate" to null),
+                        "MANUAL인데 제공 기관 있음" to valid + ("exchangeRateProvider" to "ECB"),
+                        "MANUAL인데 기준일 있음" to valid + ("exchangeRateBaseDate" to "2026-11-05"),
+                        "AUTO 원화인데 제공 기관 있음" to valid + mapOf("exchangeRateSource" to "AUTO", "exchangeRateProvider" to "ECB"),
                         "부담자 목록 null" to valid + ("tripMemberIds" to null),
                         "부담자 목록 안의 null" to valid + ("tripMemberIds" to listOf(trip.adminId.toString(), null)),
                         "숫자가 아닌 부담자 ID" to valid + ("tripMemberIds" to listOf("participant-a")),
@@ -580,6 +605,8 @@ class ExpenseControllerTest : IntegrationTestSupport() {
                       "discountAmount": "0.34",
                       "exchangeRate": "1380.55",
                       "exchangeRateSource": "AUTO",
+                      "exchangeRateProvider": "ECB",
+                      "exchangeRateBaseDate": "2026-11-05",
                       "items": [
                         { "name": "피자", "amount": "10.00", "discountAmount": "1.00", "tripMemberIds": ["${trip.guestId}", "${trip.adminId}"] },
                         { "amount": "2.34", "discountAmount": "0.00", "tripMemberIds": ["${trip.adminId}"] }
@@ -614,8 +641,8 @@ class ExpenseControllerTest : IntegrationTestSupport() {
                             "discountAmount" to "0.34",
                             "exchangeRate" to "1380.55",
                             "exchangeRateSource" to "AUTO",
-                            "exchangeRateProvider" to null,
-                            "exchangeRateBaseDate" to null,
+                            "exchangeRateProvider" to "ECB",
+                            "exchangeRateBaseDate" to "2026-11-05",
                             "amountKrw" to "15186.00",
                             "items" to
                                 listOf(

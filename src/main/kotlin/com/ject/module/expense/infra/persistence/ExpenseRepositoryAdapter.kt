@@ -132,6 +132,8 @@ class ExpenseRepositoryAdapter(
             paymentMethod = command.paymentMethod,
             exchangeRate = command.exchangeRate,
             exchangeRateSource = command.exchangeRateSource,
+            exchangeRateProvider = command.exchangeRateProvider,
+            exchangeRateBaseDate = command.exchangeRateBaseDate,
             krwAmount = calculation.krwAmount,
             now = now,
         ) == 1

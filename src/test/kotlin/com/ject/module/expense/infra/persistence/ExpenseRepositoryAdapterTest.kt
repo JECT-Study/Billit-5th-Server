@@ -229,6 +229,7 @@ class ExpenseRepositoryAdapterTest : IntegrationTestSupport() {
             exchangeRate = BigDecimal.ONE,
             exchangeRateSource = RateSource.MANUAL,
             exchangeRateProvider = null,
+            exchangeRateBaseDate = null,
             krwAmount = 12000,
             editLockOwnerTripMemberId = if (lockToken == null) null else tripMemberId,
             editLockExpiresAt = lockExpiresAt,
@@ -249,6 +250,8 @@ class ExpenseRepositoryAdapterTest : IntegrationTestSupport() {
             discountAmount = BigDecimal("0.00"),
             exchangeRate = BigDecimal("1.00"),
             exchangeRateSource = RateSource.MANUAL,
+            exchangeRateProvider = null,
+            exchangeRateBaseDate = null,
             tripMemberIds = listOf(payerTripMemberId),
             items = null,
         )

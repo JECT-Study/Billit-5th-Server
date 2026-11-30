@@ -79,6 +79,8 @@ class UpdateExpenseUseCaseTest : IntegrationTestSupport() {
                     discountAmount = "0.34",
                     exchangeRate = "1380.55",
                     exchangeRateSource = RateSource.AUTO,
+                    exchangeRateProvider = "ECB",
+                    exchangeRateBaseDate = "2026-11-05",
                     items =
                         listOf(
                             CreateExpenseCommand.Item("피자", BigDecimal("10.00"), BigDecimal("1.00"), listOf(trip.recorderId, trip.guestId)),
@@ -106,6 +108,8 @@ class UpdateExpenseUseCaseTest : IntegrationTestSupport() {
                         "payment_method" to "TRAVEL_CARD",
                         "exchange_rate" to "1380.55",
                         "exchange_rate_source" to "AUTO",
+                        "exchange_rate_provider" to "ECB",
+                        "exchange_rate_base_date" to "2026-11-05",
                         "krw_amount" to 15186L,
                         "edit_lock_owner_trip_member_id" to null,
                         "edit_lock_token" to null,
@@ -546,7 +550,8 @@ class UpdateExpenseUseCaseTest : IntegrationTestSupport() {
         jdbc.queryForMap(
             "SELECT name, split_type::text AS split_type, original_amount, discount_amount, amount, currency::text AS currency, " +
                 "paid_date::text AS paid_date, payer_trip_member_id, created_by_trip_member_id, payment_method::text AS payment_method, " +
-                "trim_scale(exchange_rate)::text AS exchange_rate, exchange_rate_source::text AS exchange_rate_source, krw_amount, " +
+                "trim_scale(exchange_rate)::text AS exchange_rate, exchange_rate_source::text AS exchange_rate_source, " +
+                "exchange_rate_provider, exchange_rate_base_date::text AS exchange_rate_base_date, krw_amount, " +
                 "edit_lock_owner_trip_member_id, edit_lock_token, edit_lock_expires_at, settlement_id FROM expense WHERE id = ?",
             expenseId,
         )
@@ -809,6 +814,8 @@ class UpdateExpenseUseCaseTest : IntegrationTestSupport() {
         discountAmount: String,
         exchangeRate: String,
         exchangeRateSource: RateSource,
+        exchangeRateProvider: String? = null,
+        exchangeRateBaseDate: String? = null,
         tripMemberIds: List<Long>? = null,
         items: List<CreateExpenseCommand.Item>? = null,
     ): CreateExpenseCommand =
@@ -823,6 +830,8 @@ class UpdateExpenseUseCaseTest : IntegrationTestSupport() {
             discountAmount = BigDecimal(discountAmount),
             exchangeRate = BigDecimal(exchangeRate),
             exchangeRateSource = exchangeRateSource,
+            exchangeRateProvider = exchangeRateProvider,
+            exchangeRateBaseDate = exchangeRateBaseDate?.let { LocalDate.parse(it) },
             tripMemberIds = tripMemberIds,
             items = items,
         )

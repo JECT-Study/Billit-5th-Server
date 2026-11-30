@@ -192,6 +192,8 @@ class ExpenseController(
             discountAmount = BigDecimal(discountAmount),
             exchangeRate = BigDecimal(exchangeRate),
             exchangeRateSource = exchangeRateSource,
+            exchangeRateProvider = exchangeRateProvider,
+            exchangeRateBaseDate = exchangeRateBaseDate,
             tripMemberIds = tripMemberIds?.map { id(it) },
             items =
                 items?.map { item ->

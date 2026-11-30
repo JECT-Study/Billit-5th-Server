@@ -57,6 +57,8 @@ class Expense(
     val exchangeRateSource: RateSource,
     @field:Column(name = "exchange_rate_provider", nullable = true)
     val exchangeRateProvider: String?,
+    @field:Column(name = "exchange_rate_base_date", nullable = true)
+    val exchangeRateBaseDate: LocalDate?,
     @field:Column(name = "krw_amount", nullable = false)
     val krwAmount: Long,
     @field:Column(name = "edit_lock_owner_trip_member_id", nullable = true)

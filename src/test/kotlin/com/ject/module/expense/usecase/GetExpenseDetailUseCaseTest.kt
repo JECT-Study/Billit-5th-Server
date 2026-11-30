@@ -109,6 +109,8 @@ class GetExpenseDetailUseCaseTest : IntegrationTestSupport() {
             discountAmount = BigDecimal("0.00"),
             exchangeRate = BigDecimal("1.00"),
             exchangeRateSource = RateSource.MANUAL,
+            exchangeRateProvider = null,
+            exchangeRateBaseDate = null,
             tripMemberIds = null,
             items =
                 listOf(

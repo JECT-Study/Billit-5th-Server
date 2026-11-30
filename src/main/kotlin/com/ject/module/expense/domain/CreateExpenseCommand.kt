@@ -20,6 +20,8 @@ data class CreateExpenseCommand(
     val discountAmount: BigDecimal,
     val exchangeRate: BigDecimal,
     val exchangeRateSource: RateSource,
+    val exchangeRateProvider: String?,
+    val exchangeRateBaseDate: LocalDate?,
     val tripMemberIds: List<Long>?,
     val items: List<Item>?,
 ) {

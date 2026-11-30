@@ -211,6 +211,8 @@ paths:
                   discountAmount: '0.34'
                   exchangeRate: '1380.55'
                   exchangeRateSource: AUTO
+                  exchangeRateProvider: ECB
+                  exchangeRateBaseDate: '2026-11-05'
                   items:
                   - name: 피자
                     amount: '10.00'
@@ -294,8 +296,8 @@ paths:
                       discountAmount: '0.34'
                       exchangeRate: '1380.55'
                       exchangeRateSource: AUTO
-                      exchangeRateProvider: null
-                      exchangeRateBaseDate: null
+                      exchangeRateProvider: ECB
+                      exchangeRateBaseDate: '2026-11-05'
                       amountKrw: '15186.00'
                       items:
                       - expenseItemId: '701'
@@ -326,7 +328,7 @@ paths:
 
             | 오류 코드 | 발생 조건 |
             | --- | --- |
-            | `COMMON_INVALID_REQUEST` | Idempotency-Key가 없거나 형식이 올바르지 않거나, 요청 본문이 필드 형식과 범위를 벗어났습니다. 분배 방식에 맞지 않는 tripMemberIds나 items, 통화의 최소 단위보다 작은 소수, KRW 지출의 1.00이 아닌 환율, 상품 할인이 품목 금액보다 큰 품목, 0 미만인 최종 결제액과 정수부가 10자리를 넘는 원화 환산액도 포함합니다. |
+            | `COMMON_INVALID_REQUEST` | Idempotency-Key가 없거나 형식이 올바르지 않거나, 요청 본문이 필드 형식과 범위를 벗어났습니다. 분배 방식에 맞지 않는 tripMemberIds나 items, 통화의 최소 단위보다 작은 소수, KRW 지출의 1.00이 아닌 환율, AUTO 외화 지출의 exchangeRateProvider나 exchangeRateBaseDate 누락과 paidDate 기준을 벗어난 기준일, MANUAL이나 원화 지출에서 보낸 두 값, 상품 할인이 품목 금액보다 큰 품목, 0 미만인 최종 결제액과 정수부가 10자리를 넘는 원화 환산액도 포함합니다. |
             | `EXPENSE_INVALID_SHARES` | 결제자가 이 여행에 참여 중인 로그인 참여자가 아니거나, 부담자가 없거나 겹치거나 이 여행에 참여 중인 로그인 참여자나 비로그인 참여자가 아닙니다. |
             | `EXPENSE_AMOUNT_MISMATCH` | 품목별 지출에서 상품 할인 전 품목 금액의 합계가 originalAmount와 다릅니다. |
           content:
@@ -587,6 +589,8 @@ paths:
                   discountAmount: '0.34'
                   exchangeRate: '1380.55'
                   exchangeRateSource: AUTO
+                  exchangeRateProvider: ECB
+                  exchangeRateBaseDate: '2026-11-05'
                   items:
                   - name: 피자
                     amount: '10.00'
@@ -664,8 +668,8 @@ paths:
                       discountAmount: '0.34'
                       exchangeRate: '1380.55'
                       exchangeRateSource: AUTO
-                      exchangeRateProvider: null
-                      exchangeRateBaseDate: null
+                      exchangeRateProvider: ECB
+                      exchangeRateBaseDate: '2026-11-05'
                       amountKrw: '15186.00'
                       items:
                       - expenseItemId: '711'
@@ -696,7 +700,7 @@ paths:
 
             | 오류 코드 | 발생 조건 |
             | --- | --- |
-            | `COMMON_INVALID_REQUEST` | X-Lock-Token이 없거나 UUID 형식이 아니거나, tripId나 expenseId가 숫자 ID가 아니거나, 요청 본문이 필드 형식과 범위를 벗어났습니다. 분배 방식에 맞지 않는 tripMemberIds나 items, 통화의 최소 단위보다 작은 소수, KRW 지출의 1.00이 아닌 환율, 상품 할인이 품목 금액보다 큰 품목, 0 미만인 최종 결제액과 정수부가 10자리를 넘는 원화 환산액도 포함합니다. |
+            | `COMMON_INVALID_REQUEST` | X-Lock-Token이 없거나 UUID 형식이 아니거나, tripId나 expenseId가 숫자 ID가 아니거나, 요청 본문이 필드 형식과 범위를 벗어났습니다. 분배 방식에 맞지 않는 tripMemberIds나 items, 통화의 최소 단위보다 작은 소수, KRW 지출의 1.00이 아닌 환율, AUTO 외화 지출의 exchangeRateProvider나 exchangeRateBaseDate 누락과 paidDate 기준을 벗어난 기준일, MANUAL이나 원화 지출에서 보낸 두 값, 상품 할인이 품목 금액보다 큰 품목, 0 미만인 최종 결제액과 정수부가 10자리를 넘는 원화 환산액도 포함합니다. |
             | `EXPENSE_INVALID_SHARES` | 새로 지정한 결제자가 이 여행에 참여 중인 로그인 참여자가 아니거나, 부담자가 없거나 겹치거나 새로 지정한 부담자가 이 여행에 참여 중인 로그인 참여자나 비로그인 참여자가 아닙니다. |
             | `EXPENSE_AMOUNT_MISMATCH` | 품목별 지출에서 상품 할인 전 품목 금액의 합계가 originalAmount와 다릅니다. |
           content:
@@ -1548,6 +1552,17 @@ components:
           example: '9.12'
         exchangeRateSource:
           "$ref": "./expense.yml#/components/schemas/RateSource"
+        exchangeRateProvider:
+          type: string
+          maxLength: 50
+          pattern: '\S'
+          description: 환율을 고시한 기관입니다. 외화 지출의 exchangeRateSource가 AUTO이면 필수이며 환율 조회 응답의 provider를 그대로 보냅니다. 값은 검증하지 않고 공백뿐이거나 50자를 넘으면 400입니다. MANUAL이거나 원화 지출이면 보낼 수 없고, null은 받지 않습니다.
+          example: ECB
+        exchangeRateBaseDate:
+          type: string
+          format: date
+          description: 환율의 실제 기준일입니다. 외화 지출의 exchangeRateSource가 AUTO이면 필수이며 환율 조회 응답의 baseDate를 그대로 보냅니다. paidDate보다 늦거나 7일을 넘게 이르면 400입니다. MANUAL이거나 원화 지출이면 보낼 수 없고, null은 받지 않습니다.
+          example: '2026-11-05'
         tripMemberIds:
           type: array
           description: 최종 결제액을 나눌 부담자의 여행 참여자 ID입니다. 1명 이상이고 겹칠 수 없으며, 이 여행에 참여 중인 로그인 참여자나 비로그인 참여자만 지정할 수 있습니다. 지출 수정에서는 수정 전 지출의 부담자를 여행을 나갔거나 탈퇴했어도 그대로 둘 수 있습니다.
@@ -1605,6 +1620,17 @@ components:
           example: '1380.55'
         exchangeRateSource:
           "$ref": "./expense.yml#/components/schemas/RateSource"
+        exchangeRateProvider:
+          type: string
+          maxLength: 50
+          pattern: '\S'
+          description: 환율을 고시한 기관입니다. 외화 지출의 exchangeRateSource가 AUTO이면 필수이며 환율 조회 응답의 provider를 그대로 보냅니다. 값은 검증하지 않고 공백뿐이거나 50자를 넘으면 400입니다. MANUAL이거나 원화 지출이면 보낼 수 없고, null은 받지 않습니다.
+          example: ECB
+        exchangeRateBaseDate:
+          type: string
+          format: date
+          description: 환율의 실제 기준일입니다. 외화 지출의 exchangeRateSource가 AUTO이면 필수이며 환율 조회 응답의 baseDate를 그대로 보냅니다. paidDate보다 늦거나 7일을 넘게 이르면 400입니다. MANUAL이거나 원화 지출이면 보낼 수 없고, null은 받지 않습니다.
+          example: '2026-11-05'
         items:
           type: array
           minItems: 1
@@ -1759,12 +1785,12 @@ components:
         exchangeRateProvider:
           type: string
           nullable: true
-          description: 환율 제공 기관입니다. 저장하지 않으므로 null입니다.
+          description: 환율을 고시한 기관입니다. 직접 입력한 환율이거나 원화 지출이면 null입니다.
         exchangeRateBaseDate:
           type: string
           format: date
           nullable: true
-          description: 환율 기준일입니다. 저장하지 않으므로 null입니다.
+          description: 환율의 실제 기준일로 paidDate와 다를 수 있습니다. 직접 입력한 환율이거나 원화 지출이면 null입니다.
         amountKrw:
           allOf:
           - "$ref": "../common/components.yml#/schemas/DecimalString"

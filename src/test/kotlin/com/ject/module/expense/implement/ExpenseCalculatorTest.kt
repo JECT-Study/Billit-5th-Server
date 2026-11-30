@@ -296,6 +296,8 @@ class ExpenseCalculatorTest :
                 discountAmount = BigDecimal(discountAmount),
                 exchangeRate = BigDecimal(exchangeRate),
                 exchangeRateSource = RateSource.MANUAL,
+                exchangeRateProvider = null,
+                exchangeRateBaseDate = null,
                 tripMemberIds = tripMemberIds,
                 items = items,
             )

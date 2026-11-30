@@ -24,7 +24,6 @@ class ExpenseCreator(
      * 지출과 고유키, 품목, 품목별 부담자와 참여자별 최종 부담액을 한 트랜잭션에 저장하고 지출 ID를 반환합니다. 하나라도 실패하면 모두 저장하지 않습니다.
      *
      * - 품목, 품목별 부담자와 부담액의 저장은 [createItemsAndShareAmounts]를 따릅니다.
-     * - 환율 제공 기관은 환율 조회 기능 전이라 저장하지 않습니다.
      * - 같은 고유키의 지출이 이미 있으면 [ExpenseIdempotencyKeyDuplicatedException]으로 롤백합니다. 기존 지출 조회는 호출하는 쪽이 이 트랜잭션 밖에서 합니다.
      * - 저장 전에 여행 행을 잠가 여행 삭제와 순서를 맞춥니다. 그 사이 여행이 삭제됐으면 404입니다.
      */
@@ -54,7 +53,8 @@ class ExpenseCreator(
                     paymentMethod = command.paymentMethod,
                     exchangeRate = command.exchangeRate,
                     exchangeRateSource = command.exchangeRateSource,
-                    exchangeRateProvider = null,
+                    exchangeRateProvider = command.exchangeRateProvider,
+                    exchangeRateBaseDate = command.exchangeRateBaseDate,
                     krwAmount = calculation.krwAmount,
                     editLockOwnerTripMemberId = null,
                     editLockExpiresAt = null,

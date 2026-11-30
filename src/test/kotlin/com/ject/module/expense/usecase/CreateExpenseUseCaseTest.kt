@@ -143,6 +143,67 @@ class CreateExpenseUseCaseTest : IntegrationTestSupport() {
             }
         }
 
+        test("AUTO 외화 지출을 등록하면 요청의 제공 기관과 기준일을 그대로 저장하고 상세에 담는다") {
+            // given
+            val trip = confirmedTrip()
+            val command =
+                command(
+                    splitType = SplitType.EQUAL,
+                    currency = ExpenseCurrency.USD,
+                    payer = trip.adminId,
+                    originalAmount = "10.00",
+                    discountAmount = "0.00",
+                    exchangeRate = "1380.55",
+                    tripMemberIds = listOf(trip.adminId),
+                    items = null,
+                ).copy(
+                    exchangeRateSource = RateSource.AUTO,
+                    exchangeRateProvider = "ECB",
+                    exchangeRateBaseDate = LocalDate.parse("2026-11-03"),
+                )
+
+            // when
+            val result = createExpenseUseCase.create(trip.adminMemberId, trip.tripId, UUID.randomUUID(), command)
+
+            // then
+            assertSoftly {
+                result.exchangeRateSource shouldBe RateSource.AUTO
+                result.exchangeRateProvider shouldBe "ECB"
+                result.exchangeRateBaseDate shouldBe LocalDate.parse("2026-11-03")
+                jdbc.queryForObject(
+                    "SELECT exchange_rate_base_date::text FROM expense WHERE id = ?",
+                    String::class.java,
+                    result.expenseId,
+                ) shouldBe "2026-11-03"
+            }
+        }
+
+        test("AUTO 외화 지출에 기준일이 없으면 400으로 거절하고 지출을 저장하지 않는다") {
+            // given
+            val trip = confirmedTrip()
+            val command =
+                command(
+                    splitType = SplitType.EQUAL,
+                    currency = ExpenseCurrency.USD,
+                    payer = trip.adminId,
+                    originalAmount = "10.00",
+                    discountAmount = "0.00",
+                    exchangeRate = "1380.55",
+                    tripMemberIds = listOf(trip.adminId),
+                    items = null,
+                ).copy(exchangeRateSource = RateSource.AUTO, exchangeRateProvider = "ECB")
+
+            // when
+            val failure =
+                shouldThrow<BusinessException> { createExpenseUseCase.create(trip.adminMemberId, trip.tripId, UUID.randomUUID(), command) }
+
+            // then
+            assertSoftly {
+                failure.errorCode shouldBe CommonErrorCode.INVALID_REQUEST
+                jdbc.queryForObject("SELECT count(*) FROM expense WHERE trip_id = ?", Int::class.java, trip.tripId) shouldBe 0
+            }
+        }
+
         test("같은 회원이 같은 Idempotency-Key로 다시 요청하면 지출을 새로 만들지 않고 처음 만든 지출을 반환한다") {
             // given
             val trip = confirmedTrip()
@@ -594,6 +655,8 @@ class CreateExpenseUseCaseTest : IntegrationTestSupport() {
             discountAmount = BigDecimal(discountAmount),
             exchangeRate = BigDecimal(exchangeRate),
             exchangeRateSource = RateSource.MANUAL,
+            exchangeRateProvider = null,
+            exchangeRateBaseDate = null,
             tripMemberIds = tripMemberIds,
             items = items,
         )
