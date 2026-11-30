@@ -24,10 +24,6 @@ class Member(
     val socialProviderUserId: String?,
     @field:Column(name = "nickname", nullable = true)
     val nickname: String?,
-    @field:Column(name = "name", nullable = true)
-    val name: String?,
-    @field:Column(name = "age", nullable = true)
-    val age: Int?,
     @field:Enumerated(EnumType.STRING)
     @field:JdbcTypeCode(SqlTypes.NAMED_ENUM)
     @field:Column(name = "gender", nullable = true)
