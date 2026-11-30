@@ -1,7 +1,6 @@
 package com.ject.module.exchangerate.infra.persistence.jpa
 
 import com.ject.module.exchangerate.domain.ManualExchangeRate
-import org.springframework.data.domain.Pageable
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
@@ -12,19 +11,6 @@ import java.time.Instant
 import java.time.LocalDate
 
 interface ManualExchangeRateJpaRepository : JpaRepository<ManualExchangeRate, Long> {
-    fun findByTripIdAndCreatedByTripMemberId(
-        tripId: Long,
-        createdByTripMemberId: Long,
-        pageable: Pageable,
-    ): List<ManualExchangeRate>
-
-    fun findByTripIdAndCreatedByTripMemberIdAndCurrency(
-        tripId: Long,
-        createdByTripMemberId: Long,
-        currency: String,
-        pageable: Pageable,
-    ): List<ManualExchangeRate>
-
     /**
      * 기본 환율을 정하는 기록의 환율이 [rate]와 같지 않을 때만 저장하는 INSERT 한 번입니다. 기본 환율을 정하는 기록은 환전 날짜가 [exchangeDate]와 같은 기록을
      * 앞에 두고 등록 시각이 가장 늦은 기록입니다. 기록이 없으면 서브쿼리가 NULL이므로 저장합니다.
@@ -59,45 +45,6 @@ interface ManualExchangeRateJpaRepository : JpaRepository<ManualExchangeRate, Lo
         @Param("exchangeMethod") exchangeMethod: String,
         @Param("now") now: Instant,
     ): Int
-
-    fun findByTripIdAndCreatedByTripMemberIdAndExchangeDate(
-        tripId: Long,
-        createdByTripMemberId: Long,
-        exchangeDate: LocalDate,
-        pageable: Pageable,
-    ): List<ManualExchangeRate>
-
-    fun findByTripIdAndCreatedByTripMemberIdAndCurrencyAndExchangeDate(
-        tripId: Long,
-        createdByTripMemberId: Long,
-        currency: String,
-        exchangeDate: LocalDate,
-        pageable: Pageable,
-    ): List<ManualExchangeRate>
-
-    fun countByTripIdAndCreatedByTripMemberId(
-        tripId: Long,
-        createdByTripMemberId: Long,
-    ): Long
-
-    fun countByTripIdAndCreatedByTripMemberIdAndCurrency(
-        tripId: Long,
-        createdByTripMemberId: Long,
-        currency: String,
-    ): Long
-
-    fun countByTripIdAndCreatedByTripMemberIdAndExchangeDate(
-        tripId: Long,
-        createdByTripMemberId: Long,
-        exchangeDate: LocalDate,
-    ): Long
-
-    fun countByTripIdAndCreatedByTripMemberIdAndCurrencyAndExchangeDate(
-        tripId: Long,
-        createdByTripMemberId: Long,
-        currency: String,
-        exchangeDate: LocalDate,
-    ): Long
 
     @Transactional
     @Modifying

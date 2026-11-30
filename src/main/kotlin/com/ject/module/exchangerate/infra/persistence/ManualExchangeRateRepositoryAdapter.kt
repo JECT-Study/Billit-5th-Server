@@ -6,10 +6,9 @@ import com.ject.module.exchangerate.domain.ExchangeCurrency
 import com.ject.module.exchangerate.domain.ExchangeRateErrorCode
 import com.ject.module.exchangerate.domain.ManualExchangeRate
 import com.ject.module.exchangerate.domain.ManualExchangeRateRepository
+import com.ject.module.exchangerate.infra.persistence.jdsl.ManualExchangeRateJdslRepository
 import com.ject.module.exchangerate.infra.persistence.jpa.ManualExchangeRateJpaRepository
 import org.springframework.dao.DataIntegrityViolationException
-import org.springframework.data.domain.PageRequest
-import org.springframework.data.domain.Sort
 import org.springframework.stereotype.Repository
 import java.time.Instant
 import java.time.LocalDate
@@ -17,6 +16,7 @@ import java.time.LocalDate
 @Repository
 class ManualExchangeRateRepositoryAdapter(
     private val manualExchangeRateJpaRepository: ManualExchangeRateJpaRepository,
+    private val manualExchangeRateJdslRepository: ManualExchangeRateJdslRepository,
 ) : ManualExchangeRateRepository {
     override fun save(manualExchangeRate: ManualExchangeRate): ManualExchangeRate =
         try {
@@ -49,79 +49,22 @@ class ManualExchangeRateRepositoryAdapter(
         exchangeDate: LocalDate?,
         page: Int,
         size: Int,
-    ): List<ManualExchangeRate> {
-        val pageable = PageRequest.of(page, size, Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id")))
-        return when {
-            currency == null && exchangeDate == null -> {
-                manualExchangeRateJpaRepository.findByTripIdAndCreatedByTripMemberId(tripId, createdByTripMemberId, pageable)
-            }
-
-            currency != null && exchangeDate == null -> {
-                manualExchangeRateJpaRepository.findByTripIdAndCreatedByTripMemberIdAndCurrency(
-                    tripId,
-                    createdByTripMemberId,
-                    currency.name,
-                    pageable,
-                )
-            }
-
-            currency == null -> {
-                manualExchangeRateJpaRepository.findByTripIdAndCreatedByTripMemberIdAndExchangeDate(
-                    tripId,
-                    createdByTripMemberId,
-                    checkNotNull(exchangeDate),
-                    pageable,
-                )
-            }
-
-            else -> {
-                manualExchangeRateJpaRepository.findByTripIdAndCreatedByTripMemberIdAndCurrencyAndExchangeDate(
-                    tripId,
-                    createdByTripMemberId,
-                    currency.name,
-                    checkNotNull(exchangeDate),
-                    pageable,
-                )
-            }
-        }
-    }
+    ): List<ManualExchangeRate> =
+        manualExchangeRateJdslRepository.findRecords(
+            tripId = tripId,
+            createdByTripMemberId = createdByTripMemberId,
+            currency = currency?.name,
+            exchangeDate = exchangeDate,
+            offset = page * size,
+            limit = size,
+        )
 
     override fun countRecords(
         tripId: Long,
         createdByTripMemberId: Long,
         currency: ExchangeCurrency?,
         exchangeDate: LocalDate?,
-    ): Long =
-        when {
-            currency == null && exchangeDate == null -> {
-                manualExchangeRateJpaRepository.countByTripIdAndCreatedByTripMemberId(tripId, createdByTripMemberId)
-            }
-
-            currency != null && exchangeDate == null -> {
-                manualExchangeRateJpaRepository.countByTripIdAndCreatedByTripMemberIdAndCurrency(
-                    tripId,
-                    createdByTripMemberId,
-                    currency.name,
-                )
-            }
-
-            currency == null -> {
-                manualExchangeRateJpaRepository.countByTripIdAndCreatedByTripMemberIdAndExchangeDate(
-                    tripId,
-                    createdByTripMemberId,
-                    checkNotNull(exchangeDate),
-                )
-            }
-
-            else -> {
-                manualExchangeRateJpaRepository.countByTripIdAndCreatedByTripMemberIdAndCurrencyAndExchangeDate(
-                    tripId,
-                    createdByTripMemberId,
-                    currency.name,
-                    checkNotNull(exchangeDate),
-                )
-            }
-        }
+    ): Long = manualExchangeRateJdslRepository.countRecords(tripId, createdByTripMemberId, currency?.name, exchangeDate)
 
     override fun deleteRecord(
         id: Long,
