@@ -302,6 +302,22 @@ class MemberControllerTest : IntegrationTestSupport() {
                         "기타 없이 기타 입력" to
                             """{"agreements":[],"platform":"IOS","appVersion":"1.0.0","isAgeEligible":true,""" +
                             """"survey":{"settlementPainPoints":["PAYMENT_HISTORY"],"otherSettlementPainPoint":"환율 계산"}}""",
+                        "설문이 null" to
+                            """{"agreements":[],"platform":"IOS","appVersion":"1.0.0","isAgeEligible":true,"survey":null}""",
+                        "성별이 null" to
+                            """{"agreements":[],"platform":"IOS","appVersion":"1.0.0","isAgeEligible":true,"survey":{"gender":null}}""",
+                        "총무 여부가 null" to
+                            """{"agreements":[],"platform":"IOS","appVersion":"1.0.0","isAgeEligible":true,""" +
+                            """"survey":{"isTripOrganizer":null}}""",
+                        "불편 사항이 null" to
+                            """{"agreements":[],"platform":"IOS","appVersion":"1.0.0","isAgeEligible":true,""" +
+                            """"survey":{"settlementPainPoints":null}}""",
+                        "불편 사항 목록에 null" to
+                            """{"agreements":[],"platform":"IOS","appVersion":"1.0.0","isAgeEligible":true,""" +
+                            """"survey":{"settlementPainPoints":[null]}}""",
+                        "기타 입력이 null" to
+                            """{"agreements":[],"platform":"IOS","appVersion":"1.0.0","isAgeEligible":true,""" +
+                            """"survey":{"settlementPainPoints":["ETC"],"otherSettlementPainPoint":null}}""",
                         "앱 버전 누락" to
                             """{"agreements":[],"platform":"IOS","isAgeEligible":true}""",
                         "공백뿐인 앱 버전" to

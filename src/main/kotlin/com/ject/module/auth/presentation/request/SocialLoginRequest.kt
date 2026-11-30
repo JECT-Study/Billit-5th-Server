@@ -1,5 +1,7 @@
 package com.ject.module.auth.presentation.request
 
+import com.fasterxml.jackson.annotation.JsonSetter
+import com.fasterxml.jackson.annotation.Nulls
 import com.ject.module.member.domain.AuthProvider
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.Pattern
@@ -8,13 +10,16 @@ import jakarta.validation.constraints.Pattern
  * 소셜 로그인 요청입니다. 명세의 `SocialIdTokenRequest`(구글, 카카오)와 `AppleSocialLoginRequest`(애플)를 함께 받습니다.
  *
  * 애플은 [authorizationCode]가 필수입니다. [fullName]은 Client가 아직 보내므로 받기만 하고 저장하지 않습니다(Client가 보내지 않게 되면 지웁니다). 구글과 카카오 요청에 두 필드가 있으면 거절합니다. 이 조합은 Controller가 확인합니다.
+ * 두 필드는 생략할 수 있지만 `null`은 받지 않습니다.
  */
 data class SocialLoginRequest(
     val provider: AuthProvider,
     @field:NotBlank
     val idToken: String,
+    @param:JsonSetter(nulls = Nulls.FAIL)
     @field:Pattern(regexp = NOT_BLANK_PATTERN)
     val authorizationCode: String? = null,
+    @param:JsonSetter(nulls = Nulls.FAIL)
     @field:Pattern(regexp = FULL_NAME_PATTERN)
     val fullName: String? = null,
 ) {
