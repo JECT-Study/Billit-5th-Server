@@ -168,6 +168,23 @@ class AuthControllerTest : IntegrationTestSupport() {
                 }
             }
 
+            test("fullName 없이 로그인한 애플 계정도 200과 REGISTRATION_REQUIRED를 반환한다") {
+                // given
+                val providerUserId = newProviderUserId()
+                val idToken = fixture.idToken(APPLE_ISSUER, APPLE_CLIENT_ID, providerUserId, Instant.now().plusSeconds(600))
+                appleServer.respond(200, appleServer.tokenResponse(refreshToken = "apple-refresh-token", idToken = idToken))
+
+                // when
+                val response =
+                    post(SOCIAL_LOGIN_PATH, """{"provider":"APPLE","idToken":"$idToken","authorizationCode":"authorization-code"}""")
+
+                // then
+                assertSoftly {
+                    response.statusCode() shouldBe 200
+                    (body(response)["data"] as Map<*, *>)["status"] shouldBe "REGISTRATION_REQUIRED"
+                }
+            }
+
             test("이미 사용한 애플 인가 코드로 다시 요청하면 401 AUTH_SOCIAL_AUTHENTICATION_FAILED를 반환하고 회원을 만들지 않는다") {
                 // given
                 val providerUserId = newProviderUserId()
@@ -214,6 +231,9 @@ class AuthControllerTest : IntegrationTestSupport() {
                     "provider가 숫자" to """{"provider":0,"idToken":"token"}""",
                     "APPLE인데 authorizationCode 누락" to """{"provider":"APPLE","idToken":"token"}""",
                     "APPLE인데 authorizationCode가 null" to """{"provider":"APPLE","idToken":"token","authorizationCode":null}""",
+                    "GOOGLE의 authorizationCode가 null" to """{"provider":"GOOGLE","idToken":"token","authorizationCode":null}""",
+                    "GOOGLE의 fullName이 null" to """{"provider":"GOOGLE","idToken":"token","fullName":null}""",
+                    "APPLE의 fullName이 null" to """{"provider":"APPLE","idToken":"token","authorizationCode":"code","fullName":null}""",
                     "APPLE의 authorizationCode가 공백" to """{"provider":"APPLE","idToken":"token","authorizationCode":" "}""",
                     "APPLE의 fullName이 공백" to """{"provider":"APPLE","idToken":"token","authorizationCode":"code","fullName":" "}""",
                     "APPLE의 fullName이 100자 초과" to
