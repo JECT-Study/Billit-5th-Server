@@ -17,6 +17,12 @@ interface SettlementRepository {
      */
     fun findSettlementForUpdate(settlementId: Long): Settlement?
 
+    /** [tripId]의 삭제되지 않은 `DRAFT` 중 준비 잠금이 [now] 이하에 만료된 정산의 ID를 오름차순으로 조회합니다. 행을 잠그지 않습니다. */
+    fun findExpiredPreparationIds(
+        tripId: Long,
+        now: Instant,
+    ): List<Long>
+
     /**
      * 준비 잠금의 만료 시각을 [expiresAt]으로 바꿉니다. 잠금만 바꾸므로 수정 시각(`updated_at`)은 그대로 둡니다.
      *
