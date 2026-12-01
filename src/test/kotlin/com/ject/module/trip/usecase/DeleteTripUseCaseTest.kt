@@ -173,7 +173,7 @@ class DeleteTripUseCaseTest : IntegrationTestSupport() {
             paidDate = LocalDate.parse("2026-11-05"),
             paymentMethod = PaymentMethod.CARD,
             payerTripMemberId = adminId,
-            originalAmount = BigDecimal("12000.00"),
+            amount = BigDecimal("12000.00"),
             discountAmount = BigDecimal("0.00"),
             exchangeRate = BigDecimal("1.00"),
             exchangeRateSource = RateSource.MANUAL,

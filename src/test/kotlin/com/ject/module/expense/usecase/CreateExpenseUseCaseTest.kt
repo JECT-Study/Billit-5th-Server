@@ -61,11 +61,12 @@ class CreateExpenseUseCaseTest : IntegrationTestSupport() {
             memberIds.clear()
         }
 
-        test("전체 1/N 지출을 등록하면 요청한 회원을 기록자로 지출과 참여자별 부담액을 저장하고 품목은 만들지 않는다") {
+        test("전체 1/N 지출을 등록하면 요청한 회원을 기록자로, 결제 총금액에 전체 할인을 더한 할인 전 총액과 참여자별 부담액을 저장하고 품목은 만들지 않는다") {
             // given
             val trip = confirmedTrip()
             val command =
-                equal(payer = trip.adminId, originalAmount = "10000.00", tripMemberIds = listOf(trip.guestId, trip.memberId, trip.adminId))
+                equal(payer = trip.adminId, amount = "10000.00", tripMemberIds = listOf(trip.guestId, trip.memberId, trip.adminId))
+                    .copy(discountAmount = BigDecimal("2000.00"))
 
             // when
             val result = createExpenseUseCase.create(trip.adminMemberId, trip.tripId, UUID.randomUUID(), command)
@@ -75,6 +76,8 @@ class CreateExpenseUseCaseTest : IntegrationTestSupport() {
                 result.tripId shouldBe trip.tripId
                 result.splitType shouldBe SplitType.EQUAL
                 result.createdByTripMemberId shouldBe trip.adminId
+                result.originalAmount shouldBe BigDecimal("12000")
+                result.discountAmount shouldBe BigDecimal("2000")
                 result.amount shouldBe BigDecimal("10000")
                 result.amountKrw shouldBe BigDecimal("10000")
                 result.isEditLocked shouldBe false
@@ -90,8 +93,8 @@ class CreateExpenseUseCaseTest : IntegrationTestSupport() {
                 findExpense(result.expenseId) shouldBe
                     mapOf(
                         "split_type" to "EQUAL",
-                        "original_amount" to 10000L,
-                        "discount_amount" to 0L,
+                        "original_amount" to 12000L,
+                        "discount_amount" to 2000L,
                         "amount" to 10000L,
                         "krw_amount" to 10000L,
                         "created_by_trip_member_id" to trip.adminId,
@@ -111,7 +114,7 @@ class CreateExpenseUseCaseTest : IntegrationTestSupport() {
                     splitType = SplitType.ITEM,
                     currency = ExpenseCurrency.JPY,
                     payer = trip.memberId,
-                    originalAmount = "1200.00",
+                    amount = "900.00",
                     discountAmount = "100.00",
                     exchangeRate = "9.12",
                     tripMemberIds = null,
@@ -131,10 +134,13 @@ class CreateExpenseUseCaseTest : IntegrationTestSupport() {
             val result = createExpenseUseCase.create(trip.memberMemberId, trip.tripId, UUID.randomUUID(), command)
 
             // then
+            // 할인 전 총액은 결제 총금액 900엔에 상품 할인 200엔과 전체 할인 100엔을 더한 1,200엔입니다.
             // 최종 결제액 900엔을 관리자 700엔, 참여자 300엔 비율(7:3)로 나눕니다. 원화 환산액은 900 × 9.12 = 8208원입니다.
             assertSoftly {
                 result.splitType shouldBe SplitType.ITEM
                 result.createdByTripMemberId shouldBe trip.memberId
+                result.originalAmount shouldBe BigDecimal("1200")
+                result.discountAmount shouldBe BigDecimal("100")
                 result.amount shouldBe BigDecimal("900")
                 result.amountKrw shouldBe BigDecimal("8208")
                 result.items.map { listOf(it.name, it.amount, it.discountAmount, it.sortOrder, it.tripMemberIds) } shouldBe
@@ -146,6 +152,16 @@ class CreateExpenseUseCaseTest : IntegrationTestSupport() {
                     listOf(
                         ExpenseDetailResult.Share(trip.adminId, BigDecimal("630"), BigDecimal("5746")),
                         ExpenseDetailResult.Share(trip.memberId, BigDecimal("270"), BigDecimal("2462")),
+                    )
+                findExpense(result.expenseId) shouldBe
+                    mapOf(
+                        "split_type" to "ITEM",
+                        "original_amount" to 1200L,
+                        "discount_amount" to 100L,
+                        "amount" to 900L,
+                        "krw_amount" to 8208L,
+                        "created_by_trip_member_id" to trip.memberId,
+                        "exchange_rate_provider" to null,
                     )
                 countRows("expense_item", result.expenseId) shouldBe 2
                 countRows("expense_item_member", result.expenseId) shouldBe 3
@@ -161,7 +177,7 @@ class CreateExpenseUseCaseTest : IntegrationTestSupport() {
                     splitType = SplitType.EQUAL,
                     currency = ExpenseCurrency.USD,
                     payer = trip.adminId,
-                    originalAmount = "10.00",
+                    amount = "10.00",
                     discountAmount = "0.00",
                     exchangeRate = "1380.55",
                     tripMemberIds = listOf(trip.adminId),
@@ -196,7 +212,7 @@ class CreateExpenseUseCaseTest : IntegrationTestSupport() {
                     splitType = SplitType.EQUAL,
                     currency = ExpenseCurrency.USD,
                     payer = trip.adminId,
-                    originalAmount = "10.00",
+                    amount = "10.00",
                     discountAmount = "0.00",
                     exchangeRate = "1380.55",
                     tripMemberIds = listOf(trip.adminId),
@@ -618,15 +634,19 @@ class CreateExpenseUseCaseTest : IntegrationTestSupport() {
             }
         }
 
-        test("품목 금액 합계가 할인 전 총액과 다르면 400 EXPENSE_AMOUNT_MISMATCH로 거절하고 지출을 저장하지 않는다") {
+        test("품목 금액 합계가 결제 총금액에 할인을 더한 할인 전 총액과 다르면 400 EXPENSE_AMOUNT_MISMATCH로 거절하고 지출을 저장하지 않는다") {
             // given
             val trip = confirmedTrip()
+            // 할인 전 총액은 100 + 10 + 5 = 115원인데 남은 금액 15원 품목이 빠져 품목 금액 합계가 100원입니다.
             val command =
                 byItem(
                     trip.adminId,
-                    "12000.00",
-                    listOf(CreateExpenseCommand.Item(null, BigDecimal("11000.00"), BigDecimal("0.00"), listOf(trip.adminId))),
-                )
+                    "100.00",
+                    listOf(
+                        CreateExpenseCommand.Item("피자", BigDecimal("70.00"), BigDecimal("10.00"), listOf(trip.adminId, trip.memberId)),
+                        CreateExpenseCommand.Item(null, BigDecimal("30.00"), BigDecimal("0.00"), listOf(trip.adminId)),
+                    ),
+                ).copy(discountAmount = BigDecimal("5.00"))
 
             // when
             val failure =
@@ -740,14 +760,14 @@ class CreateExpenseUseCaseTest : IntegrationTestSupport() {
 
     private fun equal(
         payer: Long,
-        originalAmount: String,
+        amount: String,
         tripMemberIds: List<Long>,
     ): CreateExpenseCommand =
         command(
             splitType = SplitType.EQUAL,
             currency = ExpenseCurrency.KRW,
             payer = payer,
-            originalAmount = originalAmount,
+            amount = amount,
             discountAmount = "0.00",
             exchangeRate = "1.00",
             tripMemberIds = tripMemberIds,
@@ -756,14 +776,14 @@ class CreateExpenseUseCaseTest : IntegrationTestSupport() {
 
     private fun byItem(
         payer: Long,
-        originalAmount: String,
+        amount: String,
         items: List<CreateExpenseCommand.Item>,
     ): CreateExpenseCommand =
         command(
             splitType = SplitType.ITEM,
             currency = ExpenseCurrency.KRW,
             payer = payer,
-            originalAmount = originalAmount,
+            amount = amount,
             discountAmount = "0.00",
             exchangeRate = "1.00",
             tripMemberIds = null,
@@ -774,7 +794,7 @@ class CreateExpenseUseCaseTest : IntegrationTestSupport() {
         splitType: SplitType,
         currency: ExpenseCurrency,
         payer: Long,
-        originalAmount: String,
+        amount: String,
         discountAmount: String,
         exchangeRate: String,
         tripMemberIds: List<Long>?,
@@ -787,7 +807,7 @@ class CreateExpenseUseCaseTest : IntegrationTestSupport() {
             paidDate = LocalDate.parse("2026-11-05"),
             paymentMethod = PaymentMethod.CARD,
             payerTripMemberId = payer,
-            originalAmount = BigDecimal(originalAmount),
+            amount = BigDecimal(amount),
             discountAmount = BigDecimal(discountAmount),
             exchangeRate = BigDecimal(exchangeRate),
             exchangeRateSource = RateSource.MANUAL,
@@ -807,7 +827,7 @@ class CreateExpenseUseCaseTest : IntegrationTestSupport() {
             splitType = SplitType.EQUAL,
             currency = ExpenseCurrency.USD,
             payer = payer,
-            originalAmount = "10.00",
+            amount = "10.00",
             discountAmount = "0.00",
             exchangeRate = exchangeRate,
             tripMemberIds = listOf(payer),

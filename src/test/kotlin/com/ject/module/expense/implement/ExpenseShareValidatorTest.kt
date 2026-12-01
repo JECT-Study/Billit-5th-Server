@@ -222,7 +222,7 @@ class ExpenseShareValidatorTest :
                 paidDate = LocalDate.parse("2026-11-05"),
                 paymentMethod = PaymentMethod.CARD,
                 payerTripMemberId = payer,
-                originalAmount = BigDecimal("3000.00"),
+                amount = BigDecimal("3000.00"),
                 discountAmount = BigDecimal("0.00"),
                 exchangeRate = BigDecimal("1.00"),
                 exchangeRateSource = RateSource.MANUAL,

@@ -81,7 +81,7 @@ class ExpenseRateSnapshotValidatorTest :
                 paidDate = LocalDate.parse("2026-11-10"),
                 paymentMethod = PaymentMethod.CARD,
                 payerTripMemberId = 1L,
-                originalAmount = BigDecimal("10.00"),
+                amount = BigDecimal("10.00"),
                 discountAmount = BigDecimal("0.00"),
                 exchangeRate = BigDecimal("1.00"),
                 exchangeRateSource = source,

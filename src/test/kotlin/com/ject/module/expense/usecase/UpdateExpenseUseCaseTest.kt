@@ -75,6 +75,7 @@ class UpdateExpenseUseCaseTest : IntegrationTestSupport() {
             val token = UUID.randomUUID()
             val expenseId = insertEqualExpense(trip, lock = Lock(trip.adminId, token, Instant.now().plusSeconds(60)))
             val before = findAudit(expenseId)
+            // 할인 전 총액은 결제 총금액 11.00달러에 상품 할인 1.00달러와 전체 할인 0.34달러를 더한 12.34달러입니다.
             // 최종 결제액 11.00달러를 기록자 6.84, 비로그인 참여자 4.50의 비율로 나눕니다. 남은 1센트는 소수점 이하가 더 큰 비로그인 참여자가 받습니다.
             val command =
                 command(
@@ -84,7 +85,7 @@ class UpdateExpenseUseCaseTest : IntegrationTestSupport() {
                     paidDate = "2026-11-06",
                     paymentMethod = PaymentMethod.TRAVEL_CARD,
                     payer = trip.adminId,
-                    originalAmount = "12.34",
+                    amount = "11.00",
                     discountAmount = "0.34",
                     exchangeRate = "1380.55",
                     exchangeRateSource = RateSource.AUTO,
@@ -307,11 +308,11 @@ class UpdateExpenseUseCaseTest : IntegrationTestSupport() {
             val pizza = CreateExpenseCommand.Item("피자", BigDecimal("8000.00"), BigDecimal("0.00"), listOf(trip.recorderId))
             val commands =
                 mapOf(
-                    "품목 합계가 총액과 다름" to byItem(trip.recorderId, "9000.00", listOf(pizza)),
+                    "품목 금액 합계가 할인 전 총액과 다름" to byItem(trip.recorderId, "9000.00", listOf(pizza)),
                     "부담자가 겹침" to equal(trip.recorderId, "9000.00", listOf(trip.recorderId, trip.recorderId)),
                     "전체 1/N에 품목을 보냄" to equal(trip.recorderId, "8000.00", listOf(trip.recorderId)).copy(items = listOf(pizza)),
-                    "0 미만인 최종 결제액" to
-                        equal(trip.recorderId, "9000.00", listOf(trip.recorderId)).copy(discountAmount = BigDecimal("9001.00")),
+                    "정수부 11자리 할인 전 총액" to
+                        equal(trip.recorderId, "9999999999.00", listOf(trip.recorderId)).copy(discountAmount = BigDecimal("1.00")),
                 )
 
             // when
@@ -335,10 +336,10 @@ class UpdateExpenseUseCaseTest : IntegrationTestSupport() {
             assertSoftly {
                 failures shouldBe
                     mapOf<String, ErrorCode>(
-                        "품목 합계가 총액과 다름" to ExpenseErrorCode.AMOUNT_MISMATCH,
+                        "품목 금액 합계가 할인 전 총액과 다름" to ExpenseErrorCode.AMOUNT_MISMATCH,
                         "부담자가 겹침" to ExpenseErrorCode.INVALID_SHARES,
                         "전체 1/N에 품목을 보냄" to CommonErrorCode.INVALID_REQUEST,
-                        "0 미만인 최종 결제액" to CommonErrorCode.INVALID_REQUEST,
+                        "정수부 11자리 할인 전 총액" to CommonErrorCode.INVALID_REQUEST,
                     )
                 afterFailures shouldBe before
                 corrected.amount shouldBe BigDecimal("9000")
@@ -644,7 +645,7 @@ class UpdateExpenseUseCaseTest : IntegrationTestSupport() {
             paidDate = "2026-11-06",
             paymentMethod = PaymentMethod.CASH,
             payer = payer,
-            originalAmount = "10.00",
+            amount = "10.00",
             discountAmount = "0.00",
             exchangeRate = exchangeRate,
             exchangeRateSource = RateSource.MANUAL,
@@ -913,7 +914,7 @@ class UpdateExpenseUseCaseTest : IntegrationTestSupport() {
 
     private fun equal(
         payer: Long,
-        originalAmount: String,
+        amount: String,
         tripMemberIds: List<Long>,
     ): CreateExpenseCommand =
         command(
@@ -923,7 +924,7 @@ class UpdateExpenseUseCaseTest : IntegrationTestSupport() {
             paidDate = "2026-11-05",
             paymentMethod = PaymentMethod.CARD,
             payer = payer,
-            originalAmount = originalAmount,
+            amount = amount,
             discountAmount = "0.00",
             exchangeRate = "1.00",
             exchangeRateSource = RateSource.MANUAL,
@@ -932,7 +933,7 @@ class UpdateExpenseUseCaseTest : IntegrationTestSupport() {
 
     private fun byItem(
         payer: Long,
-        originalAmount: String,
+        amount: String,
         items: List<CreateExpenseCommand.Item>,
     ): CreateExpenseCommand =
         command(
@@ -942,7 +943,7 @@ class UpdateExpenseUseCaseTest : IntegrationTestSupport() {
             paidDate = "2026-11-05",
             paymentMethod = PaymentMethod.CARD,
             payer = payer,
-            originalAmount = originalAmount,
+            amount = amount,
             discountAmount = "0.00",
             exchangeRate = "1.00",
             exchangeRateSource = RateSource.MANUAL,
@@ -956,7 +957,7 @@ class UpdateExpenseUseCaseTest : IntegrationTestSupport() {
         paidDate: String,
         paymentMethod: PaymentMethod,
         payer: Long,
-        originalAmount: String,
+        amount: String,
         discountAmount: String,
         exchangeRate: String,
         exchangeRateSource: RateSource,
@@ -972,7 +973,7 @@ class UpdateExpenseUseCaseTest : IntegrationTestSupport() {
             paidDate = LocalDate.parse(paidDate),
             paymentMethod = paymentMethod,
             payerTripMemberId = payer,
-            originalAmount = BigDecimal(originalAmount),
+            amount = BigDecimal(amount),
             discountAmount = BigDecimal(discountAmount),
             exchangeRate = BigDecimal(exchangeRate),
             exchangeRateSource = exchangeRateSource,

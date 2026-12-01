@@ -81,7 +81,7 @@ class ReceiptRecognitionControllerTest : IntegrationTestSupport() {
                     name = "Sushi Bar",
                     paidDate = LocalDate.parse("2026-11-05"),
                     currency = ExpenseCurrency.USD,
-                    originalAmount = BigDecimal("12.3"),
+                    amount = BigDecimal("12.3"),
                     discountAmount = null,
                     items =
                         listOf(
@@ -104,7 +104,7 @@ class ReceiptRecognitionControllerTest : IntegrationTestSupport() {
                                 "name" to "Sushi Bar",
                                 "paidDate" to "2026-11-05",
                                 "currency" to "USD",
-                                "originalAmount" to "12.30",
+                                "amount" to "12.30",
                                 "discountAmount" to null,
                                 "items" to
                                     listOf(
@@ -118,20 +118,21 @@ class ReceiptRecognitionControllerTest : IntegrationTestSupport() {
             }
         }
 
-        test("전체 1/N 인식은 품목을 비우고 품목의 상품 할인을 전체 할인에 더하며, 받을 수 없는 금액은 null로 받는다") {
+        test("전체 1/N 인식은 품목을 비우고 품목의 상품 할인을 전체 할인에 더하며, 결제 총금액은 읽은 값 그대로 받는다") {
             // given
             val trip = createTrip()
+            // 품목 금액 11,000원에서 상품 할인 150원을 뺀 10,850원이 영수증의 결제 총금액입니다. 전체 할인은 적혀 있지 않습니다.
             doReturn(
                 ReceiptRecognitionResult(
                     name = "Cafe",
                     paidDate = null,
                     currency = ExpenseCurrency.KRW,
-                    originalAmount = BigDecimal("10000000000"),
-                    discountAmount = BigDecimal("100"),
+                    amount = BigDecimal("10850"),
+                    discountAmount = null,
                     items =
                         listOf(
                             ReceiptRecognitionResult.Item("Coffee", BigDecimal("5000"), BigDecimal("50")),
-                            ReceiptRecognitionResult.Item("Cake", BigDecimal("6000"), null),
+                            ReceiptRecognitionResult.Item("Cake", BigDecimal("6000"), BigDecimal("100")),
                         ),
                 ),
             ).`when`(receiptRecognitionPort).recognize(anyImage(), anyString())
@@ -147,8 +148,41 @@ class ReceiptRecognitionControllerTest : IntegrationTestSupport() {
                         "name" to "Cafe",
                         "paidDate" to null,
                         "currency" to "KRW",
-                        "originalAmount" to null,
+                        "amount" to "10850.00",
                         "discountAmount" to "150.00",
+                        "items" to emptyList<Any>(),
+                    )
+            }
+        }
+
+        test("전체 1/N 인식은 받을 수 없는 결제 총금액과 정수부가 10자리를 넘는 할인 합계를 null로 받는다") {
+            // given
+            val trip = createTrip()
+            // 전체 할인 9,999,999,999원과 상품 할인 1원은 각각 받을 수 있지만, 더하면 정수부가 11자리입니다.
+            doReturn(
+                ReceiptRecognitionResult(
+                    name = "Cafe",
+                    paidDate = null,
+                    currency = ExpenseCurrency.KRW,
+                    amount = BigDecimal("10000000000"),
+                    discountAmount = BigDecimal("9999999999"),
+                    items = listOf(ReceiptRecognitionResult.Item("Coffee", BigDecimal("5000"), BigDecimal("1"))),
+                ),
+            ).`when`(receiptRecognitionPort).recognize(anyImage(), anyString())
+
+            // when
+            val response = recognize(trip.tripId, accessToken(trip.memberMemberId), PNG, "image/png", """{"splitType":"EQUAL"}""")
+
+            // then
+            assertSoftly {
+                response.statusCode() shouldBe 200
+                body(response)["data"] shouldBe
+                    mapOf(
+                        "name" to "Cafe",
+                        "paidDate" to null,
+                        "currency" to "KRW",
+                        "amount" to null,
+                        "discountAmount" to null,
                         "items" to emptyList<Any>(),
                     )
             }
@@ -172,7 +206,7 @@ class ReceiptRecognitionControllerTest : IntegrationTestSupport() {
                         "name" to null,
                         "paidDate" to null,
                         "currency" to null,
-                        "originalAmount" to null,
+                        "amount" to null,
                         "discountAmount" to null,
                         "items" to emptyList<Any>(),
                     )

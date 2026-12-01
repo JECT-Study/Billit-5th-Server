@@ -16,6 +16,7 @@ import java.time.LocalDate
  * 지출 생성과 수정이 함께 쓰는 요청 본문입니다. 명세의 `ExpenseInput`입니다. 수정은 생략한 필드를 기존 값으로 두지 않고 입력 전체를 다시 받습니다.
  *
  * 금액과 환율은 소수점 이하 2자리 문자열인지만 검사하고, 범위와 통화의 최소 단위는 UseCase가 확인합니다. ID는 문자열로 받아 Controller가 숫자로 바꿉니다.
+ * [amount]는 상품 할인과 전체 할인을 모두 적용한 뒤 실제로 낸 결제 총금액입니다. 할인 전 총액은 받지 않고 UseCase가 계산합니다.
  * [exchangeRateProvider]와 [exchangeRateBaseDate]는 외화 지출의 [exchangeRateSource]가 `AUTO`일 때만 보내며, 보낼 수 있는지는 UseCase가 확인합니다.
  * [discountAmount]를 생략하면 할인이 없습니다. [tripMemberIds]와 [items]는 분배 방식에 따라 한쪽만 보내며, 분배 방식과의 조합은 UseCase가 확인합니다.
  * 생략할 수 있는 필드도 `null`과 목록 안의 `null`은 받지 않습니다.
@@ -30,7 +31,7 @@ data class CreateExpenseRequest(
     val paymentMethod: PaymentMethod,
     val payerTripMemberId: String,
     @field:Pattern(regexp = DECIMAL_PATTERN)
-    val originalAmount: String,
+    val amount: String,
     @param:JsonSetter(nulls = Nulls.FAIL)
     @field:Pattern(regexp = DECIMAL_PATTERN)
     val discountAmount: String = "0.00",
