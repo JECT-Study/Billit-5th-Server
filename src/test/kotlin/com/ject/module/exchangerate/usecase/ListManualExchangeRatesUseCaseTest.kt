@@ -9,6 +9,7 @@ import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import org.springframework.beans.factory.annotation.Autowired
+import java.time.LocalDate
 import java.util.UUID
 
 class ListManualExchangeRatesUseCaseTest : IntegrationTestSupport() {
@@ -39,7 +40,7 @@ class ListManualExchangeRatesUseCaseTest : IntegrationTestSupport() {
             insertRate(otherTrip, otherTrip.memberId, "USD", "1358.73", "2026-11-05", "CASH", "2026-11-05T03:00:00Z")
 
             // when
-            val result = listManualExchangeRatesUseCase.list(trip.memberMemberId, trip.tripId, null, page = 0, size = 20)
+            val result = listManualExchangeRatesUseCase.list(trip.memberMemberId, trip.tripId, null, null, page = 0, size = 20)
 
             // then
             assertSoftly {
@@ -59,7 +60,7 @@ class ListManualExchangeRatesUseCaseTest : IntegrationTestSupport() {
             jdbc.update("UPDATE manual_exchange_rate SET updated_at = '2026-11-06T00:00:00Z' WHERE id = ?", older)
 
             // when
-            val result = listManualExchangeRatesUseCase.list(trip.memberMemberId, trip.tripId, null, page = 0, size = 20)
+            val result = listManualExchangeRatesUseCase.list(trip.memberMemberId, trip.tripId, null, null, page = 0, size = 20)
 
             // then
             result.items.map { it.exchangeRateId } shouldBe listOf(newer, older)
@@ -73,9 +74,9 @@ class ListManualExchangeRatesUseCaseTest : IntegrationTestSupport() {
             val third = insertRate(trip, trip.memberId, "JPY", "9.12", "2026-11-05", "CASH", "2026-11-05T10:00:00Z")
 
             // when
-            val firstPage = listManualExchangeRatesUseCase.list(trip.memberMemberId, trip.tripId, null, page = 0, size = 2)
-            val secondPage = listManualExchangeRatesUseCase.list(trip.memberMemberId, trip.tripId, null, page = 1, size = 2)
-            val beyondLastPage = listManualExchangeRatesUseCase.list(trip.memberMemberId, trip.tripId, null, page = 2, size = 2)
+            val firstPage = listManualExchangeRatesUseCase.list(trip.memberMemberId, trip.tripId, null, null, page = 0, size = 2)
+            val secondPage = listManualExchangeRatesUseCase.list(trip.memberMemberId, trip.tripId, null, null, page = 1, size = 2)
+            val beyondLastPage = listManualExchangeRatesUseCase.list(trip.memberMemberId, trip.tripId, null, null, page = 2, size = 2)
 
             // then
             assertSoftly {
@@ -95,7 +96,7 @@ class ListManualExchangeRatesUseCaseTest : IntegrationTestSupport() {
             insertRate(trip, trip.memberId, "JPY", "9.12", "2026-11-05", "CASH", "2026-11-05T10:00:00Z")
 
             // when
-            val result = listManualExchangeRatesUseCase.list(trip.memberMemberId, trip.tripId, null, page = Int.MAX_VALUE, size = 100)
+            val result = listManualExchangeRatesUseCase.list(trip.memberMemberId, trip.tripId, null, null, page = Int.MAX_VALUE, size = 100)
 
             // then
             assertSoftly {
@@ -114,7 +115,15 @@ class ListManualExchangeRatesUseCaseTest : IntegrationTestSupport() {
             insertRate(trip, trip.adminId, "USD", "1400.00", "2026-11-05", "CASH", "2026-11-05T13:00:00Z")
 
             // when
-            val result = listManualExchangeRatesUseCase.list(trip.memberMemberId, trip.tripId, ExchangeCurrency.USD, page = 0, size = 1)
+            val result =
+                listManualExchangeRatesUseCase.list(
+                    trip.memberMemberId,
+                    trip.tripId,
+                    ExchangeCurrency.USD,
+                    null,
+                    page = 0,
+                    size = 1,
+                )
 
             // then
             assertSoftly {
@@ -131,7 +140,15 @@ class ListManualExchangeRatesUseCaseTest : IntegrationTestSupport() {
             insertRate(trip, trip.adminId, "USD", "1358.73", "2026-11-05", "CASH", "2026-11-05T11:00:00Z")
 
             // when
-            val result = listManualExchangeRatesUseCase.list(trip.memberMemberId, trip.tripId, ExchangeCurrency.USD, page = 0, size = 20)
+            val result =
+                listManualExchangeRatesUseCase.list(
+                    trip.memberMemberId,
+                    trip.tripId,
+                    ExchangeCurrency.USD,
+                    null,
+                    page = 0,
+                    size = 20,
+                )
 
             // then
             assertSoftly {
@@ -149,7 +166,15 @@ class ListManualExchangeRatesUseCaseTest : IntegrationTestSupport() {
             jdbc.update("DELETE FROM manual_exchange_rate WHERE id = ?", newest)
 
             // when
-            val result = listManualExchangeRatesUseCase.list(trip.memberMemberId, trip.tripId, ExchangeCurrency.USD, page = 0, size = 20)
+            val result =
+                listManualExchangeRatesUseCase.list(
+                    trip.memberMemberId,
+                    trip.tripId,
+                    ExchangeCurrency.USD,
+                    null,
+                    page = 0,
+                    size = 20,
+                )
 
             // then
             result.items.map { it.exchangeRateId } shouldBe listOf(older)
@@ -162,10 +187,87 @@ class ListManualExchangeRatesUseCaseTest : IntegrationTestSupport() {
             val second = insertRate(trip, trip.memberId, "EUR", "1500.20", "2026-11-05", "CASH", "2026-11-05T10:00:00Z")
 
             // when
-            val result = listManualExchangeRatesUseCase.list(trip.memberMemberId, trip.tripId, ExchangeCurrency.EUR, page = 0, size = 20)
+            val result =
+                listManualExchangeRatesUseCase.list(
+                    trip.memberMemberId,
+                    trip.tripId,
+                    ExchangeCurrency.EUR,
+                    null,
+                    page = 0,
+                    size = 20,
+                )
 
             // then
             result.items.map { it.exchangeRateId } shouldBe listOf(second, first)
+        }
+
+        test("exchangeDate를 지정하면 그 환전 날짜의 기록만 최신 등록순으로 반환하고 전체 건수도 그 기록만 센다") {
+            // given
+            val trip = createTrip()
+            insertRate(trip, trip.memberId, "USD", "1358.73", "2026-11-28", "CASH", "2026-11-05T10:00:00Z")
+            val usdNewer = insertRate(trip, trip.memberId, "USD", "1360.00", "2026-11-29", "CASH", "2026-11-05T12:00:00Z")
+            val usdOlder = insertRate(trip, trip.memberId, "USD", "1361.00", "2026-11-29", "CASH", "2026-11-05T11:00:00Z")
+            val jpy = insertRate(trip, trip.memberId, "JPY", "9.12", "2026-11-29", "TRAVEL_CARD", "2026-11-05T13:00:00Z")
+            insertRate(trip, trip.adminId, "USD", "1400.00", "2026-11-29", "CASH", "2026-11-05T14:00:00Z")
+
+            // when
+            val result = listManualExchangeRatesUseCase.list(trip.memberMemberId, trip.tripId, null, LocalDate.parse("2026-11-29"), 0, 20)
+
+            // then
+            assertSoftly {
+                result.items.map { it.exchangeRateId } shouldBe listOf(jpy, usdNewer, usdOlder)
+                result.totalElements shouldBe 3
+            }
+        }
+
+        test("currency와 exchangeDate를 함께 지정하면 환전 수단과 관계없이 그 통화와 날짜의 기록만 최신 등록순으로 반환한다") {
+            // given
+            val trip = createTrip()
+            val newer = insertRate(trip, trip.memberId, "USD", "1358.73", "2026-11-28", "CASH", "2026-11-05T10:00:00Z")
+            val older = insertRate(trip, trip.memberId, "USD", "1362.00", "2026-11-28", "TRAVEL_CARD", "2026-11-05T09:00:00Z")
+            insertRate(trip, trip.memberId, "USD", "1360.00", "2026-11-29", "CASH", "2026-11-05T11:00:00Z")
+            insertRate(trip, trip.memberId, "JPY", "9.12", "2026-11-28", "CASH", "2026-11-05T12:00:00Z")
+
+            // when
+            val result =
+                listManualExchangeRatesUseCase.list(
+                    trip.memberMemberId,
+                    trip.tripId,
+                    ExchangeCurrency.USD,
+                    LocalDate.parse("2026-11-28"),
+                    0,
+                    20,
+                )
+
+            // then
+            assertSoftly {
+                result.items.map { it.exchangeRateId } shouldBe listOf(newer, older)
+                result.totalElements shouldBe 2
+            }
+        }
+
+        test("지정한 exchangeDate의 기록이 없으면 빈 목록을 반환한다") {
+            // given
+            val trip = createTrip()
+            insertRate(trip, trip.memberId, "USD", "1358.73", "2026-11-28", "CASH", "2026-11-05T10:00:00Z")
+
+            // when
+            val result =
+                listManualExchangeRatesUseCase.list(
+                    trip.memberMemberId,
+                    trip.tripId,
+                    ExchangeCurrency.USD,
+                    LocalDate.parse("2026-11-30"),
+                    0,
+                    20,
+                )
+
+            // then
+            assertSoftly {
+                result.items shouldBe emptyList()
+                result.totalElements shouldBe 0
+                result.hasNext shouldBe false
+            }
         }
 
         test("여행이 없으면 404로 거절한다") {
@@ -174,7 +276,16 @@ class ListManualExchangeRatesUseCaseTest : IntegrationTestSupport() {
 
             // when
             val exception =
-                shouldThrow<BusinessException> { listManualExchangeRatesUseCase.list(trip.memberMemberId, Long.MAX_VALUE, null, 0, 20) }
+                shouldThrow<BusinessException> {
+                    listManualExchangeRatesUseCase.list(
+                        trip.memberMemberId,
+                        Long.MAX_VALUE,
+                        null,
+                        null,
+                        0,
+                        20,
+                    )
+                }
 
             // then
             exception.errorCode shouldBe CommonErrorCode.NOT_FOUND
@@ -187,8 +298,9 @@ class ListManualExchangeRatesUseCaseTest : IntegrationTestSupport() {
 
             // when
             val outsider =
-                shouldThrow<BusinessException> { listManualExchangeRatesUseCase.list(outsiderMemberId, trip.tripId, null, 0, 20) }
-            val left = shouldThrow<BusinessException> { listManualExchangeRatesUseCase.list(trip.leftMemberId, trip.tripId, null, 0, 20) }
+                shouldThrow<BusinessException> { listManualExchangeRatesUseCase.list(outsiderMemberId, trip.tripId, null, null, 0, 20) }
+            val left =
+                shouldThrow<BusinessException> { listManualExchangeRatesUseCase.list(trip.leftMemberId, trip.tripId, null, null, 0, 20) }
 
             // then
             assertSoftly {

@@ -6,16 +6,17 @@ import com.ject.module.exchangerate.domain.ExchangeCurrency
 import com.ject.module.exchangerate.domain.ExchangeRateErrorCode
 import com.ject.module.exchangerate.domain.ManualExchangeRate
 import com.ject.module.exchangerate.domain.ManualExchangeRateRepository
+import com.ject.module.exchangerate.infra.persistence.jdsl.ManualExchangeRateJdslRepository
 import com.ject.module.exchangerate.infra.persistence.jpa.ManualExchangeRateJpaRepository
 import org.springframework.dao.DataIntegrityViolationException
-import org.springframework.data.domain.PageRequest
-import org.springframework.data.domain.Sort
 import org.springframework.stereotype.Repository
 import java.time.Instant
+import java.time.LocalDate
 
 @Repository
 class ManualExchangeRateRepositoryAdapter(
     private val manualExchangeRateJpaRepository: ManualExchangeRateJpaRepository,
+    private val manualExchangeRateJdslRepository: ManualExchangeRateJdslRepository,
 ) : ManualExchangeRateRepository {
     override fun save(manualExchangeRate: ManualExchangeRate): ManualExchangeRate =
         try {
@@ -27,11 +28,11 @@ class ManualExchangeRateRepositoryAdapter(
             throw BusinessException(ExchangeRateErrorCode.DUPLICATED, exception)
         }
 
-    override fun saveIfRateDiffersFromLatest(
+    override fun saveIfRateDiffersFromDefault(
         manualExchangeRate: ManualExchangeRate,
         now: Instant,
     ): Boolean =
-        manualExchangeRateJpaRepository.insertIfRateDiffersFromLatest(
+        manualExchangeRateJpaRepository.insertIfRateDiffersFromDefault(
             tripId = manualExchangeRate.tripId,
             createdByTripMemberId = manualExchangeRate.createdByTripMemberId,
             currency = manualExchangeRate.currency,
@@ -45,32 +46,25 @@ class ManualExchangeRateRepositoryAdapter(
         tripId: Long,
         createdByTripMemberId: Long,
         currency: ExchangeCurrency?,
+        exchangeDate: LocalDate?,
         page: Int,
         size: Int,
-    ): List<ManualExchangeRate> {
-        val pageable = PageRequest.of(page, size, Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id")))
-        return if (currency == null) {
-            manualExchangeRateJpaRepository.findByTripIdAndCreatedByTripMemberId(tripId, createdByTripMemberId, pageable)
-        } else {
-            manualExchangeRateJpaRepository.findByTripIdAndCreatedByTripMemberIdAndCurrency(
-                tripId,
-                createdByTripMemberId,
-                currency.name,
-                pageable,
-            )
-        }
-    }
+    ): List<ManualExchangeRate> =
+        manualExchangeRateJdslRepository.findRecords(
+            tripId = tripId,
+            createdByTripMemberId = createdByTripMemberId,
+            currency = currency?.name,
+            exchangeDate = exchangeDate,
+            offset = page * size,
+            limit = size,
+        )
 
     override fun countRecords(
         tripId: Long,
         createdByTripMemberId: Long,
         currency: ExchangeCurrency?,
-    ): Long =
-        if (currency == null) {
-            manualExchangeRateJpaRepository.countByTripIdAndCreatedByTripMemberId(tripId, createdByTripMemberId)
-        } else {
-            manualExchangeRateJpaRepository.countByTripIdAndCreatedByTripMemberIdAndCurrency(tripId, createdByTripMemberId, currency.name)
-        }
+        exchangeDate: LocalDate?,
+    ): Long = manualExchangeRateJdslRepository.countRecords(tripId, createdByTripMemberId, currency?.name, exchangeDate)
 
     override fun deleteRecord(
         id: Long,

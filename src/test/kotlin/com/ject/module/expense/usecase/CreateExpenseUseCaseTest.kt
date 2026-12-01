@@ -411,7 +411,7 @@ class CreateExpenseUseCaseTest : IntegrationTestSupport() {
             val trip = confirmedTrip()
             doThrow(DataIntegrityViolationException("개인 환율 저장 실패"))
                 .`when`(manualExchangeRateRepository)
-                .saveIfRateDiffersFromLatest(anyRecord(), anyInstant())
+                .saveIfRateDiffersFromDefault(anyRecord(), anyInstant())
             val command = foreignCommand(trip.adminId, PaymentMethod.CASH, "1380.55")
 
             // when

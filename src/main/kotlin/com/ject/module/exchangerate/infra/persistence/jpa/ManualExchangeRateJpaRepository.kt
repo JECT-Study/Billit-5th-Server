@@ -1,7 +1,6 @@
 package com.ject.module.exchangerate.infra.persistence.jpa
 
 import com.ject.module.exchangerate.domain.ManualExchangeRate
-import org.springframework.data.domain.Pageable
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
@@ -12,21 +11,9 @@ import java.time.Instant
 import java.time.LocalDate
 
 interface ManualExchangeRateJpaRepository : JpaRepository<ManualExchangeRate, Long> {
-    fun findByTripIdAndCreatedByTripMemberId(
-        tripId: Long,
-        createdByTripMemberId: Long,
-        pageable: Pageable,
-    ): List<ManualExchangeRate>
-
-    fun findByTripIdAndCreatedByTripMemberIdAndCurrency(
-        tripId: Long,
-        createdByTripMemberId: Long,
-        currency: String,
-        pageable: Pageable,
-    ): List<ManualExchangeRate>
-
     /**
-     * 가장 최근 기록의 환율이 [rate]와 같지 않을 때만 저장하는 INSERT 한 번입니다. 가장 최근 기록이 없으면 서브쿼리가 NULL이므로 저장합니다.
+     * 기본 환율을 정하는 기록의 환율이 [rate]와 같지 않을 때만 저장하는 INSERT 한 번입니다. 기본 환율을 정하는 기록은 환전 날짜가 [exchangeDate]와 같은 기록을
+     * 앞에 두고 등록 시각이 가장 늦은 기록입니다. 기록이 없으면 서브쿼리가 NULL이므로 저장합니다.
      * 지출을 저장하는 트랜잭션에 참여해야 하므로 `@Transactional`을 붙이지 않습니다.
      */
     @Modifying
@@ -42,14 +29,14 @@ interface ManualExchangeRateJpaRepository : JpaRepository<ManualExchangeRate, Lo
             WHERE latest.trip_id = :tripId
               AND latest.created_by_trip_member_id = :createdByTripMemberId
               AND latest.currency = :currency
-            ORDER BY latest.created_at DESC, latest.id DESC
+            ORDER BY (latest.exchange_date = :exchangeDate) DESC, latest.created_at DESC, latest.id DESC
             LIMIT 1
         ) IS DISTINCT FROM :rate
         ON CONFLICT ON CONSTRAINT uq_manual_exchange_rate_record DO NOTHING
         """,
         nativeQuery = true,
     )
-    fun insertIfRateDiffersFromLatest(
+    fun insertIfRateDiffersFromDefault(
         @Param("tripId") tripId: Long,
         @Param("createdByTripMemberId") createdByTripMemberId: Long,
         @Param("currency") currency: String,
@@ -58,17 +45,6 @@ interface ManualExchangeRateJpaRepository : JpaRepository<ManualExchangeRate, Lo
         @Param("exchangeMethod") exchangeMethod: String,
         @Param("now") now: Instant,
     ): Int
-
-    fun countByTripIdAndCreatedByTripMemberId(
-        tripId: Long,
-        createdByTripMemberId: Long,
-    ): Long
-
-    fun countByTripIdAndCreatedByTripMemberIdAndCurrency(
-        tripId: Long,
-        createdByTripMemberId: Long,
-        currency: String,
-    ): Long
 
     @Transactional
     @Modifying

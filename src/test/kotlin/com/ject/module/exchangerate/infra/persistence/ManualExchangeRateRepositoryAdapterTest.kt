@@ -51,7 +51,7 @@ class ManualExchangeRateRepositoryAdapterTest : IntegrationTestSupport() {
                 jdbc.queryForObject("SELECT rate::text FROM manual_exchange_rate WHERE id = ?", String::class.java, saved.id) shouldBe
                     "9.120000000000"
                 manualExchangeRateRepository
-                    .findRecords(tripId, tripMemberId, null, 0, 20)
+                    .findRecords(tripId, tripMemberId, null, null, 0, 20)
                     .single()
                     .rate
                     .compareTo(BigDecimal("9.12")) shouldBe 0
@@ -111,7 +111,7 @@ class ManualExchangeRateRepositoryAdapterTest : IntegrationTestSupport() {
             }
         }
 
-        test("가장 최근 기록과 환율이 같으면 환전 날짜가 달라도 저장하지 않는다") {
+        test("같은 결제 날짜의 기록이 없고 가장 최근 기록과 환율이 같으면 환전 날짜가 달라도 저장하지 않는다") {
             // given
             val (tripId, tripMemberId) = createTripWithMember()
             insertRecord(tripId, tripMemberId, rate = "9.50", date = "2026-11-01", createdAt = "2026-11-05T01:00:00Z")
@@ -177,11 +177,76 @@ class ManualExchangeRateRepositoryAdapterTest : IntegrationTestSupport() {
             }
         }
 
-        test("같은 날짜, 수단과 환율의 기록이 이미 있으면 오류 없이 저장하지 않는다") {
+        test("같은 결제 날짜의 기록이 있으면 전체 최근 기록이 아니라 그 날짜의 가장 최근 기록과 비교해 환율이 다르면 저장한다") {
+            // given
+            val (tripId, tripMemberId) = createTripWithMember()
+            insertRecord(tripId, tripMemberId, rate = "9.50", date = "2026-11-28", createdAt = "2026-11-05T01:00:00Z")
+            insertRecord(tripId, tripMemberId, rate = "9.30", date = "2026-11-29", createdAt = "2026-11-05T02:00:00Z")
+
+            // when
+            val saved = saveIfRateDiffers(record(tripId, tripMemberId, rate = "9.30", date = "2026-11-28"))
+
+            // then
+            assertSoftly {
+                saved shouldBe true
+                rates(tripId, tripMemberId, "JPY") shouldBe listOf("9.30", "9.30", "9.50")
+            }
+        }
+
+        test("같은 결제 날짜의 가장 최근 기록과 환전 수단이 달라도 환율이 같으면 저장하지 않는다") {
+            // given
+            val (tripId, tripMemberId) = createTripWithMember()
+            insertRecord(tripId, tripMemberId, rate = "9.50", date = "2026-11-28", createdAt = "2026-11-05T01:00:00Z", method = "CASH")
+
+            // when
+            val saved =
+                saveIfRateDiffers(record(tripId, tripMemberId, rate = "9.50", date = "2026-11-28", method = ExchangeMethod.TRAVEL_CARD))
+
+            // then
+            assertSoftly {
+                saved shouldBe false
+                countRecords(tripId) shouldBe 1
+            }
+        }
+
+        test("같은 결제 날짜의 가장 최근 기록과 환전 수단이 같아도 환율이 다르면 저장한다") {
+            // given
+            val (tripId, tripMemberId) = createTripWithMember()
+            insertRecord(tripId, tripMemberId, rate = "9.50", date = "2026-11-28", createdAt = "2026-11-05T01:00:00Z", method = "CASH")
+
+            // when
+            val saved =
+                saveIfRateDiffers(record(tripId, tripMemberId, rate = "9.30", date = "2026-11-28", method = ExchangeMethod.TRAVEL_CARD))
+
+            // then
+            assertSoftly {
+                saved shouldBe true
+                countRecords(tripId) shouldBe 2
+            }
+        }
+
+        test("같은 결제 날짜의 가장 최근 기록과 환율이 같으면 저장하지 않는다") {
+            // given
+            val (tripId, tripMemberId) = createTripWithMember()
+            insertRecord(tripId, tripMemberId, rate = "9.50", date = "2026-11-28", createdAt = "2026-11-05T01:00:00Z")
+            insertRecord(tripId, tripMemberId, rate = "9.30", date = "2026-11-29", createdAt = "2026-11-05T02:00:00Z")
+
+            // when
+            val saved = saveIfRateDiffers(record(tripId, tripMemberId, rate = "9.50", date = "2026-11-28"))
+
+            // then
+            assertSoftly {
+                saved shouldBe false
+                countRecords(tripId) shouldBe 2
+            }
+        }
+
+        test("같은 날짜, 수단과 환율의 기록이 가장 최근 기록이 아니어도 오류 없이 저장하지 않는다") {
             // given
             val (tripId, tripMemberId) = createTripWithMember()
             insertRecord(tripId, tripMemberId, rate = "9.50", date = "2026-11-01", createdAt = "2026-11-05T01:00:00Z")
-            insertRecord(tripId, tripMemberId, rate = "9.30", date = "2026-11-02", createdAt = "2026-11-05T02:00:00Z")
+            insertRecord(tripId, tripMemberId, rate = "9.40", date = "2026-11-01", createdAt = "2026-11-05T02:00:00Z")
+            insertRecord(tripId, tripMemberId, rate = "9.30", date = "2026-11-02", createdAt = "2026-11-05T03:00:00Z")
 
             // when
             val saved = saveIfRateDiffers(record(tripId, tripMemberId, rate = "9.50", date = "2026-11-01"))
@@ -189,7 +254,7 @@ class ManualExchangeRateRepositoryAdapterTest : IntegrationTestSupport() {
             // then
             assertSoftly {
                 saved shouldBe false
-                countRecords(tripId) shouldBe 2
+                countRecords(tripId) shouldBe 3
             }
         }
 
@@ -219,7 +284,7 @@ class ManualExchangeRateRepositoryAdapterTest : IntegrationTestSupport() {
         now: Instant = Instant.parse("2026-11-06T00:00:00Z"),
     ): Boolean =
         checkNotNull(
-            transactionTemplate.execute { manualExchangeRateRepository.saveIfRateDiffersFromLatest(manualExchangeRate, now) },
+            transactionTemplate.execute { manualExchangeRateRepository.saveIfRateDiffersFromDefault(manualExchangeRate, now) },
         )
 
     private fun insertRecord(
@@ -229,14 +294,16 @@ class ManualExchangeRateRepositoryAdapterTest : IntegrationTestSupport() {
         date: String,
         createdAt: String,
         currency: String = "JPY",
+        method: String = "CASH",
     ) {
         jdbc.update(
             "INSERT INTO manual_exchange_rate (trip_id, currency, rate, exchange_date, exchange_method, created_by_trip_member_id, " +
-                "created_at, updated_at) VALUES (?, ?, ?, ?::date, 'CASH'::exchange_method, ?, ?::timestamptz, ?::timestamptz)",
+                "created_at, updated_at) VALUES (?, ?, ?, ?::date, ?::exchange_method, ?, ?::timestamptz, ?::timestamptz)",
             tripId,
             currency,
             BigDecimal(rate),
             date,
+            method,
             tripMemberId,
             createdAt,
             createdAt,
