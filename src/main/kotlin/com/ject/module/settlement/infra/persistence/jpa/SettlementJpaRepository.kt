@@ -1,6 +1,26 @@
 package com.ject.module.settlement.infra.persistence.jpa
 
 import com.ject.module.settlement.domain.Settlement
+import jakarta.persistence.LockModeType
 import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.Lock
+import org.springframework.data.jpa.repository.Modifying
+import org.springframework.data.jpa.repository.Query
+import org.springframework.data.repository.query.Param
+import java.time.Instant
 
-interface SettlementJpaRepository : JpaRepository<Settlement, Long>
+interface SettlementJpaRepository : JpaRepository<Settlement, Long> {
+    /** 같은 정산 행을 `SELECT ... FOR UPDATE` 계열 잠금으로 조회합니다. 논리 삭제한 정산도 조회합니다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT s FROM Settlement s WHERE s.id = :id")
+    fun findByIdForUpdate(
+        @Param("id") id: Long,
+    ): Settlement?
+
+    @Modifying(clearAutomatically = true)
+    @Query("UPDATE Settlement s SET s.preparationLockExpiresAt = :expiresAt WHERE s.id = :id")
+    fun updatePreparationLockExpiresAt(
+        @Param("id") id: Long,
+        @Param("expiresAt") expiresAt: Instant,
+    ): Int
+}

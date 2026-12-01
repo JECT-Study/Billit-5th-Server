@@ -1,9 +1,30 @@
 package com.ject.module.settlement.domain
 
+import java.time.Instant
+
 interface SettlementRepository {
     /** 정산을 저장하고 정산 ID를 반환합니다. DB 오류는 그대로 던집니다. 트랜잭션은 호출하는 쪽이 엽니다. */
     fun saveSettlement(settlement: Settlement): Long
 
     /** 정산을 조회합니다. 논리 삭제한 정산도 반환하며, 없으면 `null`입니다. */
     fun findSettlement(settlementId: Long): Settlement?
+
+    /**
+     * [findSettlement]와 같은 정산을 조회하면서 정산 행에 쓰기 잠금을 겁니다.
+     *
+     * 준비 잠금의 연장, 취소와 만료 정리가 같은 정산을 동시에 바꾸지 못하게 하며, 잠금을 얻은 뒤의 상태로 판단하게 합니다.
+     * 트랜잭션: 호출하는 쪽의 트랜잭션이 필요하며, 잠금은 그 트랜잭션이 끝날 때 풀립니다.
+     */
+    fun findSettlementForUpdate(settlementId: Long): Settlement?
+
+    /**
+     * 준비 잠금의 만료 시각을 [expiresAt]으로 바꿉니다. 잠금만 바꾸므로 수정 시각(`updated_at`)은 그대로 둡니다.
+     *
+     * 호출하는 쪽이 같은 트랜잭션에서 [findSettlementForUpdate]로 행을 잠그고 연장할 수 있는 준비인지 확인한 뒤에만 부릅니다.
+     * 실행 뒤 영속성 컨텍스트를 비우므로 이후 조회는 DB 값을 읽습니다.
+     */
+    fun extendPreparationLock(
+        settlementId: Long,
+        expiresAt: Instant,
+    )
 }

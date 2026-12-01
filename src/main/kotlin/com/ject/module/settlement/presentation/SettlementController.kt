@@ -6,8 +6,10 @@ import com.ject.global.response.ApiResponse
 import com.ject.module.settlement.domain.SettlementStatus
 import com.ject.module.settlement.domain.StartSettlementPreparationCommand
 import com.ject.module.settlement.presentation.request.StartSettlementPreparationRequest
+import com.ject.module.settlement.presentation.response.SettlementLockExpiryResponse
 import com.ject.module.settlement.presentation.response.SettlementPreparationResponse
 import com.ject.module.settlement.presentation.response.SettlementPreparationViewResponse
+import com.ject.module.settlement.usecase.ExtendSettlementPreparationLockUseCase
 import com.ject.module.settlement.usecase.GetSettlementPreparationUseCase
 import com.ject.module.settlement.usecase.StartSettlementPreparationUseCase
 import jakarta.validation.constraints.Pattern
@@ -15,6 +17,7 @@ import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.security.oauth2.jwt.Jwt
 import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
@@ -29,6 +32,7 @@ import java.util.UUID
 class SettlementController(
     private val startSettlementPreparationUseCase: StartSettlementPreparationUseCase,
     private val getSettlementPreparationUseCase: GetSettlementPreparationUseCase,
+    private val extendSettlementPreparationLockUseCase: ExtendSettlementPreparationLockUseCase,
 ) {
     /** `Location`은 같은 정산 준비의 조회 주소입니다. */
     @PostMapping
@@ -98,6 +102,19 @@ class SettlementController(
                 ),
             ),
         )
+    }
+
+    @PatchMapping("/{settlementId}/preparation-lock")
+    fun extendSettlementPreparationLock(
+        @AuthenticationPrincipal accessToken: Jwt,
+        @PathVariable tripId: Long,
+        @PathVariable settlementId: Long,
+        @RequestHeader(LOCK_TOKEN_HEADER) @Pattern(regexp = UUID_PATTERN) lockToken: String,
+    ): ResponseEntity<ApiResponse<SettlementLockExpiryResponse>> {
+        val expiresAt =
+            extendSettlementPreparationLockUseCase.extend(memberId(accessToken), tripId, settlementId, UUID.fromString(lockToken))
+
+        return ResponseEntity.ok(ApiResponse(SettlementLockExpiryResponse(expiresAt = expiresAt)))
     }
 
     /** 숫자가 아닌 ID는 어떤 지출도 가리킬 수 없으므로 경로의 숫자 ID와 같이 400으로 거절합니다. */

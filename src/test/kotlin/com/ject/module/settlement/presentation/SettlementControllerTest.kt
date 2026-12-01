@@ -229,6 +229,72 @@ class SettlementControllerTest : IntegrationTestSupport() {
                 }
             }
         }
+        context("PATCH /api/v1/trips/{tripId}/settlements/{settlementId}/preparation-lock") {
+            test("시작 응답의 잠금 토큰으로 연장하면 200과 늦춘 만료 시각을 받는다") {
+                // given
+                val trip = createTrip()
+                val expenseId = insertExpense(trip)
+                val accessToken = accessToken(trip.adminMemberId)
+                val startedData =
+                    body(
+                        post(trip.tripId, """{"selectionMode": "EXPLICIT", "expenseIds": ["$expenseId"]}""", accessToken),
+                    )["data"] as Map<*, *>
+                val path = "/api/v1/trips/${trip.tripId}/settlements/${startedData["settlementId"]}/preparation-lock"
+                jdbc.update(
+                    "UPDATE settlement SET preparation_lock_expires_at = now() + interval '1 minute' WHERE id = ?",
+                    (startedData["settlementId"] as String).toLong(),
+                )
+
+                // when
+                val response = send("PATCH", path, accessToken, startedData["lockToken"] as String)
+
+                // then
+                val expiresAt =
+                    jdbc.queryForObject(
+                        "SELECT preparation_lock_expires_at FROM settlement WHERE id = ?",
+                        Timestamp::class.java,
+                        (startedData["settlementId"] as String).toLong(),
+                    )
+                assertSoftly {
+                    response.statusCode() shouldBe 200
+                    body(response) shouldBe mapOf("data" to mapOf("expiresAt" to checkNotNull(expiresAt).toInstant().toString()))
+                }
+            }
+
+            test("Access Token이 없으면 401, 잠금 토큰이 없거나 UUID 형식이 아니면 400, 다른 토큰이면 409 SETTLEMENT_PREPARATION_INVALID를 반환한다") {
+                // given
+                val trip = createTrip()
+                val expenseId = insertExpense(trip)
+                val accessToken = accessToken(trip.adminMemberId)
+                val settlementId =
+                    (
+                        body(
+                            post(trip.tripId, """{"selectionMode": "EXPLICIT", "expenseIds": ["$expenseId"]}""", accessToken),
+                        )["data"] as Map<*, *>
+                    )[
+                        "settlementId",
+                    ]
+                val path = "/api/v1/trips/${trip.tripId}/settlements/$settlementId/preparation-lock"
+
+                // when
+                val withoutAccessToken = send("PATCH", path, token = null, lockToken = UUID.randomUUID().toString())
+                val withoutLockToken = send("PATCH", path, accessToken, lockToken = null)
+                val malformedLockToken = send("PATCH", path, accessToken, lockToken = "1234")
+                val otherLockToken = send("PATCH", path, accessToken, lockToken = UUID.randomUUID().toString())
+
+                // then
+                assertSoftly {
+                    withoutAccessToken.statusCode() shouldBe 401
+                    withoutLockToken.statusCode() shouldBe 400
+                    body(withoutLockToken)["code"] shouldBe "COMMON_INVALID_REQUEST"
+                    malformedLockToken.statusCode() shouldBe 400
+                    body(malformedLockToken)["code"] shouldBe "COMMON_INVALID_REQUEST"
+                    otherLockToken.statusCode() shouldBe 409
+                    body(otherLockToken) shouldBe
+                        errorBody("SETTLEMENT_PREPARATION_INVALID", "정산 준비 시간이 지났거나 취소된 정산입니다. 정산을 다시 시작해주세요.")
+                }
+            }
+        }
     }
 
     private fun createTrip(): TripFixture {
@@ -331,12 +397,22 @@ class SettlementControllerTest : IntegrationTestSupport() {
         path: String,
         token: String,
         lockToken: String?,
+    ): HttpResponse<String> = send("GET", path, token, lockToken)
+
+    /** 본문 없이 [method]로 요청합니다. */
+    private fun send(
+        method: String,
+        path: String,
+        token: String?,
+        lockToken: String?,
     ): HttpResponse<String> {
         val request =
             HttpRequest
                 .newBuilder(URI.create("http://localhost:${environment.getRequiredProperty("local.server.port")}$path"))
-                .header("Authorization", "Bearer $token")
-                .GET()
+                .method(method, HttpRequest.BodyPublishers.noBody())
+        if (token != null) {
+            request.header("Authorization", "Bearer $token")
+        }
         if (lockToken != null) {
             request.header("X-Lock-Token", lockToken)
         }
