@@ -159,6 +159,13 @@ class ExpenseRepositoryAdapter(
         now: Instant,
     ): Boolean = expenseJpaRepository.deleteIfUnlocked(expenseId, tripId, now) == 1
 
+    override fun occupyForSettlement(
+        expenseIds: Collection<Long>,
+        tripId: Long,
+        settlementId: Long,
+        now: Instant,
+    ): Int = expenseJpaRepository.occupyForSettlement(expenseIds, tripId, settlementId, now)
+
     companion object {
         private const val IDEMPOTENCY_KEY_UNIQUE_CONSTRAINT = "uq_expense_idempotency_key"
     }

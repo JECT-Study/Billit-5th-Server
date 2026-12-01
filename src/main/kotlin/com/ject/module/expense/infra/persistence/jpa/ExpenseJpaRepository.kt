@@ -135,4 +135,29 @@ interface ExpenseJpaRepository : JpaRepository<Expense, Long> {
         @Param("tripId") tripId: Long,
         @Param("now") now: Instant,
     ): Int
+
+    /**
+     * UPDATE는 정렬 순서를 지정할 수 없으므로 하위 쿼리의 `ORDER BY id FOR UPDATE`로 지출 ID 오름차순으로 행 잠금을 먼저 얻습니다.
+     * 기다린 뒤에는 PostgreSQL이 갱신된 행으로 바깥 조건을 다시 판단합니다.
+     */
+    @Modifying(clearAutomatically = true)
+    @Query(
+        """
+        UPDATE expense
+        SET settlement_id = :settlementId,
+            edit_lock_owner_trip_member_id = NULL,
+            edit_lock_token = NULL,
+            edit_lock_expires_at = NULL
+        WHERE id IN (SELECT id FROM expense WHERE id IN (:expenseIds) ORDER BY id FOR UPDATE)
+          AND trip_id = :tripId AND deleted_at IS NULL AND settlement_id IS NULL
+          AND (edit_lock_expires_at IS NULL OR edit_lock_expires_at <= :now)
+        """,
+        nativeQuery = true,
+    )
+    fun occupyForSettlement(
+        @Param("expenseIds") expenseIds: Collection<Long>,
+        @Param("tripId") tripId: Long,
+        @Param("settlementId") settlementId: Long,
+        @Param("now") now: Instant,
+    ): Int
 }
