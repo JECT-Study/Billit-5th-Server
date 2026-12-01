@@ -36,4 +36,9 @@ interface SettlementJpaRepository : JpaRepository<Settlement, Long> {
         @Param("now") now: Instant,
         @Param("status") status: SettlementStatus,
     ): Int
+
+    fun existsByTripIdAndStatusNot(
+        tripId: Long,
+        status: SettlementStatus,
+    ): Boolean
 }

@@ -8,6 +8,8 @@ import com.ject.module.expense.domain.PaymentMethod
 import com.ject.module.expense.domain.RateSource
 import com.ject.module.expense.domain.SplitType
 import com.ject.module.expense.usecase.CreateExpenseUseCase
+import com.ject.module.settlement.domain.StartSettlementPreparationCommand
+import com.ject.module.settlement.usecase.StartSettlementPreparationUseCase
 import com.ject.module.trip.domain.TripErrorCode
 import com.ject.support.IntegrationTestSupport
 import io.kotest.assertions.assertSoftly
@@ -22,13 +24,16 @@ import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-/** 지출이 있는 여행의 삭제를 막는지, 삭제와 지출 저장이 동시에 들어와도 지출이 남은 여행이 삭제되지 않는지 실제 PostgreSQL에서 확인합니다. */
+/** 지출이나 발행된 정산이 있는 여행의 삭제를 막는지, 삭제와 지출 저장·정산 준비 시작이 동시에 들어와도 기록이 남은 여행이 삭제되지 않는지 실제 PostgreSQL에서 확인합니다. */
 class DeleteTripUseCaseTest : IntegrationTestSupport() {
     @Autowired
     private lateinit var deleteTripUseCase: DeleteTripUseCase
 
     @Autowired
     private lateinit var createExpenseUseCase: CreateExpenseUseCase
+
+    @Autowired
+    private lateinit var startSettlementPreparationUseCase: StartSettlementPreparationUseCase
 
     private val memberIds = mutableListOf<Long>()
     private val tripIds = mutableListOf<Long>()
@@ -38,6 +43,7 @@ class DeleteTripUseCaseTest : IntegrationTestSupport() {
             tripIds.forEach { id ->
                 jdbc.update("DELETE FROM expense_share_amount WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM expense WHERE trip_id = ?", id)
+                jdbc.update("DELETE FROM settlement WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM trip_member WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM trip WHERE id = ?", id)
             }
@@ -84,6 +90,100 @@ class DeleteTripUseCaseTest : IntegrationTestSupport() {
 
             // then
             findDeletedAt(trip.tripId) shouldNotBe null
+        }
+
+        listOf("IN_PROGRESS", "COMPLETED", "CANCELED").forEach { status ->
+            test("지출이 없어도 $status 정산이 있는 여행을 삭제하면 409로 거절하고 여행을 남긴다") {
+                // given
+                val trip = confirmedTrip()
+                insertSettlement(trip.tripId, status, deleted = false)
+
+                // when
+                val exception = shouldThrow<BusinessException> { deleteTripUseCase.delete(trip.adminMemberId, trip.tripId) }
+
+                // then
+                assertSoftly {
+                    exception.errorCode shouldBe TripErrorCode.RECORDS_EXIST
+                    findDeletedAt(trip.tripId) shouldBe null
+                }
+            }
+        }
+
+        test("지출이 없고 논리 삭제한 DRAFT 정산만 남은 여행은 삭제할 수 있다") {
+            // given
+            val trip = confirmedTrip()
+            insertSettlement(trip.tripId, "DRAFT", deleted = true)
+
+            // when
+            deleteTripUseCase.delete(trip.adminMemberId, trip.tripId)
+
+            // then
+            findDeletedAt(trip.tripId) shouldNotBe null
+        }
+
+        test("여행 삭제와 정산 준비 시작이 동시에 들어오면 정산이 남은 여행은 삭제되지 않는다") {
+            repeat(REPEAT_COUNT) {
+                // given
+                val trip = confirmedTrip()
+                val expenseId =
+                    createExpenseUseCase.create(trip.adminMemberId, trip.tripId, UUID.randomUUID(), expense(trip.adminId)).expenseId
+                val barrier = CyclicBarrier(2)
+                val executor = Executors.newFixedThreadPool(2)
+
+                // when
+                val start =
+                    executor.submit<Throwable?> {
+                        barrier.await()
+                        runCatching {
+                            startSettlementPreparationUseCase.start(
+                                trip.adminMemberId,
+                                trip.tripId,
+                                StartSettlementPreparationCommand.Explicit(listOf(expenseId)),
+                            )
+                        }.exceptionOrNull()
+                    }
+                val delete =
+                    executor.submit<Throwable?> {
+                        barrier.await()
+                        runCatching { deleteTripUseCase.delete(trip.adminMemberId, trip.tripId) }.exceptionOrNull()
+                    }
+                val startFailure = start.get(30, TimeUnit.SECONDS)
+                val deleteFailure = delete.get(30, TimeUnit.SECONDS)
+                executor.shutdown()
+
+                // then
+                assertSoftly {
+                    startFailure shouldBe null
+                    (deleteFailure as BusinessException).errorCode shouldBe TripErrorCode.RECORDS_EXIST
+                    findDeletedAt(trip.tripId) shouldBe null
+                    countSettlements(trip.tripId) shouldBe 1
+                }
+            }
+        }
+
+        test("지출이 없어 삭제된 여행에 정산 준비를 시작하면 404로 거절하고 정산을 남기지 않는다") {
+            // given
+            val trip = confirmedTrip()
+            val expenseId =
+                createExpenseUseCase.create(trip.adminMemberId, trip.tripId, UUID.randomUUID(), expense(trip.adminId)).expenseId
+            jdbc.update("UPDATE expense SET deleted_at = now() WHERE id = ?", expenseId)
+            deleteTripUseCase.delete(trip.adminMemberId, trip.tripId)
+
+            // when
+            val exception =
+                shouldThrow<BusinessException> {
+                    startSettlementPreparationUseCase.start(
+                        trip.adminMemberId,
+                        trip.tripId,
+                        StartSettlementPreparationCommand.Explicit(listOf(expenseId)),
+                    )
+                }
+
+            // then
+            assertSoftly {
+                exception.errorCode shouldBe CommonErrorCode.NOT_FOUND
+                countSettlements(trip.tripId) shouldBe 0
+            }
         }
 
         test("여행 삭제와 지출 저장이 동시에 들어오면 지출이 남은 여행은 삭제되지 않는다") {
@@ -184,6 +284,23 @@ class DeleteTripUseCaseTest : IntegrationTestSupport() {
         )
 
     private fun findDeletedAt(tripId: Long): Any? = jdbc.queryForObject("SELECT deleted_at FROM trip WHERE id = ?", Any::class.java, tripId)
+
+    private fun insertSettlement(
+        tripId: Long,
+        status: String,
+        deleted: Boolean,
+    ) {
+        jdbc.update(
+            "INSERT INTO settlement (trip_id, settlement_method, status, created_at, updated_at, deleted_at) " +
+                "VALUES (?, 'SINGLE_CURRENCY', ?::settlement_status, now(), now(), CASE WHEN ? THEN now() END)",
+            tripId,
+            status,
+            deleted,
+        )
+    }
+
+    private fun countSettlements(tripId: Long): Int =
+        checkNotNull(jdbc.queryForObject("SELECT count(*) FROM settlement WHERE trip_id = ?", Int::class.java, tripId))
 
     private fun countActiveExpenses(tripId: Long): Int =
         checkNotNull(jdbc.queryForObject("SELECT count(*) FROM expense WHERE trip_id = ? AND deleted_at IS NULL", Int::class.java, tripId))

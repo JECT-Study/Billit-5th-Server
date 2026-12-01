@@ -34,4 +34,7 @@ class SettlementRepositoryAdapter(
             settlementJpaRepository.deletePreparation(settlementId, now, SettlementStatus.DRAFT) == 1,
         ) { "삭제할 준비 정산이 없습니다: $settlementId" }
     }
+
+    override fun existsPublishedSettlement(tripId: Long): Boolean =
+        settlementJpaRepository.existsByTripIdAndStatusNot(tripId, SettlementStatus.DRAFT)
 }
