@@ -39,8 +39,6 @@ class MemberRepositoryAdapter(
                 socialProvider = socialProvider,
                 socialProviderUserId = socialProviderUserId,
                 nickname = null,
-                name = null,
-                age = null,
                 gender = null,
                 isTreasurer = null,
                 marketingPushAgreedAt = null,
