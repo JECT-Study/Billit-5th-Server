@@ -4,6 +4,7 @@ import com.ject.global.error.BusinessException
 import com.ject.global.error.CommonErrorCode
 import com.ject.global.response.ApiResponse
 import com.ject.module.settlement.domain.SettlementStatus
+import com.ject.module.settlement.domain.StartSettlementPreparationCommand
 import com.ject.module.settlement.presentation.request.StartSettlementPreparationRequest
 import com.ject.module.settlement.presentation.response.SettlementPreparationResponse
 import com.ject.module.settlement.usecase.StartSettlementPreparationUseCase
@@ -28,11 +29,27 @@ class SettlementController(
         @PathVariable tripId: Long,
         @RequestBody request: StartSettlementPreparationRequest,
     ): ResponseEntity<ApiResponse<SettlementPreparationResponse>> {
-        val expenseIds =
+        val command =
             when (request.selectionMode) {
-                SettlementSelectionMode.EXPLICIT -> request.expenseIds?.takeIf { it.isNotEmpty() }?.map { id(it) }
-            } ?: throw BusinessException(CommonErrorCode.INVALID_REQUEST)
-        val preparation = startSettlementPreparationUseCase.start(memberId(accessToken), tripId, expenseIds)
+                SettlementSelectionMode.EXPLICIT -> {
+                    if (request.expenseIds.isNullOrEmpty() || request.filter != null || request.excludedExpenseIds != null) {
+                        throw BusinessException(CommonErrorCode.INVALID_REQUEST)
+                    }
+                    StartSettlementPreparationCommand.Explicit(request.expenseIds.map { id(it) })
+                }
+
+                SettlementSelectionMode.FILTER -> {
+                    if (request.filter == null || request.excludedExpenseIds == null || request.expenseIds != null) {
+                        throw BusinessException(CommonErrorCode.INVALID_REQUEST)
+                    }
+                    StartSettlementPreparationCommand.Filter(
+                        fromDate = request.filter.fromDate,
+                        toDate = request.filter.toDate,
+                        excludedExpenseIds = request.excludedExpenseIds.map { id(it) },
+                    )
+                }
+            }
+        val preparation = startSettlementPreparationUseCase.start(memberId(accessToken), tripId, command)
 
         return ResponseEntity
             .status(HttpStatus.CREATED)

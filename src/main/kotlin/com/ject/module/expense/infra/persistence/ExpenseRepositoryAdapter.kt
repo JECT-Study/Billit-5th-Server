@@ -79,6 +79,12 @@ class ExpenseRepositoryAdapter(
         limit: Int,
     ): List<Expense> = expenseJdslRepository.findExpenses(tripId, fromDate, toDate, offset, limit)
 
+    override fun findUnsettledExpenseIds(
+        tripId: Long,
+        fromDate: LocalDate?,
+        toDate: LocalDate?,
+    ): List<Long> = expenseJdslRepository.findUnsettledExpenseIds(tripId, fromDate, toDate)
+
     override fun countExpenses(
         tripId: Long,
         fromDate: LocalDate?,

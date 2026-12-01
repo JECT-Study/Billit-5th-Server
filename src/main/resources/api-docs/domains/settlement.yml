@@ -14,7 +14,9 @@ paths:
         이 여행에 참여 중인 로그인 참여자 중 여행 관리자만 요청할 수 있습니다.
 
         ### 처리 조건
-        확정된 여행에서만 시작할 수 있습니다. 같은 지출 ID를 여러 번 보내면 한 번으로 봅니다. 중복을 뺀 지출은 1개 이상 512개 이하여야 합니다.
+        확정된 여행에서만 시작할 수 있습니다. EXPLICIT은 보낸 지출 ID를 대상으로 하며, 같은 ID를 여러 번 보내면 한 번으로 봅니다.
+        FILTER는 페이지와 관계없이 filter에 맞는 이 여행의 삭제되지 않았고 다른 정산에 포함되지 않은 지출 전체에서 excludedExpenseIds를 뺀 지출을 대상으로 합니다. 수정 중인 지출도 대상에 들어갑니다.
+        대상 지출은 1개 이상 512개 이하여야 합니다.
         고른 지출이 모두 이 여행의 삭제되지 않은 지출이고, 다른 정산에 포함되지 않았고, 만료되지 않은 수정 잠금이 없어야 합니다. 만료된 수정 잠금은 비우고 정산에 포함합니다.
         한 건이라도 포함할 수 없으면 정산을 만들지 않고 어떤 지출도 잠그지 않습니다.
         준비는 서버 시각 기준으로 시작 후 10분 동안 유효하며, 만료 시각은 초 단위로 내립니다. 요청할 때마다 새 정산과 잠금 토큰을 만듭니다.
@@ -33,6 +35,15 @@ paths:
                   selectionMode: EXPLICIT
                   expenseIds:
                   - '101'
+              filter:
+                summary: 기간 안의 지출 전체에서 일부를 뺌
+                value:
+                  selectionMode: FILTER
+                  filter:
+                    fromDate: '2026-11-05'
+                    toDate: '2026-11-07'
+                  excludedExpenseIds:
+                  - '102'
       responses:
         '201':
           description: 정산 준비 시작 성공
@@ -61,7 +72,7 @@ paths:
                       createdAt: null
         '400':
           description: |
-            요청 본문이나 경로가 올바르지 않습니다. selectionMode에 맞지 않는 필드, 비어 있는 expenseIds, 숫자가 아닌 ID, 중복을 뺀 지출이 512개를 넘는 요청도 포함합니다.
+            요청 본문이나 경로가 올바르지 않습니다. selectionMode에 맞지 않는 필드, 비어 있는 expenseIds, 숫자가 아닌 ID, toDate보다 뒤인 fromDate, 대상 지출이 없거나 512개를 넘는 요청도 포함합니다.
 
             **오류 코드:** `COMMON_INVALID_REQUEST`
           content:
@@ -138,11 +149,30 @@ components:
           type: string
           enum:
           - EXPLICIT
-          description: 정산 대상을 고르는 방식입니다. EXPLICIT은 지출 ID를 하나씩 고릅니다.
+          - FILTER
+          description: 정산 대상을 고르는 방식입니다. EXPLICIT은 지출 ID를 하나씩 고르고, FILTER는 필터에 맞는 지출 전체에서 선택 해제한 지출을 뺍니다.
         expenseIds:
           type: array
           minItems: 1
-          description: selectionMode가 EXPLICIT일 때 보내는 이 여행의 지출 ID입니다. 같은 ID를 여러 번 보내면 한 번으로 봅니다.
+          description: selectionMode가 EXPLICIT일 때만 보내는 이 여행의 지출 ID입니다. 같은 ID를 여러 번 보내면 한 번으로 봅니다.
+          items:
+            "$ref": "../common/components.yml#/schemas/ResourceId"
+        filter:
+          type: object
+          description: selectionMode가 FILTER일 때만 보내는 지출 목록과 같은 결제 날짜 필터입니다. 페이지 조건은 받지 않습니다.
+          additionalProperties: false
+          properties:
+            fromDate:
+              type: string
+              format: date
+              description: 결제 날짜의 시작일입니다. 이 날짜를 포함하며, 생략하면 시작 경계를 두지 않습니다.
+            toDate:
+              type: string
+              format: date
+              description: 결제 날짜의 종료일입니다. 이 날짜를 포함하며, 생략하면 종료 경계를 두지 않습니다.
+        excludedExpenseIds:
+          type: array
+          description: selectionMode가 FILTER일 때 반드시 보내는 선택 해제한 지출 ID입니다. 뺄 지출이 없으면 빈 배열을 보냅니다. 대상에 없는 ID는 무시합니다.
           items:
             "$ref": "../common/components.yml#/schemas/ResourceId"
     Preparation:

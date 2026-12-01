@@ -53,6 +53,22 @@ class ExpenseJdslRepository(
         return entityManager.createQuery(query, jpqlRenderContext).singleResult
     }
 
+    fun findUnsettledExpenseIds(
+        tripId: Long,
+        fromDate: LocalDate?,
+        toDate: LocalDate?,
+    ): List<Long> {
+        val query =
+            jpql {
+                select(path(Expense::id))
+                    .from(entity(Expense::class))
+                    .where(and(expenseCondition(tripId, fromDate, toDate), path(Expense::settlementId).isNull()))
+                    .orderBy(path(Expense::id).asc())
+            }
+
+        return entityManager.createQuery(query, jpqlRenderContext).resultList.map { checkNotNull(it) }
+    }
+
     /** 여행의 삭제되지 않은 지출 중 결제 날짜가 [fromDate]부터 [toDate]까지(양 끝 포함)인 지출입니다. 날짜가 `null`이면 그 경계를 두지 않습니다. */
     private fun Jpql.expenseCondition(
         tripId: Long,

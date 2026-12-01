@@ -5,6 +5,7 @@ import com.ject.global.error.CommonErrorCode
 import com.ject.module.expense.usecase.AcquireExpenseEditLockUseCase
 import com.ject.module.settlement.domain.SettlementErrorCode
 import com.ject.module.settlement.domain.SettlementPreparationResult
+import com.ject.module.settlement.domain.StartSettlementPreparationCommand
 import com.ject.module.trip.domain.TripRepository
 import com.ject.support.IntegrationTestSupport
 import io.kotest.assertions.assertSoftly
@@ -17,6 +18,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean
 import java.sql.Timestamp
 import java.time.Instant
+import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 import java.util.UUID
 import java.util.concurrent.CyclicBarrier
@@ -61,7 +63,12 @@ class StartSettlementPreparationUseCaseTest : IntegrationTestSupport() {
             val before = Instant.now()
 
             // when
-            val preparation = startSettlementPreparationUseCase.start(trip.adminMemberId, trip.tripId, listOf(second, first, second))
+            val preparation =
+                startSettlementPreparationUseCase.start(
+                    trip.adminMemberId,
+                    trip.tripId,
+                    explicit(listOf(second, first, second)),
+                )
 
             // then
             val after = Instant.now()
@@ -94,7 +101,7 @@ class StartSettlementPreparationUseCaseTest : IntegrationTestSupport() {
             val updatedAt = findExpense(expenseId)["updated_at"]
 
             // when
-            val preparation = startSettlementPreparationUseCase.start(trip.adminMemberId, trip.tripId, listOf(expenseId))
+            val preparation = startSettlementPreparationUseCase.start(trip.adminMemberId, trip.tripId, explicit(listOf(expenseId)))
 
             // then
             findExpense(expenseId) shouldBe
@@ -117,7 +124,7 @@ class StartSettlementPreparationUseCaseTest : IntegrationTestSupport() {
             // when
             val failure =
                 shouldThrow<BusinessException> {
-                    startSettlementPreparationUseCase.start(trip.adminMemberId, trip.tripId, listOf(first, locked, third))
+                    startSettlementPreparationUseCase.start(trip.adminMemberId, trip.tripId, explicit(listOf(first, locked, third)))
                 }
 
             // then
@@ -148,7 +155,7 @@ class StartSettlementPreparationUseCaseTest : IntegrationTestSupport() {
             val failures =
                 cases.mapValues { (_, expenseId) ->
                     shouldThrow<BusinessException> {
-                        startSettlementPreparationUseCase.start(trip.adminMemberId, trip.tripId, listOf(available, expenseId))
+                        startSettlementPreparationUseCase.start(trip.adminMemberId, trip.tripId, explicit(listOf(available, expenseId)))
                     }.errorCode
                 }
 
@@ -168,10 +175,22 @@ class StartSettlementPreparationUseCaseTest : IntegrationTestSupport() {
 
             // when
             val overFailure =
-                shouldThrow<BusinessException> { startSettlementPreparationUseCase.start(trip.adminMemberId, trip.tripId, overIds) }
+                shouldThrow<BusinessException> {
+                    startSettlementPreparationUseCase.start(
+                        trip.adminMemberId,
+                        trip.tripId,
+                        explicit(overIds),
+                    )
+                }
             val emptyFailure =
-                shouldThrow<BusinessException> { startSettlementPreparationUseCase.start(trip.adminMemberId, trip.tripId, emptyList()) }
-            val preparation = startSettlementPreparationUseCase.start(trip.adminMemberId, trip.tripId, maxIds + maxIds.first())
+                shouldThrow<BusinessException> {
+                    startSettlementPreparationUseCase.start(
+                        trip.adminMemberId,
+                        trip.tripId,
+                        explicit(emptyList()),
+                    )
+                }
+            val preparation = startSettlementPreparationUseCase.start(trip.adminMemberId, trip.tripId, explicit(maxIds + maxIds.first()))
 
             // then
             assertSoftly {
@@ -183,6 +202,82 @@ class StartSettlementPreparationUseCaseTest : IntegrationTestSupport() {
                     Long::class.java,
                     preparation.settlementId,
                 ) shouldBe SettlementPreparationResult.MAX_EXPENSE_COUNT.toLong()
+            }
+        }
+
+        test("전체 선택은 페이지와 관계없이 기간 안의 정산되지 않은 지출 전체에서 제외 ID를 빼고 점유한다") {
+            // given
+            val trip = createTrip()
+            val otherTrip = createTrip()
+            val firstDay = insertExpense(trip, paidDate = "2026-11-05")
+            val lastDay = insertExpense(trip, paidDate = "2026-11-07")
+            val excluded = insertExpense(trip, paidDate = "2026-11-06")
+            val bulk = insertExpenses(trip, 21)
+            val outOfRange = listOf(insertExpense(trip, paidDate = "2026-11-04"), insertExpense(trip, paidDate = "2026-11-08"))
+            val otherSettlementId = insertSettlement(trip.tripId)
+            val settled = insertExpense(trip, settlementId = otherSettlementId)
+            val deleted = insertExpense(trip, deleted = true)
+            val otherTripExpense = insertExpense(otherTrip)
+            val command =
+                StartSettlementPreparationCommand.Filter(
+                    fromDate = LocalDate.parse("2026-11-05"),
+                    toDate = LocalDate.parse("2026-11-07"),
+                    excludedExpenseIds = listOf(excluded, otherTripExpense, Long.MAX_VALUE),
+                )
+
+            // when
+            val preparation = startSettlementPreparationUseCase.start(trip.adminMemberId, trip.tripId, command)
+
+            // then
+            assertSoftly {
+                preparation.expenseIds shouldBe (bulk + firstDay + lastDay).sorted()
+                jdbc.queryForList(
+                    "SELECT id FROM expense WHERE settlement_id = ? ORDER BY id",
+                    Long::class.java,
+                    preparation.settlementId,
+                ) shouldBe preparation.expenseIds
+                (outOfRange + excluded + deleted).map { findExpense(it)["settlement_id"] } shouldBe listOf(null, null, null, null)
+                findExpense(settled)["settlement_id"] shouldBe otherSettlementId
+                findExpense(otherTripExpense)["settlement_id"] shouldBe null
+            }
+        }
+
+        test("전체 선택 대상에 수정 중인 지출이 있으면 409, 대상이 없거나 시작일이 종료일보다 뒤면 400으로 거절한다") {
+            // given
+            val trip = createTrip()
+            val available = insertExpense(trip, paidDate = "2026-11-05")
+            val locked =
+                insertExpense(trip, lock = Lock(trip.recorderId, UUID.randomUUID(), Instant.now().plusSeconds(60)), paidDate = "2026-11-06")
+            val day = { date: String -> LocalDate.parse(date) }
+
+            // when
+            val failures =
+                mapOf(
+                    "수정 중인 지출 포함" to StartSettlementPreparationCommand.Filter(null, null, emptyList()),
+                    "모두 제외" to StartSettlementPreparationCommand.Filter(null, null, listOf(available, locked)),
+                    "기간 안의 지출 없음" to StartSettlementPreparationCommand.Filter(day("2026-11-10"), null, emptyList()),
+                    "시작일이 종료일보다 뒤" to StartSettlementPreparationCommand.Filter(day("2026-11-06"), day("2026-11-05"), emptyList()),
+                ).mapValues { (_, command) ->
+                    shouldThrow<BusinessException> {
+                        startSettlementPreparationUseCase.start(
+                            trip.adminMemberId,
+                            trip.tripId,
+                            command,
+                        )
+                    }.errorCode
+                }
+
+            // then
+            assertSoftly {
+                failures shouldBe
+                    mapOf(
+                        "수정 중인 지출 포함" to SettlementErrorCode.EXPENSE_UNAVAILABLE,
+                        "모두 제외" to CommonErrorCode.INVALID_REQUEST,
+                        "기간 안의 지출 없음" to CommonErrorCode.INVALID_REQUEST,
+                        "시작일이 종료일보다 뒤" to CommonErrorCode.INVALID_REQUEST,
+                    )
+                findExpense(available)["settlement_id"] shouldBe null
+                countSettlements(trip.tripId) shouldBe 0
             }
         }
 
@@ -204,7 +299,7 @@ class StartSettlementPreparationUseCaseTest : IntegrationTestSupport() {
                     "확정 전 여행" to (unconfirmed.adminMemberId to unconfirmed.tripId),
                 ).mapValues { (_, request) ->
                     shouldThrow<BusinessException> {
-                        startSettlementPreparationUseCase.start(request.first, request.second, listOf(expenseId))
+                        startSettlementPreparationUseCase.start(request.first, request.second, explicit(listOf(expenseId)))
                     }.errorCode
                 }
 
@@ -234,11 +329,7 @@ class StartSettlementPreparationUseCaseTest : IntegrationTestSupport() {
                 try {
                     listOf(
                         executor.submit<Any> {
-                            startSettlementPreparationUseCase.start(
-                                trip.adminMemberId,
-                                trip.tripId,
-                                listOf(expenseId),
-                            )
+                            startSettlementPreparationUseCase.start(trip.adminMemberId, trip.tripId, explicit(listOf(expenseId)))
                         },
                         executor.submit<Any> { acquireExpenseEditLockUseCase.acquire(trip.recorderMemberId, trip.tripId, expenseId) },
                     ).map { outcome(it) }
@@ -273,7 +364,7 @@ class StartSettlementPreparationUseCaseTest : IntegrationTestSupport() {
                 try {
                     listOf(expenseIds, expenseIds)
                         .map { ids ->
-                            executor.submit<Any> { startSettlementPreparationUseCase.start(trip.adminMemberId, trip.tripId, ids) }
+                            executor.submit<Any> { startSettlementPreparationUseCase.start(trip.adminMemberId, trip.tripId, explicit(ids)) }
                         }.map { outcome(it) }
                 } finally {
                     executor.shutdownNow()
@@ -291,6 +382,8 @@ class StartSettlementPreparationUseCaseTest : IntegrationTestSupport() {
             }
         }
     }
+
+    private fun explicit(expenseIds: List<Long>): StartSettlementPreparationCommand = StartSettlementPreparationCommand.Explicit(expenseIds)
 
     /** 두 요청이 모두 권한 확인을 마친 뒤에 점유 UPDATE를 실행하도록 첫 참여자 조회 두 번을 맞춥니다. */
     private fun awaitBothAfterParticipantLookup(tripId: Long) {
@@ -347,6 +440,7 @@ class StartSettlementPreparationUseCaseTest : IntegrationTestSupport() {
         lock: Lock? = null,
         settlementId: Long? = null,
         deleted: Boolean = false,
+        paidDate: String = "2026-11-05",
     ): Long =
         checkNotNull(
             jdbc.queryForObject(
@@ -354,11 +448,12 @@ class StartSettlementPreparationUseCaseTest : IntegrationTestSupport() {
                     "paid_date, payer_trip_member_id, created_by_trip_member_id, payment_method, exchange_rate, exchange_rate_source, " +
                     "krw_amount, edit_lock_owner_trip_member_id, edit_lock_token, edit_lock_expires_at, settlement_id, deleted_at, " +
                     "created_at, updated_at) " +
-                    "VALUES (?, ?, '식사', 'EQUAL', 12000, 0, 12000, 'KRW', '2026-11-05', ?, ?, 'CARD', 1, 'MANUAL', 12000, ?, ?, ?, ?, " +
+                    "VALUES (?, ?, '식사', 'EQUAL', 12000, 0, 12000, 'KRW', ?::date, ?, ?, 'CARD', 1, 'MANUAL', 12000, ?, ?, ?, ?, " +
                     "?, now() - interval '1 hour', now() - interval '1 hour') RETURNING id",
                 Long::class.java,
                 trip.tripId,
                 UUID.randomUUID(),
+                paidDate,
                 trip.recorderId,
                 trip.recorderId,
                 lock?.ownerTripMemberId,
