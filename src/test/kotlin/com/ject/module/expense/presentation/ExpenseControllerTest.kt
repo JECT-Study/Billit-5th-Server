@@ -64,7 +64,7 @@ class ExpenseControllerTest : IntegrationTestSupport() {
                       "paidDate": "2026-11-05",
                       "paymentMethod": "CARD",
                       "payerTripMemberId": "${trip.adminId}",
-                      "originalAmount": "12000.00",
+                      "amount": "12000.00",
                       "exchangeRate": "1.00",
                       "exchangeRateSource": "MANUAL",
                       "tripMemberIds": ["${trip.guestId}", "${trip.adminId}"]
@@ -133,7 +133,7 @@ class ExpenseControllerTest : IntegrationTestSupport() {
                       "paidDate": "2026-11-06",
                       "paymentMethod": "TRAVEL_CARD",
                       "payerTripMemberId": "${trip.adminId}",
-                      "originalAmount": "12.34",
+                      "amount": "11.00",
                       "discountAmount": "0.34",
                       "exchangeRate": "1380.55",
                       "exchangeRateSource": "AUTO",
@@ -150,6 +150,7 @@ class ExpenseControllerTest : IntegrationTestSupport() {
                 val response = post(trip.tripId, requestBody, accessToken(trip.adminMemberId), UUID.randomUUID().toString())
 
                 // then
+                // 할인 전 총액은 결제 총금액 11.00달러에 상품 할인 1.00달러와 전체 할인 0.34달러를 더한 12.34달러입니다.
                 // 최종 결제액 11.00달러를 13.68 : 9.00 비율로 나눠 6.63달러와 4.37달러, 원화 환산액 15186원을 9153원과 6033원으로 나눕니다.
                 val data = body(response)["data"] as Map<*, *>
                 val itemIds = findItemIds(findExpenseIds(trip.tripId).single())
@@ -190,6 +191,56 @@ class ExpenseControllerTest : IntegrationTestSupport() {
                             mapOf("tripMemberId" to trip.adminId.toString(), "amount" to "6.63", "amountKrw" to "9153.00"),
                             mapOf("tripMemberId" to trip.guestId.toString(), "amount" to "4.37", "amountKrw" to "6033.00"),
                         )
+                }
+            }
+
+            test("품목별 지출에 결제 총금액을 보내면 상품 할인과 전체 할인을 더한 할인 전 총액을 저장하고, 부담액 합계는 결제 총금액과 같다") {
+                // given
+                val trip = createTrip()
+                // 상품 할인 뒤 품목 금액 60.00, 30.00, 15.00달러의 합계 105.00달러에서 전체 할인 5.00달러를 뺀 100.00달러가 결제 총금액입니다.
+                val requestBody =
+                    """
+                    {
+                      "name": "Dinner",
+                      "splitType": "BY_ITEM",
+                      "currency": "USD",
+                      "paidDate": "2026-11-06",
+                      "paymentMethod": "CARD",
+                      "payerTripMemberId": "${trip.adminId}",
+                      "amount": "100.00",
+                      "discountAmount": "5.00",
+                      "exchangeRate": "1380.55",
+                      "exchangeRateSource": "MANUAL",
+                      "items": [
+                        { "name": "피자", "amount": "70.00", "discountAmount": "10.00", "tripMemberIds": ["${trip.guestId}", "${trip.adminId}"] },
+                        { "name": "음료", "amount": "30.00", "discountAmount": "0.00", "tripMemberIds": ["${trip.adminId}"] },
+                        { "name": "봉사료", "amount": "15.00", "discountAmount": "0.00", "tripMemberIds": ["${trip.guestId}", "${trip.adminId}"] }
+                      ]
+                    }
+                    """.trimIndent()
+
+                // when
+                val response = post(trip.tripId, requestBody, accessToken(trip.adminMemberId), UUID.randomUUID().toString())
+
+                // then
+                // 부담 비율 67.5 : 37.5로 100.00달러를 나누면 64.2857달러와 35.7142달러이므로 남은 1센트는 소수점 이하가 큰 관리자가 받습니다.
+                // 원화 환산액 138055원을 64.29 : 35.71로 나누면 88755.56원과 49299.44원이므로 남은 1원도 관리자가 받습니다.
+                val data = body(response)["data"] as Map<*, *>
+                assertSoftly {
+                    response.statusCode() shouldBe 201
+                    data["originalAmount"] shouldBe "115.00"
+                    data["discountAmount"] shouldBe "5.00"
+                    data["amount"] shouldBe "100.00"
+                    data["amountKrw"] shouldBe "138055.00"
+                    data["shares"] shouldBe
+                        listOf(
+                            mapOf("tripMemberId" to trip.adminId.toString(), "amount" to "64.29", "amountKrw" to "88756.00"),
+                            mapOf("tripMemberId" to trip.guestId.toString(), "amount" to "35.71", "amountKrw" to "49299.00"),
+                        )
+                    jdbc.queryForMap(
+                        "SELECT original_amount, discount_amount, amount FROM expense WHERE id = ?",
+                        findExpenseIds(trip.tripId).single(),
+                    ) shouldBe mapOf("original_amount" to 11500L, "discount_amount" to 500L, "amount" to 10000L)
                 }
             }
 
@@ -242,7 +293,7 @@ class ExpenseControllerTest : IntegrationTestSupport() {
                     valid +
                         mapOf(
                             "currency" to "USD",
-                            "originalAmount" to "10.00",
+                            "amount" to "10.00",
                             "exchangeRate" to "1380.55",
                             "exchangeRateSource" to "AUTO",
                             "exchangeRateProvider" to "ECB",
@@ -258,10 +309,15 @@ class ExpenseControllerTest : IntegrationTestSupport() {
                         "날짜 형식이 아닌 결제 날짜" to valid + ("paidDate" to "2026/11/05"),
                         "허용하지 않는 결제 수단" to valid + ("paymentMethod" to "POINT"),
                         "숫자가 아닌 결제자 ID" to valid + ("payerTripMemberId" to "participant-a"),
-                        "소수점이 없는 금액" to valid + ("originalAmount" to "12000"),
-                        "소수점 이하 1자리 금액" to valid + ("originalAmount" to "12000.0"),
-                        "쉼표가 있는 금액" to valid + ("originalAmount" to "12,000.00"),
-                        "소수가 있는 KRW 금액" to valid + ("originalAmount" to "12000.50"),
+                        "결제 총금액 누락" to valid - "amount",
+                        "결제 총금액 null" to valid + ("amount" to null),
+                        "결제 총금액 없이 예전 필드 originalAmount만 보냄" to valid - "amount" + ("originalAmount" to "12000.00"),
+                        "결제 총금액과 예전 필드 originalAmount를 함께 보냄" to valid + ("originalAmount" to "12000.00"),
+                        "소수점이 없는 금액" to valid + ("amount" to "12000"),
+                        "소수점 이하 1자리 금액" to valid + ("amount" to "12000.0"),
+                        "쉼표가 있는 금액" to valid + ("amount" to "12,000.00"),
+                        "소수가 있는 KRW 금액" to valid + ("amount" to "12000.50"),
+                        "정수부 11자리 할인 전 총액" to valid + mapOf("amount" to "9999999999.00", "discountAmount" to "1.00"),
                         "할인액 null" to valid + ("discountAmount" to null),
                         "1이 아닌 KRW 환율" to valid + ("exchangeRate" to "1.50"),
                         "소수점 이하 3자리 환율" to valid + ("exchangeRate" to "1.000"),
@@ -356,7 +412,7 @@ class ExpenseControllerTest : IntegrationTestSupport() {
                     responses.mapValues { body(it.value) } shouldBe
                         mapOf(
                             "EXPENSE_INVALID_SHARES" to errorBody("EXPENSE_INVALID_SHARES", "결제자나 부담자로 지정할 수 없는 참여자가 있습니다."),
-                            "EXPENSE_AMOUNT_MISMATCH" to errorBody("EXPENSE_AMOUNT_MISMATCH", "품목 금액의 합계가 결제 총액과 다릅니다."),
+                            "EXPENSE_AMOUNT_MISMATCH" to errorBody("EXPENSE_AMOUNT_MISMATCH", "할인을 뺀 품목 금액의 합계가 결제 금액과 다릅니다."),
                             "EXPENSE_TRIP_NOT_CONFIRMED" to errorBody("EXPENSE_TRIP_NOT_CONFIRMED", "여행을 확정한 뒤에 지출을 등록할 수 있습니다."),
                         )
                     findExpenseIds(trip.tripId) shouldBe emptyList()
@@ -601,7 +657,7 @@ class ExpenseControllerTest : IntegrationTestSupport() {
                       "paidDate": "2026-11-06",
                       "paymentMethod": "TRAVEL_CARD",
                       "payerTripMemberId": "${trip.adminId}",
-                      "originalAmount": "12.34",
+                      "amount": "11.00",
                       "discountAmount": "0.34",
                       "exchangeRate": "1380.55",
                       "exchangeRateSource": "AUTO",
@@ -770,9 +826,9 @@ class ExpenseControllerTest : IntegrationTestSupport() {
                     mapOf(
                         "정의하지 않은 필드" to valid + ("shares" to emptyList<String>()),
                         "필수 필드 생략" to valid - "name",
-                        "KRW의 소수 금액" to valid + ("originalAmount" to "12000.50"),
+                        "KRW의 소수 금액" to valid + ("amount" to "12000.50"),
                         "비로그인 참여자를 결제자로" to valid + ("payerTripMemberId" to trip.guestId.toString()),
-                        "품목 합계가 총액과 다름" to
+                        "품목 금액 합계가 할인 전 총액과 다름" to
                             valid - "tripMemberIds" +
                             mapOf(
                                 "splitType" to "BY_ITEM",
@@ -800,12 +856,12 @@ class ExpenseControllerTest : IntegrationTestSupport() {
                             "필수 필드 생략" to "COMMON_INVALID_REQUEST",
                             "KRW의 소수 금액" to "COMMON_INVALID_REQUEST",
                             "비로그인 참여자를 결제자로" to "EXPENSE_INVALID_SHARES",
-                            "품목 합계가 총액과 다름" to "EXPENSE_AMOUNT_MISMATCH",
+                            "품목 금액 합계가 할인 전 총액과 다름" to "EXPENSE_AMOUNT_MISMATCH",
                         )
                     body(responses.getValue("비로그인 참여자를 결제자로")) shouldBe
                         errorBody("EXPENSE_INVALID_SHARES", "결제자나 부담자로 지정할 수 없는 참여자가 있습니다.")
-                    body(responses.getValue("품목 합계가 총액과 다름")) shouldBe
-                        errorBody("EXPENSE_AMOUNT_MISMATCH", "품목 금액의 합계가 결제 총액과 다릅니다.")
+                    body(responses.getValue("품목 금액 합계가 할인 전 총액과 다름")) shouldBe
+                        errorBody("EXPENSE_AMOUNT_MISMATCH", "할인을 뺀 품목 금액의 합계가 결제 금액과 다릅니다.")
                     extended.statusCode() shouldBe 200
                     body(get(path, accessToken)) shouldBe before
                 }
@@ -999,7 +1055,7 @@ class ExpenseControllerTest : IntegrationTestSupport() {
             "paidDate" to "2026-11-05",
             "paymentMethod" to "CARD",
             "payerTripMemberId" to trip.adminId.toString(),
-            "originalAmount" to "12000.00",
+            "amount" to "12000.00",
             "discountAmount" to "0.00",
             "exchangeRate" to "1.00",
             "exchangeRateSource" to "MANUAL",

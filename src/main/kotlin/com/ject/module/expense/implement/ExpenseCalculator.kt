@@ -13,10 +13,11 @@ import java.math.BigInteger
 import java.math.RoundingMode
 
 /**
- * 지출의 최종 결제액, 참여자별 부담액과 원화 환산액을 계산합니다. DB를 읽거나 쓰지 않습니다.
+ * 지출의 할인 전 총액, 참여자별 부담액과 원화 환산액을 계산합니다. DB를 읽거나 쓰지 않습니다.
  *
  * - 금액은 통화의 최소 단위 정수로 바꿔 계산합니다. KRW와 JPY는 1, USD, EUR과 CNY는 0.01이 최소 단위입니다.
- * - 부담 비율은 품목마다 상품 할인 뒤 금액을 그 품목의 부담자에게 똑같이 나눈 합입니다. 전체 1/N은 할인 전 총액을 선택한 참여자에게 똑같이 나눕니다.
+ * - 최종 결제액은 요청에 받은 결제 총금액 그대로입니다. 할인 전 총액은 결제 총금액에 상품 할인 합계와 전체 할인을 더한 값입니다.
+ * - 부담 비율은 품목마다 상품 할인 뒤 금액을 그 품목의 부담자에게 똑같이 나눈 합입니다. 전체 1/N이면 부담자의 부담 비율은 모두 같습니다.
  * - 참여자별 부담액은 최종 결제액을 부담 비율대로 나눈 값입니다. 전체 할인도 이 비율로 나뉩니다.
  *   반올림은 마지막에 한 번만 합니다. 최소 단위로 내린 뒤 남은 단위를 소수점 이하가 큰 참여자부터, 같으면 여행 참여자 ID가 작은 참여자부터 하나씩 줍니다.
  * - 원화 환산액은 최종 결제액에 환율을 곱해 1원 단위로 반올림(HALF_UP)합니다. 참여자별 원화 부담액은 원화 환산액을 부담액 비율대로 같은 방식으로 나눠 합계를 맞춥니다.
@@ -26,8 +27,11 @@ class ExpenseCalculator {
     /**
      * 1. 금액이 0 미만이거나 정수부가 10자리를 넘거나 통화의 최소 단위보다 작은 소수가 있으면 400입니다.
      *    환율이 0 이하이거나 정수부가 10자리를 넘으면 400이고, KRW 지출은 환율이 1이 아니면 400입니다.
-     * 2. 품목별 지출에서 품목 금액(상품 할인 전)의 합계가 할인 전 총액과 다르면 400 `EXPENSE_AMOUNT_MISMATCH`입니다.
-     * 3. 상품 할인이 품목 금액보다 크거나, 최종 결제액이 0 미만이거나, 원화 환산액의 정수부가 10자리를 넘으면 400입니다.
+     * 2. 상품 할인이 그 품목의 금액보다 크면 400입니다. 품목이 하나뿐이면 이런 입력은 4번의 품목 금액 합계도 맞을 수 없으므로 4번보다 먼저 확인합니다.
+     * 3. 결제 총금액에 상품 할인 합계와 전체 할인을 더한 할인 전 총액의 정수부가 10자리를 넘으면 400입니다.
+     * 4. 품목별 지출에서 품목 금액(상품 할인 전)의 합계가 할인 전 총액과 다르면 400 `EXPENSE_AMOUNT_MISMATCH`입니다.
+     *    상품 할인 뒤 품목 금액의 합계에서 전체 할인을 뺀 값이 결제 총금액과 같아야 한다는 조건과 같습니다.
+     * 5. 원화 환산액의 정수부가 10자리를 넘으면 400입니다.
      *
      * 부담자 목록은 1명 이상이고 겹치지 않는다고 가정합니다. 부담자가 같은 여행의 참여자인지는 호출하는 쪽이 확인합니다.
      */
@@ -39,7 +43,7 @@ class ExpenseCalculator {
         ) {
             throw BusinessException(CommonErrorCode.INVALID_REQUEST)
         }
-        val originalAmount = toMinorUnits(command.originalAmount, currency)
+        val amount = toMinorUnits(command.amount, currency)
         val discountAmount = toMinorUnits(command.discountAmount, currency)
         val items =
             command.items.orEmpty().map {
@@ -48,13 +52,16 @@ class ExpenseCalculator {
                     discountAmount = toMinorUnits(it.discountAmount, currency),
                 )
             }
+        if (items.any { it.discountAmount > it.amount }) {
+            throw BusinessException(CommonErrorCode.INVALID_REQUEST)
+        }
 
+        val originalAmount = amount + items.sumOf { it.discountAmount } + discountAmount
+        if (BigDecimal.valueOf(originalAmount, currency.fractionDigits) >= AMOUNT_LIMIT) {
+            throw BusinessException(CommonErrorCode.INVALID_REQUEST)
+        }
         if (command.splitType == SplitType.ITEM && items.sumOf { it.amount } != originalAmount) {
             throw BusinessException(ExpenseErrorCode.AMOUNT_MISMATCH)
-        }
-        val amount = originalAmount - items.sumOf { it.discountAmount } - discountAmount
-        if (items.any { it.discountAmount > it.amount } || amount < 0) {
-            throw BusinessException(CommonErrorCode.INVALID_REQUEST)
         }
         val krwAmount = BigDecimal.valueOf(amount, currency.fractionDigits).multiply(exchangeRate).setScale(0, RoundingMode.HALF_UP)
         if (krwAmount >= AMOUNT_LIMIT) {
@@ -146,7 +153,7 @@ class ExpenseCalculator {
         return floored.mapValues { if (it.key in receivers) it.value + 1 else it.value }
     }
 
-    /** 부담자끼리 똑같이 나눌 금액입니다. 품목별 지출이면 상품 할인 뒤 품목 금액, 전체 1/N이면 할인 전 총액입니다. */
+    /** 부담자끼리 똑같이 나눌 금액입니다. 품목별 지출이면 상품 할인 뒤 품목 금액이고, 전체 1/N이면 부담자의 비율이 모두 같도록 할인 전 총액 하나를 씁니다. */
     private class SharedAmount(
         val amount: Long,
         val tripMemberIds: List<Long>,

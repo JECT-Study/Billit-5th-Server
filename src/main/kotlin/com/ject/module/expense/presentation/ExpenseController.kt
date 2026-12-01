@@ -188,7 +188,7 @@ class ExpenseController(
             paidDate = paidDate,
             paymentMethod = paymentMethod,
             payerTripMemberId = id(payerTripMemberId),
-            originalAmount = BigDecimal(originalAmount),
+            amount = BigDecimal(amount),
             discountAmount = BigDecimal(discountAmount),
             exchangeRate = BigDecimal(exchangeRate),
             exchangeRateSource = exchangeRateSource,

@@ -40,11 +40,11 @@ class GeminiReceiptRecognitionAdapterTest :
 
         afterTest { server.close() }
 
-        test("응답 스키마에는 인식 결과의 값과 영수증 여부만 넣고, 생성한 JSON을 인식 결과로 바꾼다") {
+        test("응답 스키마에는 인식 결과의 값과 영수증 여부만 모두 필수로 넣고, 생성한 JSON을 인식 결과로 바꾼다") {
             // given
             generate(
                 """
-                {"isReceipt": true, "name": "Sushi Bar", "paidDate": "2026-11-05", "currency": "JPY", "originalAmount": 1200,
+                {"isReceipt": true, "name": "Sushi Bar", "paidDate": "2026-11-05", "currency": "JPY", "paidAmount": 1099.75,
                  "discountAmount": 100.5, "items": [{"name": "Sushi", "amount": 1000, "discountAmount": null},
                  {"name": "Tea", "amount": 200.25, "discountAmount": 0}]}
                 """.trimIndent(),
@@ -60,14 +60,16 @@ class GeminiReceiptRecognitionAdapterTest :
             val itemSchema = ((schema["properties"] as Map<*, *>)["items"] as Map<*, *>)["items"] as Map<*, *>
             assertSoftly {
                 (schema["properties"] as Map<*, *>).keys shouldBe
-                    setOf("isReceipt", "name", "paidDate", "currency", "originalAmount", "discountAmount", "items")
+                    setOf("isReceipt", "name", "paidDate", "currency", "paidAmount", "discountAmount", "items")
+                (schema["required"] as List<*>).toSet() shouldBe (schema["properties"] as Map<*, *>).keys
                 (itemSchema["properties"] as Map<*, *>).keys shouldBe setOf("name", "amount", "discountAmount")
+                (itemSchema["required"] as List<*>).toSet() shouldBe (itemSchema["properties"] as Map<*, *>).keys
                 result shouldBe
                     ReceiptRecognitionResult(
                         name = "Sushi Bar",
                         paidDate = LocalDate.parse("2026-11-05"),
                         currency = ExpenseCurrency.JPY,
-                        originalAmount = BigDecimal("1200"),
+                        amount = BigDecimal("1099.75"),
                         discountAmount = BigDecimal("100.5"),
                         items =
                             listOf(
@@ -82,7 +84,7 @@ class GeminiReceiptRecognitionAdapterTest :
             // given
             generate(
                 """
-                {"isReceipt": true, "name": " ", "paidDate": "2026-13-45", "currency": "THB", "originalAmount": null,
+                {"isReceipt": true, "name": " ", "paidDate": "2026-13-45", "currency": "THB", "paidAmount": null,
                  "discountAmount": null, "items": [{"name": "", "amount": null, "discountAmount": null}]}
                 """.trimIndent(),
             )
@@ -97,7 +99,7 @@ class GeminiReceiptRecognitionAdapterTest :
         test("모델이 영수증이 아니라고 판단하면 400 EXPENSE_NOT_RECEIPT로 실패한다") {
             // given
             generate(
-                """{"isReceipt": false, "name": null, "paidDate": null, "currency": null, "originalAmount": null, "discountAmount": null, "items": []}""",
+                """{"isReceipt": false, "name": null, "paidDate": null, "currency": null, "paidAmount": null, "discountAmount": null, "items": []}""",
             )
 
             // when

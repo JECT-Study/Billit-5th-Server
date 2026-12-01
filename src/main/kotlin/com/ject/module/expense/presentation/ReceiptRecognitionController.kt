@@ -47,7 +47,7 @@ class ReceiptRecognitionController(
                     name = receipt.name,
                     paidDate = receipt.paidDate,
                     currency = receipt.currency,
-                    originalAmount = receipt.originalAmount?.setScale(2, RoundingMode.UNNECESSARY)?.toPlainString(),
+                    amount = receipt.amount?.setScale(2, RoundingMode.UNNECESSARY)?.toPlainString(),
                     discountAmount = receipt.discountAmount?.setScale(2, RoundingMode.UNNECESSARY)?.toPlainString(),
                     items =
                         receipt.items.map {

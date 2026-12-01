@@ -20,6 +20,7 @@ import java.time.format.DateTimeParseException
  * 영수증 이미지를 Gemini로 인식합니다. 지시문과 응답 JSON 스키마는 이 Adapter에만 둡니다.
  *
  * - 스키마에는 [ReceiptRecognitionResult]에 담을 값과 영수증 여부만 넣습니다.
+ *   결제 총금액의 키는 품목의 `amount`(상품 할인 전 금액)와 헷갈리지 않도록 `paidAmount`로 두고 [ReceiptRecognitionResult.amount]로 옮깁니다.
  * - 응답의 통화가 지출 통화가 아니거나 날짜를 읽을 수 없으면 `null`로 바꿉니다. 금액의 범위와 자릿수는 UseCase가 확인합니다.
  * - 이미지, 인식 원문과 Gemini 오류 본문은 로그에 남기지 않습니다. 실패 사유와 HTTP 상태만 남깁니다.
  */
@@ -54,7 +55,7 @@ class GeminiReceiptRecognitionAdapter(
                     null
                 },
             currency = ExpenseCurrency.entries.find { it.name == receipt.currency },
-            originalAmount = receipt.originalAmount,
+            amount = receipt.paidAmount,
             discountAmount = receipt.discountAmount,
             items =
                 receipt.items.orEmpty().map {
@@ -88,7 +89,7 @@ class GeminiReceiptRecognitionAdapter(
         val name: String?,
         val paidDate: String?,
         val currency: String?,
-        val originalAmount: BigDecimal?,
+        val paidAmount: BigDecimal?,
         val discountAmount: BigDecimal?,
         val items: List<GeminiItem>?,
     )
@@ -108,6 +109,8 @@ class GeminiReceiptRecognitionAdapter(
         private const val PROMPT =
             "이 이미지가 결제 영수증인지 판단하고, 영수증이면 지출 입력에 필요한 값을 응답 스키마에 맞춰 읽어 주세요. " +
                 "영수증에 적힌 값만 읽고, 읽을 수 없거나 적혀 있지 않은 값은 추측하지 말고 null로 두세요. " +
+                "paidAmount에는 할인을 모두 적용한 최종 합계(합계, 결제금액, 合計, Total)를 읽고, " +
+                "할인 전 합계, 중간 합계(소계), 받은 돈(받은금액, お預り), 거스름돈과 결제 수단별 금액은 읽지 마세요. " +
                 "금액은 통화 기호와 천 단위 구분자 없이 숫자로 적어 주세요."
 
         private val NULLABLE_STRING = listOf("string", "null")
@@ -123,7 +126,13 @@ class GeminiReceiptRecognitionAdapter(
                         "paidDate" to
                             mapOf("type" to NULLABLE_STRING, "format" to "date", "description" to "결제 날짜(YYYY-MM-DD)입니다. 시각은 적지 않습니다."),
                         "currency" to mapOf("type" to NULLABLE_STRING, "description" to "결제 통화의 ISO 4217 코드(예: KRW, JPY, USD)입니다."),
-                        "originalAmount" to mapOf("type" to NULLABLE_NUMBER, "description" to "할인을 빼기 전 결제 총액입니다. 세금과 봉사료를 포함합니다."),
+                        "paidAmount" to
+                            mapOf(
+                                "type" to NULLABLE_NUMBER,
+                                "description" to
+                                    "상품 할인과 전체 할인을 모두 적용한 최종 합계(합계, 결제금액, 合計, Total)입니다. 세금과 봉사료를 포함합니다. " +
+                                    "할인 전 합계, 소계, 받은 돈(받은금액, お預り), 거스름돈이나 결제 수단별 금액이 아닙니다.",
+                            ),
                         "discountAmount" to mapOf("type" to NULLABLE_NUMBER, "description" to "특정 품목이 아니라 결제 전체에 적용한 할인액의 합(양수)입니다."),
                         "items" to
                             mapOf(
@@ -144,7 +153,7 @@ class GeminiReceiptRecognitionAdapter(
                                     ),
                             ),
                     ),
-                "required" to listOf("isReceipt", "name", "paidDate", "currency", "originalAmount", "discountAmount", "items"),
+                "required" to listOf("isReceipt", "name", "paidDate", "currency", "paidAmount", "discountAmount", "items"),
             )
     }
 }

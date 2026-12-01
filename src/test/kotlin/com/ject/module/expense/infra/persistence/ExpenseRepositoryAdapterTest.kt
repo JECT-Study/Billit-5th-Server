@@ -246,7 +246,7 @@ class ExpenseRepositoryAdapterTest : IntegrationTestSupport() {
             paidDate = LocalDate.parse("2026-11-05"),
             paymentMethod = PaymentMethod.CARD,
             payerTripMemberId = payerTripMemberId,
-            originalAmount = BigDecimal("9000.00"),
+            amount = BigDecimal("9000.00"),
             discountAmount = BigDecimal("0.00"),
             exchangeRate = BigDecimal("1.00"),
             exchangeRateSource = RateSource.MANUAL,
