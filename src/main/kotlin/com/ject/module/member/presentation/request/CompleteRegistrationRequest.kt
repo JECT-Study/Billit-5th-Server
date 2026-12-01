@@ -16,9 +16,11 @@ import jakarta.validation.constraints.Size
  *
  * 닉네임은 받지 않고 서버가 임의 닉네임을 부여합니다.
  * [platform]과 [appVersion]은 동의 이력에 남길 동의 기기와 앱 버전입니다. [survey]는 응답한 항목만 받습니다. [survey]와 그 하위 필드는 생략할 수 있지만 `null`은 받지 않습니다.
+ * 목록 안의 `null`도 받지 않습니다.
  * 만 18세 이상만 가입할 수 있어 [isAgeEligible]이 true여야 합니다.
  */
 data class CompleteRegistrationRequest(
+    @param:JsonSetter(contentNulls = Nulls.FAIL)
     @field:Valid
     val agreements: List<Agreement>,
     val platform: PlatformType,
@@ -45,7 +47,7 @@ data class CompleteRegistrationRequest(
         val gender: Gender? = null,
         @param:JsonSetter(nulls = Nulls.FAIL)
         val isTripOrganizer: Boolean? = null,
-        @param:JsonSetter(nulls = Nulls.FAIL)
+        @param:JsonSetter(nulls = Nulls.FAIL, contentNulls = Nulls.FAIL)
         @field:Size(max = 2)
         val settlementPainPoints: List<PainPoint>? = null,
         /** [settlementPainPoints]에 `ETC`가 있을 때만 보낼 수 있습니다. */
