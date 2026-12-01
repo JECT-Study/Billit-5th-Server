@@ -1,0 +1,251 @@
+package com.ject.module.settlement.presentation
+
+import com.ject.module.auth.implement.AuthTokenCreator
+import com.ject.support.IntegrationTestSupport
+import io.kotest.assertions.assertSoftly
+import io.kotest.matchers.shouldBe
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.core.env.Environment
+import tools.jackson.databind.json.JsonMapper
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.sql.Timestamp
+import java.time.Instant
+import java.util.UUID
+
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+class SettlementControllerTest : IntegrationTestSupport() {
+    @Autowired
+    private lateinit var environment: Environment
+
+    @Autowired
+    private lateinit var jsonMapper: JsonMapper
+
+    @Autowired
+    private lateinit var authTokenCreator: AuthTokenCreator
+
+    private val httpClient = HttpClient.newHttpClient()
+    private val memberIds = mutableListOf<Long>()
+    private val tripIds = mutableListOf<Long>()
+
+    init {
+        afterEach {
+            tripIds.forEach { id ->
+                jdbc.update("DELETE FROM expense WHERE trip_id = ?", id)
+                jdbc.update("DELETE FROM settlement WHERE trip_id = ?", id)
+                jdbc.update("DELETE FROM trip_member WHERE trip_id = ?", id)
+                jdbc.update("DELETE FROM trip WHERE id = ?", id)
+            }
+            tripIds.clear()
+            memberIds.forEach { id ->
+                jdbc.update("DELETE FROM login_history WHERE member_id = ?", id)
+                jdbc.update("DELETE FROM auth_session WHERE member_id = ?", id)
+                jdbc.update("DELETE FROM member WHERE id = ?", id)
+            }
+            memberIds.clear()
+        }
+
+        context("POST /api/v1/trips/{tripId}/settlements") {
+            test("관리자가 지출 ID를 고르면 201과 DRAFT, 오름차순 지출 ID, 잠금 토큰, null인 정산 방식과 발행 시각을 받는다") {
+                // given
+                val trip = createTrip()
+                val first = insertExpense(trip)
+                val second = insertExpense(trip)
+                val requestBody = """{"selectionMode": "EXPLICIT", "expenseIds": ["$second", "$first", "$second"]}"""
+
+                // when
+                val response = post(trip.tripId, requestBody, accessToken(trip.adminMemberId))
+
+                // then
+                val settlement =
+                    jdbc.queryForMap(
+                        "SELECT id, preparation_lock_token, preparation_lock_expires_at FROM settlement WHERE trip_id = ?",
+                        trip.tripId,
+                    )
+                assertSoftly {
+                    response.statusCode() shouldBe 201
+                    body(response) shouldBe
+                        mapOf(
+                            "data" to
+                                mapOf(
+                                    "settlementId" to settlement["id"].toString(),
+                                    "status" to "DRAFT",
+                                    "expenseIds" to listOf(first.toString(), second.toString()),
+                                    "settlementMethod" to null,
+                                    "lockToken" to settlement["preparation_lock_token"].toString(),
+                                    "expiresAt" to (settlement["preparation_lock_expires_at"] as Timestamp).toInstant().toString(),
+                                    "createdAt" to null,
+                                ),
+                        )
+                }
+            }
+
+            test("선택 방식과 맞지 않거나 형식이 틀린 요청 본문은 400 COMMON_INVALID_REQUEST로 거절하고 정산을 만들지 않는다") {
+                // given
+                val trip = createTrip()
+                val expenseId = insertExpense(trip)
+                val requestBodies =
+                    mapOf(
+                        "선택 방식 없음" to """{"expenseIds": ["$expenseId"]}""",
+                        "모르는 선택 방식" to """{"selectionMode": "ALL", "expenseIds": ["$expenseId"]}""",
+                        "지출 ID 없음" to """{"selectionMode": "EXPLICIT"}""",
+                        "null인 지출 ID 목록" to """{"selectionMode": "EXPLICIT", "expenseIds": null}""",
+                        "빈 지출 ID 목록" to """{"selectionMode": "EXPLICIT", "expenseIds": []}""",
+                        "목록 안의 null" to """{"selectionMode": "EXPLICIT", "expenseIds": [null]}""",
+                        "숫자가 아닌 지출 ID" to """{"selectionMode": "EXPLICIT", "expenseIds": ["expense-a"]}""",
+                        "정의하지 않은 필드" to """{"selectionMode": "EXPLICIT", "expenseIds": ["$expenseId"], "memo": "a"}""",
+                    )
+
+                // when
+                val responses =
+                    requestBodies.mapValues { (_, requestBody) ->
+                        post(trip.tripId, requestBody, accessToken(trip.adminMemberId))
+                    }
+
+                // then
+                assertSoftly {
+                    responses.mapValues { (_, response) -> response.statusCode() to body(response)["code"] } shouldBe
+                        requestBodies.mapValues { 400 to "COMMON_INVALID_REQUEST" }
+                    jdbc.queryForObject("SELECT count(*) FROM settlement WHERE trip_id = ?", Long::class.java, trip.tripId) shouldBe 0
+                }
+            }
+
+            test("Access Token이 없으면 401, 관리자가 아니면 403, 수정 중인 지출이 있으면 409 SETTLEMENT_EXPENSE_UNAVAILABLE을 반환한다") {
+                // given
+                val trip = createTrip()
+                val memberId = createMember()
+                val memberTripMemberId = addTripMember(trip.tripId, memberId, "지훈", "MEMBER", "MEMBER")
+                val lockedExpenseId = insertExpense(trip, editLockOwnerTripMemberId = memberTripMemberId)
+                val requestBody = """{"selectionMode": "EXPLICIT", "expenseIds": ["$lockedExpenseId"]}"""
+
+                // when
+                val withoutAccessToken = post(trip.tripId, requestBody, token = null)
+                val forbidden = post(trip.tripId, requestBody, accessToken(memberId))
+                val unavailable = post(trip.tripId, requestBody, accessToken(trip.adminMemberId))
+
+                // then
+                assertSoftly {
+                    withoutAccessToken.statusCode() shouldBe 401
+                    body(withoutAccessToken)["code"] shouldBe "COMMON_UNAUTHORIZED"
+                    forbidden.statusCode() shouldBe 403
+                    body(forbidden) shouldBe errorBody("COMMON_FORBIDDEN", "요청을 수행할 권한이 없습니다.")
+                    unavailable.statusCode() shouldBe 409
+                    body(unavailable) shouldBe
+                        errorBody("SETTLEMENT_EXPENSE_UNAVAILABLE", "수정 중이거나 다른 정산에 포함된 지출이 있습니다. 지출을 다시 선택해주세요.")
+                }
+            }
+        }
+    }
+
+    private fun createTrip(): TripFixture {
+        val key = UUID.randomUUID()
+        val tripId =
+            checkNotNull(
+                jdbc.queryForObject(
+                    "INSERT INTO trip (name, start_date, end_date, country_code, base_currency, member_capacity, status, invite_code, " +
+                        "idempotency_key, created_at, updated_at) " +
+                        "VALUES ('도쿄 여행', '2026-11-05', '2026-11-07', 'JP', 'JPY', 3, 'CONFIRMED', ?, ?, now(), now()) RETURNING id",
+                    Long::class.java,
+                    key.toString().replace("-", "").take(20),
+                    key,
+                ),
+            )
+        tripIds.add(tripId)
+        val adminMemberId = createMember()
+        return TripFixture(
+            tripId = tripId,
+            adminMemberId = adminMemberId,
+            adminId = addTripMember(tripId, adminMemberId, "민지", "ADMIN", "MEMBER"),
+        )
+    }
+
+    /** [editLockOwnerTripMemberId]가 있으면 1분 뒤 만료되는 그 참여자의 수정 잠금을 함께 넣습니다. */
+    private fun insertExpense(
+        trip: TripFixture,
+        editLockOwnerTripMemberId: Long? = null,
+    ): Long =
+        checkNotNull(
+            jdbc.queryForObject(
+                "INSERT INTO expense (trip_id, idempotency_key, name, split_type, original_amount, discount_amount, amount, currency, " +
+                    "paid_date, payer_trip_member_id, created_by_trip_member_id, payment_method, exchange_rate, exchange_rate_source, " +
+                    "krw_amount, edit_lock_owner_trip_member_id, edit_lock_token, edit_lock_expires_at, created_at, updated_at) " +
+                    "VALUES (?, ?, '식사', 'EQUAL', 12000, 0, 12000, 'KRW', '2026-11-05', ?, ?, 'CARD', 1, 'MANUAL', 12000, ?, ?, ?, " +
+                    "now(), now()) RETURNING id",
+                Long::class.java,
+                trip.tripId,
+                UUID.randomUUID(),
+                trip.adminId,
+                trip.adminId,
+                editLockOwnerTripMemberId,
+                editLockOwnerTripMemberId?.let { UUID.randomUUID() },
+                editLockOwnerTripMemberId?.let { Timestamp.from(Instant.now().plusSeconds(60)) },
+            ),
+        )
+
+    private fun createMember(): Long {
+        val id =
+            checkNotNull(
+                jdbc.queryForObject(
+                    "INSERT INTO member (social_provider, status, created_at, updated_at) VALUES ('GOOGLE', 'ACTIVE', now(), now()) RETURNING id",
+                    Long::class.java,
+                ),
+            )
+        memberIds.add(id)
+        return id
+    }
+
+    private fun addTripMember(
+        tripId: Long,
+        memberId: Long?,
+        tripNickname: String,
+        role: String,
+        status: String,
+    ): Long =
+        checkNotNull(
+            jdbc.queryForObject(
+                "INSERT INTO trip_member (trip_id, member_id, trip_nickname, role, status, created_at, updated_at) " +
+                    "VALUES (?, ?, ?, ?::trip_member_role, ?::trip_member_status, now(), now()) RETURNING id",
+                Long::class.java,
+                tripId,
+                memberId,
+                tripNickname,
+                role,
+                status,
+            ),
+        )
+
+    private fun accessToken(memberId: Long): String = authTokenCreator.createMemberTokens(memberId).accessToken
+
+    private fun post(
+        tripId: Long,
+        requestBody: String,
+        token: String?,
+    ): HttpResponse<String> {
+        val request =
+            HttpRequest
+                .newBuilder(
+                    URI.create("http://localhost:${environment.getRequiredProperty("local.server.port")}/api/v1/trips/$tripId/settlements"),
+                ).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(requestBody))
+        if (token != null) {
+            request.header("Authorization", "Bearer $token")
+        }
+        return httpClient.send(request.build(), HttpResponse.BodyHandlers.ofString())
+    }
+
+    private fun body(response: HttpResponse<String>): Map<*, *> = jsonMapper.readValue(response.body(), Map::class.java)
+
+    private fun errorBody(
+        code: String,
+        message: String,
+    ): Map<String, Any?> = mapOf("code" to code, "message" to message, "errors" to null)
+
+    private data class TripFixture(
+        val tripId: Long,
+        val adminMemberId: Long,
+        val adminId: Long,
+    )
+}

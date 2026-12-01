@@ -16,6 +16,8 @@ tags:
   description: 지출
 - name: ExchangeRate
   description: 환율
+- name: Settlement
+  description: 정산
 paths:
   '/api/v1/auth/social-logins':
     $ref: './domains/auth.yml#/paths/~1api~1v1~1auth~1social-logins'
@@ -59,6 +61,8 @@ paths:
     $ref: './domains/exchange-rate.yml#/paths/~1api~1v1~1trips~1{tripId}~1exchange-rates~1{exchangeRateId}'
   '/api/v1/reference-exchange-rates':
     $ref: './domains/exchange-rate.yml#/paths/~1api~1v1~1reference-exchange-rates'
+  '/api/v1/trips/{tripId}/settlements':
+    $ref: './domains/settlement.yml#/paths/~1api~1v1~1trips~1{tripId}~1settlements'
 components:
   securitySchemes:
     registrationBearerAuth:
