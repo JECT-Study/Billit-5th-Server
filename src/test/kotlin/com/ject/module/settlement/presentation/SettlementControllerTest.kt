@@ -295,6 +295,62 @@ class SettlementControllerTest : IntegrationTestSupport() {
                 }
             }
         }
+
+        context("DELETE /api/v1/trips/{tripId}/settlements/{settlementId}/preparation") {
+            test("시작 응답의 잠금 토큰으로 취소하면 204를 받고 지출 점유가 풀리며, 같은 요청을 다시 보내도 204를 받는다") {
+                // given
+                val trip = createTrip()
+                val expenseId = insertExpense(trip)
+                val accessToken = accessToken(trip.adminMemberId)
+                val started = post(trip.tripId, """{"selectionMode": "EXPLICIT", "expenseIds": ["$expenseId"]}""", accessToken)
+                val lockToken = (body(started)["data"] as Map<*, *>)["lockToken"] as String
+                val path = started.headers().firstValue("Location").get()
+
+                // when
+                val response = send("DELETE", path, accessToken, lockToken)
+                val repeated = send("DELETE", path, accessToken, lockToken)
+
+                // then
+                assertSoftly {
+                    response.statusCode() shouldBe 204
+                    response.body() shouldBe ""
+                    repeated.statusCode() shouldBe 204
+                    jdbc.queryForObject("SELECT settlement_id FROM expense WHERE id = ?", Long::class.java, expenseId) shouldBe null
+                }
+            }
+
+            test("Access Token이 없으면 401, 잠금 토큰이 없거나 UUID 형식이 아니면 400, 다른 토큰이면 409 SETTLEMENT_PREPARATION_INVALID를 반환한다") {
+                // given
+                val trip = createTrip()
+                val expenseId = insertExpense(trip)
+                val accessToken = accessToken(trip.adminMemberId)
+                val path =
+                    post(trip.tripId, """{"selectionMode": "EXPLICIT", "expenseIds": ["$expenseId"]}""", accessToken)
+                        .headers()
+                        .firstValue("Location")
+                        .get()
+
+                // when
+                val withoutAccessToken = send("DELETE", path, token = null, lockToken = UUID.randomUUID().toString())
+                val withoutLockToken = send("DELETE", path, accessToken, lockToken = null)
+                val malformedLockToken = send("DELETE", path, accessToken, lockToken = "1234")
+                val otherLockToken = send("DELETE", path, accessToken, lockToken = UUID.randomUUID().toString())
+
+                // then
+                assertSoftly {
+                    withoutAccessToken.statusCode() shouldBe 401
+                    withoutLockToken.statusCode() shouldBe 400
+                    body(withoutLockToken)["code"] shouldBe "COMMON_INVALID_REQUEST"
+                    malformedLockToken.statusCode() shouldBe 400
+                    body(malformedLockToken)["code"] shouldBe "COMMON_INVALID_REQUEST"
+                    otherLockToken.statusCode() shouldBe 409
+                    body(otherLockToken) shouldBe
+                        errorBody("SETTLEMENT_PREPARATION_INVALID", "정산 준비 시간이 지났거나 취소된 정산입니다. 정산을 다시 시작해주세요.")
+                    (jdbc.queryForObject("SELECT settlement_id FROM expense WHERE id = ?", Long::class.java, expenseId) != null) shouldBe
+                        true
+                }
+            }
+        }
     }
 
     private fun createTrip(): TripFixture {

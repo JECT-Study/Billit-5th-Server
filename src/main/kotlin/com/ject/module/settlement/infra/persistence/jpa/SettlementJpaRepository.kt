@@ -23,4 +23,12 @@ interface SettlementJpaRepository : JpaRepository<Settlement, Long> {
         @Param("id") id: Long,
         @Param("expiresAt") expiresAt: Instant,
     ): Int
+
+    /** 벌크 UPDATE는 Auditing을 거치지 않으므로 수정 시각도 이 쿼리에서 바꿉니다. */
+    @Modifying(clearAutomatically = true)
+    @Query("UPDATE Settlement s SET s.deletedAt = :now, s.updatedAt = :now WHERE s.id = :id")
+    fun deletePreparation(
+        @Param("id") id: Long,
+        @Param("now") now: Instant,
+    ): Int
 }

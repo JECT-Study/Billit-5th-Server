@@ -165,4 +165,20 @@ interface ExpenseJpaRepository : JpaRepository<Expense, Long> {
         @Param("settlementId") settlementId: Long,
         @Param("now") now: Instant,
     ): Int
+
+    /** [occupyForSettlement]와 같이 하위 쿼리의 `ORDER BY id FOR UPDATE`로 지출 ID 오름차순으로 행 잠금을 먼저 얻습니다. */
+    @Modifying(clearAutomatically = true)
+    @Query(
+        """
+        UPDATE expense
+        SET settlement_id = NULL
+        WHERE id IN (SELECT id FROM expense WHERE settlement_id = :settlementId AND trip_id = :tripId ORDER BY id FOR UPDATE)
+          AND settlement_id = :settlementId AND trip_id = :tripId
+        """,
+        nativeQuery = true,
+    )
+    fun releaseSettlementOccupation(
+        @Param("settlementId") settlementId: Long,
+        @Param("tripId") tripId: Long,
+    ): Int
 }

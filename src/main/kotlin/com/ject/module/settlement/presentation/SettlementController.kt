@@ -9,6 +9,7 @@ import com.ject.module.settlement.presentation.request.StartSettlementPreparatio
 import com.ject.module.settlement.presentation.response.SettlementLockExpiryResponse
 import com.ject.module.settlement.presentation.response.SettlementPreparationResponse
 import com.ject.module.settlement.presentation.response.SettlementPreparationViewResponse
+import com.ject.module.settlement.usecase.CancelSettlementPreparationUseCase
 import com.ject.module.settlement.usecase.ExtendSettlementPreparationLockUseCase
 import com.ject.module.settlement.usecase.GetSettlementPreparationUseCase
 import com.ject.module.settlement.usecase.StartSettlementPreparationUseCase
@@ -16,6 +17,7 @@ import jakarta.validation.constraints.Pattern
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.security.oauth2.jwt.Jwt
+import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.PathVariable
@@ -33,6 +35,7 @@ class SettlementController(
     private val startSettlementPreparationUseCase: StartSettlementPreparationUseCase,
     private val getSettlementPreparationUseCase: GetSettlementPreparationUseCase,
     private val extendSettlementPreparationLockUseCase: ExtendSettlementPreparationLockUseCase,
+    private val cancelSettlementPreparationUseCase: CancelSettlementPreparationUseCase,
 ) {
     /** `Location`은 같은 정산 준비의 조회 주소입니다. */
     @PostMapping
@@ -115,6 +118,18 @@ class SettlementController(
             extendSettlementPreparationLockUseCase.extend(memberId(accessToken), tripId, settlementId, UUID.fromString(lockToken))
 
         return ResponseEntity.ok(ApiResponse(SettlementLockExpiryResponse(expiresAt = expiresAt)))
+    }
+
+    @DeleteMapping("/{settlementId}/preparation")
+    fun cancelSettlementPreparation(
+        @AuthenticationPrincipal accessToken: Jwt,
+        @PathVariable tripId: Long,
+        @PathVariable settlementId: Long,
+        @RequestHeader(LOCK_TOKEN_HEADER) @Pattern(regexp = UUID_PATTERN) lockToken: String,
+    ): ResponseEntity<Void> {
+        cancelSettlementPreparationUseCase.cancel(memberId(accessToken), tripId, settlementId, UUID.fromString(lockToken))
+
+        return ResponseEntity.noContent().build<Void>()
     }
 
     /** 숫자가 아닌 ID는 어떤 지출도 가리킬 수 없으므로 경로의 숫자 ID와 같이 400으로 거절합니다. */

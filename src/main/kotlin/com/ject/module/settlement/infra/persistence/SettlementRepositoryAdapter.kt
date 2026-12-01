@@ -23,4 +23,11 @@ class SettlementRepositoryAdapter(
     ) {
         settlementJpaRepository.updatePreparationLockExpiresAt(settlementId, expiresAt)
     }
+
+    override fun deletePreparation(
+        settlementId: Long,
+        now: Instant,
+    ) {
+        settlementJpaRepository.deletePreparation(settlementId, now)
+    }
 }

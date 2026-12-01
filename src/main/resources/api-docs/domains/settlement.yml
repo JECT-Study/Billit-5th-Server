@@ -254,6 +254,97 @@ paths:
                     code: SETTLEMENT_PREPARATION_INVALID
                     message: 정산 준비 시간이 지났거나 취소된 정산입니다. 정산을 다시 시작해주세요.
                     errors: null
+    delete:
+      tags:
+      - Settlement
+      operationId: cancelSettlementPreparation
+      summary: 정산 준비 취소
+      description: |
+        발행 전 정산 준비를 취소하고 대상 지출의 잠금을 해제합니다.
+
+        ### 요청 권한
+        이 여행에 참여 중인 로그인 참여자 중 여행 관리자만 요청할 수 있으며, 요청한 관리자가 시작한 정산 준비의 잠금 토큰을 보내야 합니다.
+
+        ### 처리 조건
+        발행 전 준비(DRAFT)이고 토큰이 같으면 만료 여부와 관계없이 취소합니다. 대상 지출의 잠금 해제와 준비 취소는 함께 반영되며, 하나라도 실패하면 모두 반영하지 않습니다.
+        취소한 준비는 정산 취소 목록에 나오지 않습니다.
+
+        ### 사용 시 주의
+        이미 취소됐거나 만료돼 정리된 준비에 같은 토큰으로 다시 요청하면 204로 응답합니다. 이전 정산 준비의 토큰으로 보낸 요청은 새 정산 준비의 잠금을 해제하지 않습니다.
+        이미 발행한 정산은 이 API로 취소할 수 없습니다.
+      security:
+      - bearerAuth: []
+      parameters:
+      - "$ref": "./settlement.yml#/components/parameters/SettlementLockToken"
+      responses:
+        '204':
+          description: 정산 준비 취소 성공. 이미 취소된 준비일 때도 같습니다.
+        '400':
+          description: |
+            X-Lock-Token이 없거나 UUID 형식이 아니거나, tripId나 settlementId가 숫자 ID가 아닙니다.
+
+            **오류 코드:** `COMMON_INVALID_REQUEST`
+          content:
+            application/json:
+              schema:
+                "$ref": "../common/components.yml#/schemas/ErrorResponse"
+              examples:
+                COMMON_INVALID_REQUEST:
+                  summary: 잠금 토큰이 없거나 형식이 올바르지 않음
+                  value:
+                    code: COMMON_INVALID_REQUEST
+                    message: 요청이 올바르지 않습니다.
+                    errors: null
+        '401':
+          "$ref": "../common/components.yml#/responses/Unauthorized"
+        '403':
+          description: |
+            요청한 회원이 이 여행에 참여하지 않았거나 여행을 나갔거나 여행 관리자가 아닙니다.
+
+            **오류 코드:** `COMMON_FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                "$ref": "../common/components.yml#/schemas/ErrorResponse"
+              examples:
+                COMMON_FORBIDDEN:
+                  summary: 여행 관리자가 아님
+                  value:
+                    code: COMMON_FORBIDDEN
+                    message: 요청을 수행할 권한이 없습니다.
+                    errors: null
+        '404':
+          description: |
+            tripId에 해당하는 여행이 없거나 삭제됐거나, settlementId에 해당하는 정산이 없거나 이 여행의 정산이 아닙니다.
+
+            **오류 코드:** `COMMON_NOT_FOUND`
+          content:
+            application/json:
+              schema:
+                "$ref": "../common/components.yml#/schemas/ErrorResponse"
+              examples:
+                COMMON_NOT_FOUND:
+                  summary: 여행이나 정산이 없음
+                  value:
+                    code: COMMON_NOT_FOUND
+                    message: 요청한 리소스를 찾을 수 없습니다.
+                    errors: null
+        '409':
+          description: |
+            이미 발행한 정산이거나, 요청한 관리자가 시작한 준비가 아니거나, 잠금 토큰이 이 정산 준비와 다릅니다. 지출 잠금은 그대로 둡니다.
+
+            **오류 코드:** `SETTLEMENT_PREPARATION_INVALID`
+          content:
+            application/json:
+              schema:
+                "$ref": "../common/components.yml#/schemas/ErrorResponse"
+              examples:
+                SETTLEMENT_PREPARATION_INVALID:
+                  summary: 취소할 수 없는 정산 준비
+                  value:
+                    code: SETTLEMENT_PREPARATION_INVALID
+                    message: 정산 준비 시간이 지났거나 취소된 정산입니다. 정산을 다시 시작해주세요.
+                    errors: null
   "/api/v1/trips/{tripId}/settlements/{settlementId}/preparation-lock":
     parameters:
     - "$ref": "./trip.yml#/components/parameters/TripId"
