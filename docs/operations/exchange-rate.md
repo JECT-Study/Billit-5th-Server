@@ -28,4 +28,32 @@
 | `HTTP_ERROR` | 외부 API의 HTTP 오류. 404도 빈 목록으로 바꾸지 않습니다. |
 | `INVALID_RESPONSE` | 본문 없음, 파싱 실패, 필수값 누락, 양수가 아닌 환율, 요청과 다른 통화, 요청일 이후 데이터, 중복 대상 통화 또는 같은 통화의 환율이 1이 아닌 응답 |
 
+## 지표
+
+Micrometer 지표를 Prometheus로 노출합니다. 외부 호출 시간과 결과, 저장한 행의 hit와 miss를 보고 timeout과 제공처 이중화가 필요한지 판단합니다.
+
+| 지표 | 종류 | 태그 | 기록 시점 |
+| --- | --- | --- | --- |
+| `exchange.rate.provider.fetch` | Timer | `provider`, `purpose`, `result` | 외부 제공처를 호출할 때마다 호출 시간과 결과를 기록합니다. |
+| `exchange.rate.reference.lookup` | Counter | `provider`, `result` | 결제일 기준 환율 조회에서 저장한 행을 찾으면 `hit`, 못 찾으면 `miss`를 기록합니다. |
+
+- `purpose`는 `request`(사용자 요청)와 `collection`(일일 수집)입니다. 두 호출은 timeout이 다르므로 합쳐서 보지 않습니다.
+- `result`는 `SUCCESS`와 [실패 계약](#실패-계약)의 reason(`CONNECTION`, `TIMEOUT`, `HTTP_ERROR`, `INVALID_RESPONSE`)입니다. 제공처가 빈 목록을 반환해도 호출은 `SUCCESS`입니다.
+- Timer는 백분위 히스토그램(10ms~10s)을 노출하므로 Prometheus에서 `exchange_rate_provider_fetch_seconds_bucket`으로 p95, p99를 계산합니다.
+- 사용자에게 간 `503`은 `http.server.requests`의 `status="503"`으로 확인합니다.
+- `miss`는 외부 호출의 상한입니다. 저장한 행이 없는 날짜의 조회만 외부를 호출하며, 호출이 실패해도 `miss`로 기록합니다.
+
+### 외부 호출 구조를 다시 검토할 기준
+
+Tomcat 스레드 풀(최대 200개) 사용이 70~80%를 넘고 같은 시간에 `purpose="request"`의 `TIMEOUT` 비율이 함께 오르면, circuit breaker와 외부 동시 호출 수 제한을 검토합니다. 스레드 풀은 모든 API가 함께 쓰므로 다른 요청이 많을수록 적은 `miss`로도 기준에 닿습니다.
+
+스레드는 `jvm_threads_live_threads`로 봅니다. 가상 스레드를 쓰지 않아 Tomcat 스레드는 OS 스레드와 일대일이지만, 이 지표는 Tomcat 밖의 스레드와 유휴 Tomcat 스레드도 포함합니다. 로컬 부하 테스트에서는 정상일 때 79개, Tomcat 스레드 125개가 사용 중일 때 180개, 풀이 포화됐을 때 252~269개였고, 부하가 끝난 직후에도 줄지 않았습니다. 70~80%는 약 190~230개에 해당하므로 200개를 시작값으로 두고 운영의 평소 값을 확인해 조정합니다. 부하가 풀렸는지는 이 지표로 판단하지 않습니다.
+
+`TIMEOUT` 비율은 다음 식으로 계산합니다.
+
+```promql
+sum(rate(exchange_rate_provider_fetch_seconds_count{purpose="request",result="TIMEOUT"}[5m]))
+  / sum(rate(exchange_rate_provider_fetch_seconds_count{purpose="request"}[5m]))
+```
+
 외부 API 계약은 [Frankfurter 공식 문서](https://frankfurter.dev/)와 [v2 OpenAPI](https://api.frankfurter.dev/v2/openapi.json)를 참고합니다.
