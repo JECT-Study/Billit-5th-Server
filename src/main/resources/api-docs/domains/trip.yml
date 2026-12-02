@@ -466,14 +466,14 @@ paths:
               schema:
                 "$ref": "../common/components.yml#/schemas/ErrorResponse"
         '409':
-          description: 삭제되지 않은 지출이 있음. TRIP_RECORDS_EXIST
+          description: 삭제되지 않은 지출이나 발행된 정산(진행 중·완료·취소)이 있음. TRIP_RECORDS_EXIST
           content:
             application/json:
               schema:
                 "$ref": "../common/components.yml#/schemas/ErrorResponse"
               examples:
                 TRIP_RECORDS_EXIST:
-                  summary: 지출이 있는 여행
+                  summary: 지출이나 정산 기록이 있는 여행
                   value:
                     code: TRIP_RECORDS_EXIST
                     message: 지출이나 정산 기록이 있는 여행은 삭제할 수 없습니다.
