@@ -1,0 +1,195 @@
+paths:
+  "/api/v1/trips/{tripId}/settlements":
+    parameters:
+    - "$ref": "./trip.yml#/components/parameters/TripId"
+    post:
+      tags:
+      - Settlement
+      operationId: createSettlementPreparation
+      summary: 정산 준비 시작
+      description: |
+        관리자가 고른 지출로 발행 전 준비 상태(DRAFT)의 정산을 만들고, 고른 지출 전체를 이 정산에 포함해 잠급니다.
+
+        ### 요청 권한
+        이 여행에 참여 중인 로그인 참여자 중 여행 관리자만 요청할 수 있습니다.
+
+        ### 처리 조건
+        확정된 여행에서만 시작할 수 있습니다. 같은 지출 ID를 여러 번 보내면 한 번으로 봅니다. 중복을 뺀 지출은 1개 이상 512개 이하여야 합니다.
+        고른 지출이 모두 이 여행의 삭제되지 않은 지출이고, 다른 정산에 포함되지 않았고, 만료되지 않은 수정 잠금이 없어야 합니다. 만료된 수정 잠금은 비우고 정산에 포함합니다.
+        한 건이라도 포함할 수 없으면 정산을 만들지 않고 어떤 지출도 잠그지 않습니다.
+        준비는 서버 시각 기준으로 시작 후 10분 동안 유효하며, 만료 시각은 초 단위로 내립니다. 요청할 때마다 새 정산과 잠금 토큰을 만듭니다.
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "./settlement.yml#/components/schemas/PreparationInput"
+            examples:
+              explicit:
+                summary: 지출을 하나씩 고름
+                value:
+                  selectionMode: EXPLICIT
+                  expenseIds:
+                  - '101'
+      responses:
+        '201':
+          description: 정산 준비 시작 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                additionalProperties: false
+                properties:
+                  data:
+                    "$ref": "./settlement.yml#/components/schemas/Preparation"
+              examples:
+                success:
+                  summary: 정산 준비 시작 성공
+                  value:
+                    data:
+                      settlementId: '900'
+                      status: DRAFT
+                      expenseIds:
+                      - '101'
+                      settlementMethod: null
+                      lockToken: 7c1e5b3a-2d4f-4a6b-9c8e-0f1a2b3c4d5e
+                      expiresAt: '2026-11-05T03:10:00Z'
+                      createdAt: null
+        '400':
+          description: |
+            요청 본문이나 경로가 올바르지 않습니다. selectionMode에 맞지 않는 필드, 비어 있는 expenseIds, 숫자가 아닌 ID, 중복을 뺀 지출이 512개를 넘는 요청도 포함합니다.
+
+            **오류 코드:** `COMMON_INVALID_REQUEST`
+          content:
+            application/json:
+              schema:
+                "$ref": "../common/components.yml#/schemas/ErrorResponse"
+              examples:
+                COMMON_INVALID_REQUEST:
+                  summary: 요청 본문이 올바르지 않음
+                  value:
+                    code: COMMON_INVALID_REQUEST
+                    message: 요청이 올바르지 않습니다.
+                    errors: null
+        '401':
+          "$ref": "../common/components.yml#/responses/Unauthorized"
+        '403':
+          description: |
+            요청한 회원이 이 여행에 참여하지 않았거나 여행을 나갔거나 여행 관리자가 아니거나, 확정 전 여행입니다.
+
+            **오류 코드:** `COMMON_FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                "$ref": "../common/components.yml#/schemas/ErrorResponse"
+              examples:
+                COMMON_FORBIDDEN:
+                  summary: 정산을 시작할 수 있는 관리자가 아님
+                  value:
+                    code: COMMON_FORBIDDEN
+                    message: 요청을 수행할 권한이 없습니다.
+                    errors: null
+        '404':
+          description: |
+            tripId에 해당하는 여행이 없거나 삭제됐습니다.
+
+            **오류 코드:** `COMMON_NOT_FOUND`
+          content:
+            application/json:
+              schema:
+                "$ref": "../common/components.yml#/schemas/ErrorResponse"
+              examples:
+                COMMON_NOT_FOUND:
+                  summary: 여행이 없거나 삭제됨
+                  value:
+                    code: COMMON_NOT_FOUND
+                    message: 요청한 리소스를 찾을 수 없습니다.
+                    errors: null
+        '409':
+          description: |
+            고른 지출 중 한 건 이상이 수정 중이거나 다른 정산에 포함돼 있거나, 없거나 삭제됐거나 이 여행의 지출이 아닙니다.
+
+            **오류 코드:** `SETTLEMENT_EXPENSE_UNAVAILABLE`
+          content:
+            application/json:
+              schema:
+                "$ref": "../common/components.yml#/schemas/ErrorResponse"
+              examples:
+                SETTLEMENT_EXPENSE_UNAVAILABLE:
+                  summary: 정산에 포함할 수 없는 지출이 있음
+                  value:
+                    code: SETTLEMENT_EXPENSE_UNAVAILABLE
+                    message: 수정 중이거나 다른 정산에 포함된 지출이 있습니다. 지출을 다시 선택해주세요.
+                    errors: null
+components:
+  schemas:
+    PreparationInput:
+      type: object
+      description: 정산 준비에 넣을 지출을 고르는 방식과 대상입니다.
+      required:
+      - selectionMode
+      additionalProperties: false
+      properties:
+        selectionMode:
+          type: string
+          enum:
+          - EXPLICIT
+          description: 정산 대상을 고르는 방식입니다. EXPLICIT은 지출 ID를 하나씩 고릅니다.
+        expenseIds:
+          type: array
+          minItems: 1
+          description: selectionMode가 EXPLICIT일 때 보내는 이 여행의 지출 ID입니다. 같은 ID를 여러 번 보내면 한 번으로 봅니다.
+          items:
+            "$ref": "../common/components.yml#/schemas/ResourceId"
+    Preparation:
+      type: object
+      description: 새로 시작한 정산 준비입니다.
+      required:
+      - settlementId
+      - status
+      - expenseIds
+      - settlementMethod
+      - lockToken
+      - expiresAt
+      - createdAt
+      additionalProperties: false
+      properties:
+        settlementId:
+          "$ref": "../common/components.yml#/schemas/ResourceId"
+        status:
+          type: string
+          enum:
+          - DRAFT
+          description: 정산 상태입니다. 발행 전 준비 상태인 DRAFT입니다.
+        expenseIds:
+          type: array
+          description: 이 정산 준비에 포함해 잠근 지출 ID입니다. 지출 ID 오름차순입니다.
+          items:
+            "$ref": "../common/components.yml#/schemas/ResourceId"
+        settlementMethod:
+          type: string
+          nullable: true
+          enum:
+          - KRW_UNIFIED
+          - BY_CURRENCY
+          - null
+          description: 정산 방식입니다. KRW_UNIFIED는 원화 통합, BY_CURRENCY는 결제 통화별 정산입니다. 준비를 시작할 때는 고르기 전이라 null입니다.
+        lockToken:
+          type: string
+          format: uuid
+          description: 이 정산 준비의 잠금 토큰입니다. 같은 정산 준비의 이후 요청에 X-Lock-Token으로 보냅니다.
+          example: 7c1e5b3a-2d4f-4a6b-9c8e-0f1a2b3c4d5e
+        expiresAt:
+          type: string
+          format: date-time
+          description: 정산 준비 만료 시각(UTC)입니다. 이 시각부터 준비는 유효하지 않습니다.
+          example: '2026-11-05T03:10:00Z'
+        createdAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: 정산 발행 시각(UTC)입니다. 발행 전이라 null입니다.
