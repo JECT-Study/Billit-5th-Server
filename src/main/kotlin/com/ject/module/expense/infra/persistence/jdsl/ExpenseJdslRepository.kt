@@ -8,6 +8,7 @@ import com.linecorp.kotlinjdsl.render.jpql.JpqlRenderContext
 import com.linecorp.kotlinjdsl.support.hibernate.extension.createQuery
 import jakarta.persistence.EntityManager
 import org.springframework.stereotype.Repository
+import java.time.Instant
 import java.time.LocalDate
 
 @Repository
@@ -51,6 +52,28 @@ class ExpenseJdslRepository(
             }
 
         return entityManager.createQuery(query, jpqlRenderContext).singleResult
+    }
+
+    fun findUnsettledExpenseIds(
+        tripId: Long,
+        fromDate: LocalDate?,
+        toDate: LocalDate?,
+        now: Instant,
+    ): List<Long> {
+        val query =
+            jpql {
+                select(path(Expense::id))
+                    .from(entity(Expense::class))
+                    .where(
+                        and(
+                            expenseCondition(tripId, fromDate, toDate),
+                            path(Expense::settlementId).isNull(),
+                            or(path(Expense::editLockExpiresAt).isNull(), path(Expense::editLockExpiresAt).lessThanOrEqualTo(now)),
+                        ),
+                    ).orderBy(path(Expense::id).asc())
+            }
+
+        return entityManager.createQuery(query, jpqlRenderContext).resultList.map { checkNotNull(it) }
     }
 
     /** 여행의 삭제되지 않은 지출 중 결제 날짜가 [fromDate]부터 [toDate]까지(양 끝 포함)인 지출입니다. 날짜가 `null`이면 그 경계를 두지 않습니다. */

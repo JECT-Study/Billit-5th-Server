@@ -59,6 +59,14 @@ interface ExpenseRepository {
         limit: Int,
     ): List<Expense>
 
+    /** [findExpenses]와 같은 조건에 맞고 정산이 점유하지 않았으며 [now]에 유효한 수정 잠금이 없는 지출의 ID를 페이지 없이 모두 오름차순으로 조회합니다. */
+    fun findUnsettledExpenseIds(
+        tripId: Long,
+        fromDate: LocalDate?,
+        toDate: LocalDate?,
+        now: Instant,
+    ): List<Long>
+
     /** 여행에 삭제되지 않은 지출이 하나라도 있는지 조회합니다. */
     fun existsActiveExpense(tripId: Long): Boolean
 

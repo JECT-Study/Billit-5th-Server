@@ -83,6 +83,26 @@ class SettlementControllerTest : IntegrationTestSupport() {
                 }
             }
 
+            test("전체 선택은 필터 조건과 제외 ID를 받아 기간 안의 지출 중 제외 ID를 뺀 지출로 201을 받는다") {
+                // given
+                val trip = createTrip()
+                val included = insertExpense(trip)
+                val excluded = insertExpense(trip)
+                val requestBody =
+                    """
+                    {"selectionMode": "FILTER", "filter": {"fromDate": "2026-11-05", "toDate": "2026-11-05"}, "excludedExpenseIds": ["$excluded"]}
+                    """.trimIndent()
+
+                // when
+                val response = post(trip.tripId, requestBody, accessToken(trip.adminMemberId))
+
+                // then
+                assertSoftly {
+                    response.statusCode() shouldBe 201
+                    (body(response)["data"] as Map<*, *>)["expenseIds"] shouldBe listOf(included.toString())
+                }
+            }
+
             test("선택 방식과 맞지 않거나 형식이 틀린 요청 본문은 400 COMMON_INVALID_REQUEST로 거절하고 정산을 만들지 않는다") {
                 // given
                 val trip = createTrip()
@@ -97,6 +117,16 @@ class SettlementControllerTest : IntegrationTestSupport() {
                         "목록 안의 null" to """{"selectionMode": "EXPLICIT", "expenseIds": [null]}""",
                         "숫자가 아닌 지출 ID" to """{"selectionMode": "EXPLICIT", "expenseIds": ["expense-a"]}""",
                         "정의하지 않은 필드" to """{"selectionMode": "EXPLICIT", "expenseIds": ["$expenseId"], "memo": "a"}""",
+                        "개별 선택에 필터" to """{"selectionMode": "EXPLICIT", "expenseIds": ["$expenseId"], "filter": {}}""",
+                        "개별 선택에 제외 ID" to """{"selectionMode": "EXPLICIT", "expenseIds": ["$expenseId"], "excludedExpenseIds": []}""",
+                        "전체 선택에 지출 ID" to
+                            """{"selectionMode": "FILTER", "filter": {}, "excludedExpenseIds": [], "expenseIds": ["$expenseId"]}""",
+                        "전체 선택에 필터 없음" to """{"selectionMode": "FILTER", "excludedExpenseIds": []}""",
+                        "전체 선택에 제외 ID 없음" to """{"selectionMode": "FILTER", "filter": {}}""",
+                        "null인 결제 날짜" to """{"selectionMode": "FILTER", "filter": {"fromDate": null}, "excludedExpenseIds": []}""",
+                        "형식이 틀린 결제 날짜" to """{"selectionMode": "FILTER", "filter": {"fromDate": "2026-11-5"}, "excludedExpenseIds": []}""",
+                        "필터의 페이지 조건" to """{"selectionMode": "FILTER", "filter": {"page": 0}, "excludedExpenseIds": []}""",
+                        "숫자가 아닌 제외 ID" to """{"selectionMode": "FILTER", "filter": {}, "excludedExpenseIds": ["expense-a"]}""",
                     )
 
                 // when
