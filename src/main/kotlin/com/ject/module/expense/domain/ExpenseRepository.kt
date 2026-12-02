@@ -142,4 +142,21 @@ interface ExpenseRepository {
         tripId: Long,
         now: Instant,
     ): Boolean
+
+    /**
+     * 정산 준비가 [expenseIds]의 지출을 [settlementId]의 정산에 점유시키고, 점유한 지출 수를 반환합니다.
+     *
+     * - 호출 전 확인: 요청한 회원이 확정된 여행의 관리자이고 [settlementId]가 같은 트랜잭션에서 저장한 그 여행의 준비 정산인지 호출하는 쪽이 확인합니다.
+     * - 변경 조건: [tripId]의 삭제되지 않은 지출 중 정산이 점유하지 않았고 [now]보다 늦게 만료되는 수정 잠금이 없는 지출만 점유합니다.
+     *   만료 시각이 [now]와 같은 수정 잠금은 만료된 것으로 보고 점유하면서 비웁니다. 유효한 수정 잠금은 소유자와 관계없이 바꾸지 않습니다.
+     * - 반환값과 실패: 조건에 맞지 않는 지출은 건너뛰므로 반환값이 [expenseIds]의 수보다 작을 수 있습니다. 일부만 점유하면 안 되면 호출하는 쪽이 트랜잭션을 롤백합니다.
+     * - 트랜잭션: 호출하는 쪽의 트랜잭션에서 조건부 UPDATE 한 번으로 실행하며, 다른 정산 준비와 교착 상태가 생기지 않도록 지출 ID 오름차순으로 행 잠금을 얻습니다.
+     *   잠금 칼럼과 `settlement_id`만 바꾸며 수정 시각(`updated_at`)은 그대로 둡니다. 실행 뒤 영속성 컨텍스트를 비우므로 이후 조회는 DB 값을 읽습니다.
+     */
+    fun occupyForSettlement(
+        expenseIds: Collection<Long>,
+        tripId: Long,
+        settlementId: Long,
+        now: Instant,
+    ): Int
 }

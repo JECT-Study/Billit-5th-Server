@@ -12,6 +12,9 @@ import com.ject.module.expense.domain.ExpenseShareTotalResult
 import com.ject.module.expense.domain.PaymentMethod
 import com.ject.module.expense.domain.RateSource
 import com.ject.module.expense.domain.SplitType
+import com.ject.module.settlement.domain.Settlement
+import com.ject.module.settlement.domain.SettlementRepository
+import com.ject.module.settlement.domain.SettlementStatus
 import com.ject.support.IntegrationTestSupport
 import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.throwables.shouldThrow
@@ -29,6 +32,9 @@ import java.util.UUID
 class ExpenseRepositoryAdapterTest : IntegrationTestSupport() {
     @Autowired
     private lateinit var expenseRepository: ExpenseRepository
+
+    @Autowired
+    private lateinit var settlementRepository: SettlementRepository
 
     @Autowired
     private lateinit var transactionTemplate: TransactionTemplate
@@ -265,6 +271,70 @@ class ExpenseRepositoryAdapterTest : IntegrationTestSupport() {
             // then
             totals shouldBe listOf(ExpenseShareTotalResult(tripMemberId = minji, krwAmount = 12000))
         }
+
+        test("정산 점유는 만료 시각과 같거나 지난 수정 잠금을 비우고 점유하며, 만료 전 잠금, 다른 정산, 삭제한 지출과 다른 여행의 지출은 건너뛰고 수정 시각을 바꾸지 않는다") {
+            // given
+            val tripId = createTrip()
+            val tripMemberId = addGuest(tripId)
+            val now = Instant.parse("2026-11-05T03:05:00Z")
+            val lockExpiries =
+                mapOf(
+                    "잠금 없음" to null,
+                    "만료 시각" to now,
+                    "만료 직후" to now.minusMillis(1),
+                    "만료 직전" to now.plusMillis(1),
+                )
+            val expenseIds =
+                lockExpiries.mapValues { (_, expiresAt) ->
+                    expenseRepository.saveExpense(
+                        expense(
+                            tripId,
+                            tripMemberId,
+                            UUID.randomUUID(),
+                            name = "식사",
+                            lockToken = expiresAt?.let { UUID.randomUUID() },
+                            lockExpiresAt = expiresAt,
+                        ),
+                    )
+                }
+            val otherTripId = createTrip()
+            val skippedIds =
+                mapOf(
+                    "다른 정산" to expenseRepository.saveExpense(expense(tripId, tripMemberId, UUID.randomUUID(), name = "택시")),
+                    "삭제" to expenseRepository.saveExpense(expense(tripId, tripMemberId, UUID.randomUUID(), name = "간식")),
+                    "다른 여행" to
+                        expenseRepository.saveExpense(expense(otherTripId, addGuest(otherTripId), UUID.randomUUID(), name = "숙소")),
+                )
+            jdbc.update(
+                "UPDATE expense SET settlement_id = ? WHERE id = ?",
+                saveDraft(tripId, tripMemberId, now),
+                skippedIds.getValue("다른 정산"),
+            )
+            jdbc.update("UPDATE expense SET deleted_at = ? WHERE id = ?", Timestamp.from(now), skippedIds.getValue("삭제"))
+            val before = (expenseIds.values + skippedIds.values).associateWith { findExpenseRow(it) }
+
+            // when
+            val (settlementId, occupied) =
+                checkNotNull(
+                    transactionTemplate.execute {
+                        val settlementId = saveDraft(tripId, tripMemberId, now)
+                        settlementId to
+                            expenseRepository.occupyForSettlement(expenseIds.values + skippedIds.values, tripId, settlementId, now)
+                    },
+                )
+
+            // then
+            val after = expenseIds.mapValues { findExpenseRow(it.value) }
+            assertSoftly {
+                occupied shouldBe 3
+                after.mapValues { it.value["settlement_id"] } shouldBe
+                    mapOf("잠금 없음" to settlementId, "만료 시각" to settlementId, "만료 직후" to settlementId, "만료 직전" to null)
+                after.mapValues { it.value["edit_lock_token"] != null } shouldBe
+                    mapOf("잠금 없음" to false, "만료 시각" to false, "만료 직후" to false, "만료 직전" to true)
+                after.mapValues { it.value["updated_at"] } shouldBe expenseIds.mapValues { before.getValue(it.value)["updated_at"] }
+                skippedIds.mapValues { findExpenseRow(it.value) } shouldBe skippedIds.mapValues { before.getValue(it.value) }
+            }
+        }
     }
 
     /** 테스트가 끝나면 지웁니다. 지출의 외래 키를 채우려고 여행 생성 API 대신 DB에 바로 넣습니다. */
@@ -382,6 +452,23 @@ class ExpenseRepositoryAdapterTest : IntegrationTestSupport() {
             exchangeRateBaseDate = null,
             tripMemberIds = listOf(payerTripMemberId),
             items = null,
+        )
+
+    private fun saveDraft(
+        tripId: Long,
+        ownerTripMemberId: Long,
+        now: Instant,
+    ): Long =
+        settlementRepository.saveSettlement(
+            Settlement(
+                tripId = tripId,
+                settlementMethod = null,
+                settlementCurrency = null,
+                status = SettlementStatus.DRAFT,
+                preparationLockOwnerTripMemberId = ownerTripMemberId,
+                preparationLockToken = UUID.randomUUID(),
+                preparationLockExpiresAt = now.plusSeconds(600),
+            ),
         )
 
     private fun findExpenseRow(expenseId: Long): Map<String, Any?> = jdbc.queryForMap("SELECT * FROM expense WHERE id = ?", expenseId)
