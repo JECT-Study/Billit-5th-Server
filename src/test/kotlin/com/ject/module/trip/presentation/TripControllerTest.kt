@@ -36,6 +36,8 @@ class TripControllerTest : IntegrationTestSupport() {
     init {
         afterEach {
             tripIds.forEach { id ->
+                jdbc.update("DELETE FROM expense_share_amount WHERE trip_id = ?", id)
+                jdbc.update("DELETE FROM expense WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM trip_member WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM trip WHERE id = ?", id)
             }
@@ -451,6 +453,27 @@ class TripControllerTest : IntegrationTestSupport() {
                 }
             }
 
+            test("지출이 있는 여행은 내 누적 부담액을 소수점 이하 2자리 원화 금액 문자열로 반환한다") {
+                // given
+                val memberId = createMember("ACTIVE")
+                val tripId = createTrip(status = "CONFIRMED", startDate = "2026-11-05", endDate = "2026-11-07", customCountryName = null)
+                val myTripMemberId = addTripMember(tripId, memberId, "민지", role = "ADMIN", status = "MEMBER")
+                val guestTripMemberId = addTripMember(tripId, null, "서연", role = "MEMBER", status = "GUEST")
+                // 10.00달러(환율 1,380.55원, 13,806원)를 내가 3.34달러(4,611원), 서연이 6.66달러(9,195원) 부담합니다.
+                val expenseId = insertUsdExpense(tripId, myTripMemberId, amount = 1000, exchangeRate = "1380.55", krwAmount = 13806)
+                insertShareAmount(tripId, expenseId, myTripMemberId, amount = 334, krwAmount = 4611)
+                insertShareAmount(tripId, expenseId, guestTripMemberId, amount = 666, krwAmount = 9195)
+
+                // when
+                val response = get("/api/v1/trips?today=2026-11-07", accessToken(memberId))
+
+                // then
+                assertSoftly {
+                    response.statusCode() shouldBe 200
+                    (body(response)["data"] as List<*>).map { (it as Map<*, *>)["myShareAmountKrw"] } shouldBe listOf("4611.00")
+                }
+            }
+
             test("참여 중인 여행이 없으면 빈 목록과 기본 페이지 정보를 반환한다") {
                 // given
                 val memberId = createMember("ACTIVE")
@@ -551,6 +574,33 @@ class TripControllerTest : IntegrationTestSupport() {
                                             participant(guestTripMemberId, null, "서연", "MEMBER", "GUEST"),
                                         ),
                                 ),
+                        )
+                }
+            }
+
+            test("지출이 있는 여행은 참여자별 누적 부담액을 소수점 이하 2자리 원화 금액 문자열로 반환한다") {
+                // given
+                val adminId = createMember("ACTIVE")
+                val tripId = createTrip(status = "CONFIRMED", startDate = "2026-11-05", endDate = "2026-11-07", customCountryName = null)
+                val adminTripMemberId = addTripMember(tripId, adminId, "민지", role = "ADMIN", status = "MEMBER")
+                val guestTripMemberId = addTripMember(tripId, null, "서연", role = "MEMBER", status = "GUEST")
+                val guestWithoutShareId = addTripMember(tripId, null, "하준", role = "MEMBER", status = "GUEST")
+                // 10.00달러(환율 1,380.55원, 13,806원)를 민지가 3.34달러(4,611원), 서연이 6.66달러(9,195원) 부담합니다.
+                val expenseId = insertUsdExpense(tripId, adminTripMemberId, amount = 1000, exchangeRate = "1380.55", krwAmount = 13806)
+                insertShareAmount(tripId, expenseId, adminTripMemberId, amount = 334, krwAmount = 4611)
+                insertShareAmount(tripId, expenseId, guestTripMemberId, amount = 666, krwAmount = 9195)
+
+                // when
+                val response = get("/api/v1/trips/$tripId", accessToken(adminId))
+
+                // then
+                assertSoftly {
+                    response.statusCode() shouldBe 200
+                    (body(response)["data"] as Map<*, *>)["participants"] shouldBe
+                        listOf(
+                            participant(adminTripMemberId, adminId, "민지", "ADMIN", "MEMBER", shareAmountKrw = "4611.00"),
+                            participant(guestTripMemberId, null, "서연", "MEMBER", "GUEST", shareAmountKrw = "9195.00"),
+                            participant(guestWithoutShareId, null, "하준", "MEMBER", "GUEST", shareAmountKrw = "0.00"),
                         )
                 }
             }
@@ -985,6 +1035,7 @@ class TripControllerTest : IntegrationTestSupport() {
         tripNickname: String,
         role: String,
         participantStatus: String,
+        shareAmountKrw: String = "0.00",
     ): Map<String, Any?> =
         mapOf(
             "tripMemberId" to tripMemberId.toString(),
@@ -992,8 +1043,53 @@ class TripControllerTest : IntegrationTestSupport() {
             "tripNickname" to tripNickname,
             "role" to role,
             "participantStatus" to participantStatus,
-            "shareAmountKrw" to "0.00",
+            "shareAmountKrw" to shareAmountKrw,
         )
+
+    /** [tripMemberId]가 기록하고 결제한 달러 지출을 바로 넣습니다. [amount]는 센트 단위 값이고 [krwAmount]는 원화 환산액입니다. */
+    private fun insertUsdExpense(
+        tripId: Long,
+        tripMemberId: Long,
+        amount: Long,
+        exchangeRate: String,
+        krwAmount: Long,
+    ): Long =
+        checkNotNull(
+            jdbc.queryForObject(
+                "INSERT INTO expense (trip_id, idempotency_key, name, split_type, original_amount, discount_amount, amount, currency, " +
+                    "paid_date, payer_trip_member_id, created_by_trip_member_id, payment_method, exchange_rate, exchange_rate_source, " +
+                    "krw_amount, created_at, updated_at) " +
+                    "VALUES (?, ?, '식사', 'EQUAL', ?, 0, ?, 'USD', '2026-11-05', ?, ?, 'CARD', ?::numeric, 'MANUAL', ?, now(), now()) " +
+                    "RETURNING id",
+                Long::class.java,
+                tripId,
+                UUID.randomUUID(),
+                amount,
+                amount,
+                tripMemberId,
+                tripMemberId,
+                exchangeRate,
+                krwAmount,
+            ),
+        )
+
+    private fun insertShareAmount(
+        tripId: Long,
+        expenseId: Long,
+        tripMemberId: Long,
+        amount: Long,
+        krwAmount: Long,
+    ) {
+        jdbc.update(
+            "INSERT INTO expense_share_amount (expense_id, trip_id, trip_member_id, amount, krw_amount, created_at, updated_at) " +
+                "VALUES (?, ?, ?, ?, ?, now(), now())",
+            expenseId,
+            tripId,
+            tripMemberId,
+            amount,
+            krwAmount,
+        )
+    }
 
     private fun accessToken(memberId: Long): String = authTokenCreator.createMemberTokens(memberId).accessToken
 

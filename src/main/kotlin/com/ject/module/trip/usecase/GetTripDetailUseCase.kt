@@ -2,6 +2,7 @@ package com.ject.module.trip.usecase
 
 import com.ject.global.error.BusinessException
 import com.ject.global.error.CommonErrorCode
+import com.ject.module.expense.domain.ExpenseRepository
 import com.ject.module.member.domain.MemberRepository
 import com.ject.module.trip.domain.TripDetailResult
 import com.ject.module.trip.domain.TripMember
@@ -17,18 +18,21 @@ import java.time.Instant
 /**
  * 여행 기본 정보와 참여자 목록을 조회합니다. 참여 중인 회원만 조회할 수 있으며 여행 종료일이 지나도 조회할 수 있습니다.
  *
- * 여행 정보, 참여자와 탈퇴 시각을 같은 시점의 스냅샷으로 읽도록 `REPEATABLE READ` 읽기 전용 트랜잭션에서 조회합니다. 탈퇴 회원의 탈퇴 시각은 회원 업무의 Repository에서 값으로 받습니다.
+ * 여행 정보, 참여자, 탈퇴 시각과 누적 부담액을 같은 시점의 스냅샷으로 읽도록 `REPEATABLE READ` 읽기 전용 트랜잭션에서 조회합니다.
+ * 탈퇴 회원의 탈퇴 시각은 회원 업무의 Repository에서, 참여자별 누적 부담액은 지출 업무의 Repository에서 값으로 받습니다.
  */
 @Service
 class GetTripDetailUseCase(
     private val tripRepository: TripRepository,
     private val memberRepository: MemberRepository,
+    private val expenseRepository: ExpenseRepository,
 ) {
     /**
      * 1. 여행이 없거나 삭제됐으면 404입니다.
      * 2. 요청한 회원이 이 여행에 참여 중(`MEMBER`)이 아니면 403입니다. 나간 회원도 403입니다.
      * 3. 참여자는 관리자, 로그인 참여자(참여한 순서), 비로그인 참여자(추가한 순서), 나간 회원(나간 순서), 탈퇴 회원(탈퇴한 순서) 순으로 둡니다.
-     *    탈퇴 회원은 회원 ID를 숨기고 그 순서대로 '탈퇴한 사용자 N'으로 부릅니다. 지출 기능 전이므로 부담액은 0원입니다.
+     *    탈퇴 회원은 회원 ID를 숨기고 그 순서대로 '탈퇴한 사용자 N'으로 부릅니다.
+     * 4. 참여자별 누적 부담액은 결제 날짜와 관계없이 이 여행의 지출에서 그 참여자가 부담한 원화 금액을 모두 더합니다. 삭제된 지출은 더하지 않으며, 나간 회원과 탈퇴 회원의 부담액도 담습니다.
      */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     fun get(
@@ -49,6 +53,8 @@ class GetTripDetailUseCase(
                     .thenBy(nullsLast()) { orderedAt(it, withdrawnAts) }
                     .thenBy { it.id },
             )
+        val shareTotals =
+            expenseRepository.findShareTotals(tripMembers.map { checkNotNull(it.id) }).associate { it.tripMemberId to it.krwAmount }
 
         val participants = mutableListOf<TripDetailResult.Participant>()
         var withdrawnNumber = 0
@@ -58,14 +64,15 @@ class GetTripDetailUseCase(
                 withdrawnNumber++
             }
             val tripNickname = if (isWithdrawn) "$WITHDRAWN_NICKNAME_PREFIX$withdrawnNumber" else checkNotNull(tripMember.tripNickname)
+            val tripMemberId = checkNotNull(tripMember.id)
             participants.add(
                 TripDetailResult.Participant(
-                    tripMemberId = checkNotNull(tripMember.id),
+                    tripMemberId = tripMemberId,
                     memberId = if (isWithdrawn) null else tripMember.memberId,
                     tripNickname = tripNickname,
                     role = tripMember.role,
                     participantStatus = tripMember.status,
-                    shareAmountKrw = BigDecimal.ZERO.setScale(2),
+                    shareAmountKrw = BigDecimal.valueOf(shareTotals[tripMemberId] ?: 0L).setScale(2),
                 ),
             )
         }

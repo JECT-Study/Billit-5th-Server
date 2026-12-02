@@ -9,6 +9,7 @@ import com.ject.module.expense.domain.ExpenseItem
 import com.ject.module.expense.domain.ExpenseItemMember
 import com.ject.module.expense.domain.ExpenseRepository
 import com.ject.module.expense.domain.ExpenseShareAmount
+import com.ject.module.expense.domain.ExpenseShareTotalResult
 import com.ject.module.expense.infra.persistence.jdsl.ExpenseJdslRepository
 import com.ject.module.expense.infra.persistence.jpa.ExpenseItemJpaRepository
 import com.ject.module.expense.infra.persistence.jpa.ExpenseItemMemberJpaRepository
@@ -62,6 +63,13 @@ class ExpenseRepositoryAdapter(
 
     override fun findShareAmounts(expenseId: Long): List<ExpenseShareAmount> =
         expenseShareAmountJpaRepository.findByExpenseIdOrderByTripMemberId(expenseId)
+
+    override fun findShareTotals(tripMemberIds: Collection<Long>): List<ExpenseShareTotalResult> {
+        if (tripMemberIds.isEmpty()) {
+            return emptyList()
+        }
+        return expenseShareAmountJpaRepository.findShareTotals(tripMemberIds)
+    }
 
     override fun findExpenses(
         tripId: Long,

@@ -72,7 +72,7 @@ paths:
                       status: CONFIRMED
                       scheduleStatus: ONGOING
                       myRole: ADMIN
-                      myShareAmountKrw: '0.00'
+                      myShareAmountKrw: '45200.00'
                     page:
                       page: 0
                       size: 20
@@ -302,25 +302,25 @@ paths:
                         tripNickname: 민지
                         role: ADMIN
                         participantStatus: MEMBER
-                        shareAmountKrw: '0.00'
+                        shareAmountKrw: '45200.00'
                       - tripMemberId: '502'
                         memberId: '12'
                         tripNickname: 지훈
                         role: MEMBER
                         participantStatus: MEMBER
-                        shareAmountKrw: '0.00'
+                        shareAmountKrw: '38000.00'
                       - tripMemberId: '503'
                         memberId: null
                         tripNickname: 서연
                         role: MEMBER
                         participantStatus: GUEST
-                        shareAmountKrw: '0.00'
+                        shareAmountKrw: '38000.00'
                       - tripMemberId: '504'
                         memberId: '14'
                         tripNickname: 하준
                         role: MEMBER
                         participantStatus: LEFT
-                        shareAmountKrw: '0.00'
+                        shareAmountKrw: '12000.00'
                       - tripMemberId: '505'
                         memberId: null
                         tripNickname: 탈퇴한 사용자 1
@@ -1318,8 +1318,8 @@ components:
         myShareAmountKrw:
           allOf:
           - "$ref": "../common/components.yml#/schemas/DecimalString"
-          description: 요청자의 누적 부담액. 여행 전체의 지출 합계가 아니라 요청한 회원이 부담한 금액을 원화로 나타낸 값입니다.
-          example: '0.00'
+          description: 요청자의 누적 부담액. 여행 전체의 지출 합계가 아니라 요청한 회원이 부담한 금액을 원화로 나타낸 값입니다. 삭제한 지출의 부담액은 더하지 않으며, 부담한 지출이 없으면 0.00입니다.
+          example: '45200.00'
     TripDetail:
       type: object
       description: 여행 기본 정보와 참여자 목록. 기본 필드의 정의는 TripSummary와 같습니다.
@@ -1560,8 +1560,8 @@ components:
         shareAmountKrw:
           allOf:
           - "$ref": "../common/components.yml#/schemas/DecimalString"
-          description: 참여자별 누적 부담액. 각 지출에 등록한 환율로 원화로 환산해 합산하며, 지출 날짜 필터와 관계없이 여행 전체 기간을 기준으로 합니다.
-          example: '0.00'
+          description: 참여자별 누적 부담액. 각 지출에 등록한 환율로 원화로 환산해 합산하며, 지출 날짜 필터와 관계없이 여행 전체 기간을 기준으로 합니다. 삭제한 지출의 부담액은 더하지 않으며, 나간 회원과 탈퇴 회원에게도 그 참여자가 부담한 금액을 담습니다. 부담한 지출이 없으면 0.00입니다.
+          example: '45200.00'
     Invitation:
       type: object
       required:

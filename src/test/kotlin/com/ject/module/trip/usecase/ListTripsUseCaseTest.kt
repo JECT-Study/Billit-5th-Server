@@ -1,5 +1,6 @@
 package com.ject.module.trip.usecase
 
+import com.ject.module.expense.usecase.DeleteExpenseUseCase
 import com.ject.module.trip.domain.TripMemberRole
 import com.ject.module.trip.domain.TripScheduleStatus
 import com.ject.support.IntegrationTestSupport
@@ -14,12 +15,17 @@ class ListTripsUseCaseTest : IntegrationTestSupport() {
     @Autowired
     private lateinit var listTripsUseCase: ListTripsUseCase
 
+    @Autowired
+    private lateinit var deleteExpenseUseCase: DeleteExpenseUseCase
+
     private val memberIds = mutableListOf<Long>()
     private val tripIds = mutableListOf<Long>()
 
     init {
         afterEach {
             tripIds.forEach { id ->
+                jdbc.update("DELETE FROM expense_share_amount WHERE trip_id = ?", id)
+                jdbc.update("DELETE FROM expense WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM trip_member WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM trip WHERE id = ?", id)
             }
@@ -137,6 +143,62 @@ class ListTripsUseCaseTest : IntegrationTestSupport() {
                 unfiltered.items.map { it.tripId } shouldBe listOf(filteredOutTripId) + sameTimeTripIds.reversed() + olderTripId
             }
         }
+
+        test("여행 카드의 내 누적 부담액은 여행 전체 지출 합계가 아니라 그 여행에서 내가 부담한 원화 부담액의 합계이고, 지출이 없는 여행은 0원이다") {
+            // given
+            val memberId = createMember()
+            val otherMemberId = createMember()
+            val tokyoTripId = createTrip(status = "CONFIRMED")
+            val myTokyoId = addTripMember(tokyoTripId, memberId, "민지", role = "ADMIN", status = "MEMBER")
+            val otherTokyoId = addTripMember(tokyoTripId, otherMemberId, "지훈", role = "MEMBER", status = "MEMBER")
+            // 12,000원을 내가 4,000원, 지훈이 8,000원 부담합니다.
+            val meal = insertExpense(tokyoTripId, myTokyoId, amount = 12000, krwAmount = 12000)
+            insertShareAmount(tokyoTripId, meal, myTokyoId, amount = 4000, krwAmount = 4000)
+            insertShareAmount(tokyoTripId, meal, otherTokyoId, amount = 8000, krwAmount = 8000)
+            // 10.00달러(환율 1,380.55원, 13,806원)를 내가 3.34달러(4,611원), 지훈이 6.66달러(9,195원) 부담합니다.
+            val taxi =
+                insertExpense(tokyoTripId, otherTokyoId, amount = 1000, krwAmount = 13806, currency = "USD", exchangeRate = "1380.55")
+            insertShareAmount(tokyoTripId, taxi, myTokyoId, amount = 334, krwAmount = 4611)
+            insertShareAmount(tokyoTripId, taxi, otherTokyoId, amount = 666, krwAmount = 9195)
+            val osakaTripId = createTrip(status = "CONFIRMED")
+            val otherOsakaId = addTripMember(osakaTripId, otherMemberId, "지훈", role = "ADMIN", status = "MEMBER")
+            val myOsakaId = addTripMember(osakaTripId, memberId, "민지", role = "MEMBER", status = "MEMBER")
+            // 다른 여행의 10,000원을 내가 7,000원, 지훈이 3,000원 부담합니다.
+            val lodging = insertExpense(osakaTripId, otherOsakaId, amount = 10000, krwAmount = 10000)
+            insertShareAmount(osakaTripId, lodging, myOsakaId, amount = 7000, krwAmount = 7000)
+            insertShareAmount(osakaTripId, lodging, otherOsakaId, amount = 3000, krwAmount = 3000)
+            val tripWithoutExpenseId = createTrip(status = "CONFIRMED")
+            addTripMember(tripWithoutExpenseId, memberId, "민지", role = "ADMIN", status = "MEMBER")
+
+            // when
+            val result = list(memberId, LocalDate.parse("2026-11-20"))
+
+            // then
+            result.items.associate { it.tripId to it.myShareAmountKrw } shouldBe
+                mapOf(
+                    tokyoTripId to BigDecimal("8611.00"),
+                    osakaTripId to BigDecimal("7000.00"),
+                    tripWithoutExpenseId to BigDecimal("0.00"),
+                )
+        }
+
+        test("삭제한 지출의 부담액은 여행 카드의 내 누적 부담액에서 빠진다") {
+            // given
+            val memberId = createMember()
+            val tripId = createTrip(status = "CONFIRMED")
+            val tripMemberId = addTripMember(tripId, memberId, "민지", role = "ADMIN", status = "MEMBER")
+            val kept = insertExpense(tripId, tripMemberId, amount = 4000, krwAmount = 4000)
+            insertShareAmount(tripId, kept, tripMemberId, amount = 4000, krwAmount = 4000)
+            val deleted = insertExpense(tripId, tripMemberId, amount = 6000, krwAmount = 6000)
+            insertShareAmount(tripId, deleted, tripMemberId, amount = 6000, krwAmount = 6000)
+            deleteExpenseUseCase.delete(memberId, tripId, deleted)
+
+            // when
+            val result = list(memberId, LocalDate.parse("2026-11-20"))
+
+            // then
+            result.items.single().myShareAmountKrw shouldBe BigDecimal("4000.00")
+        }
     }
 
     private fun list(
@@ -200,15 +262,63 @@ class ListTripsUseCaseTest : IntegrationTestSupport() {
         tripNickname: String,
         role: String,
         status: String,
+    ): Long =
+        checkNotNull(
+            jdbc.queryForObject(
+                "INSERT INTO trip_member (trip_id, member_id, trip_nickname, role, status, created_at, updated_at) " +
+                    "VALUES (?, ?, ?, ?::trip_member_role, ?::trip_member_status, now(), now()) RETURNING id",
+                Long::class.java,
+                tripId,
+                memberId,
+                tripNickname,
+                role,
+                status,
+            ),
+        )
+
+    /** [tripMemberId]가 기록하고 결제한 지출을 바로 넣습니다. [amount]는 결제 통화의 최소 단위 값이고 [krwAmount]는 원화 환산액입니다. */
+    private fun insertExpense(
+        tripId: Long,
+        tripMemberId: Long,
+        amount: Long,
+        krwAmount: Long,
+        currency: String = "KRW",
+        exchangeRate: String = "1",
+    ): Long =
+        checkNotNull(
+            jdbc.queryForObject(
+                "INSERT INTO expense (trip_id, idempotency_key, name, split_type, original_amount, discount_amount, amount, currency, " +
+                    "paid_date, payer_trip_member_id, created_by_trip_member_id, payment_method, exchange_rate, exchange_rate_source, " +
+                    "krw_amount, created_at, updated_at) " +
+                    "VALUES (?, ?, '식사', 'EQUAL', ?, 0, ?, ?, '2026-11-05', ?, ?, 'CARD', ?::numeric, 'MANUAL', ?, now(), now()) RETURNING id",
+                Long::class.java,
+                tripId,
+                UUID.randomUUID(),
+                amount,
+                amount,
+                currency,
+                tripMemberId,
+                tripMemberId,
+                exchangeRate,
+                krwAmount,
+            ),
+        )
+
+    private fun insertShareAmount(
+        tripId: Long,
+        expenseId: Long,
+        tripMemberId: Long,
+        amount: Long,
+        krwAmount: Long,
     ) {
         jdbc.update(
-            "INSERT INTO trip_member (trip_id, member_id, trip_nickname, role, status, created_at, updated_at) " +
-                "VALUES (?, ?, ?, ?::trip_member_role, ?::trip_member_status, now(), now())",
+            "INSERT INTO expense_share_amount (expense_id, trip_id, trip_member_id, amount, krw_amount, created_at, updated_at) " +
+                "VALUES (?, ?, ?, ?, ?, now(), now())",
+            expenseId,
             tripId,
-            memberId,
-            tripNickname,
-            role,
-            status,
+            tripMemberId,
+            amount,
+            krwAmount,
         )
     }
 }
