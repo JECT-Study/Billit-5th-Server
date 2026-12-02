@@ -11,6 +11,8 @@ import org.springframework.test.context.DynamicPropertySource
 import org.testcontainers.containers.GenericContainer
 import org.testcontainers.containers.wait.strategy.Wait
 import org.testcontainers.postgresql.PostgreSQLContainer
+import java.sql.Connection
+import java.time.Instant
 
 @ActiveProfiles("test")
 @SpringBootTest
@@ -21,6 +23,40 @@ abstract class IntegrationTestSupport : FunSpec() {
 
     @Autowired
     protected lateinit var jdbc: JdbcTemplate
+
+    /**
+     * [lockHolder] 연결이 쥔 잠금을 직접 또는 다른 대기 세션을 거쳐 기다리는 세션이 [waiters]개가 될 때까지 최대 10초 기다립니다.
+     * 같은 행을 기다리는 두 번째 요청은 첫 대기 세션에 막힌 것으로 보이므로 대기 관계를 따라가며 셉니다.
+     */
+    protected fun awaitLockWaiters(
+        lockHolder: Connection,
+        waiters: Int = 1,
+    ) {
+        val holderPid =
+            lockHolder.createStatement().use { statement ->
+                statement.executeQuery("SELECT pg_backend_pid()").use {
+                    it.next()
+                    it.getInt(1)
+                }
+            }
+        val deadline = Instant.now().plusSeconds(10)
+        while (countLockWaiters(holderPid) < waiters) {
+            check(Instant.now().isBefore(deadline)) { "행 잠금을 기다리는 요청이 ${waiters}개가 되지 않았습니다." }
+            Thread.sleep(20)
+        }
+    }
+
+    private fun countLockWaiters(holderPid: Int): Long =
+        checkNotNull(
+            jdbc.queryForObject(
+                "WITH RECURSIVE waiter(pid) AS (" +
+                    "SELECT pid FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid)) " +
+                    "UNION SELECT a.pid FROM pg_stat_activity a JOIN waiter w ON w.pid = ANY(pg_blocking_pids(a.pid))" +
+                    ") SELECT count(*) FROM waiter",
+                Long::class.java,
+                holderPid,
+            ),
+        )
 
     companion object {
         private const val STORAGE_BUCKET = "billit-test"

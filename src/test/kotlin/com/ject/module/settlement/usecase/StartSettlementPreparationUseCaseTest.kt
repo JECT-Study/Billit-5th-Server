@@ -2,6 +2,8 @@ package com.ject.module.settlement.usecase
 
 import com.ject.global.error.BusinessException
 import com.ject.global.error.CommonErrorCode
+import com.ject.module.expense.domain.ExpenseEditLockResult
+import com.ject.module.expense.domain.ExpenseErrorCode
 import com.ject.module.expense.usecase.AcquireExpenseEditLockUseCase
 import com.ject.module.settlement.domain.SettlementErrorCode
 import com.ject.module.settlement.domain.SettlementPreparationResult
@@ -525,44 +527,83 @@ class StartSettlementPreparationUseCaseTest : IntegrationTestSupport() {
             }
         }
 
-        test("만료된 준비가 점유한 지출에 수정 잠금과 정산 준비를 동시에 요청하면 둘 중 하나만 점유를 기록하고 만료된 준비는 논리 삭제된다") {
+        test("만료된 준비가 점유한 지출에 정산 준비가 먼저 정산 행을 잠그면 정산 준비가 점유하고 수정 잠금은 409를 받는다") {
             // given
             val trip = createTrip()
             val expiredId = insertPreparation(trip, Instant.now().minusSeconds(1))
             val expenseId = insertExpense(trip, settlementId = expiredId)
-            awaitBothAfterParticipantLookup(trip.tripId)
-            val executor = Executors.newFixedThreadPool(2)
 
             // when
-            val outcomes =
-                try {
-                    listOf(
-                        executor.submit<Any> {
-                            startSettlementPreparationUseCase.start(trip.adminMemberId, trip.tripId, explicit(listOf(expenseId)))
-                        },
-                        executor.submit<Any> { acquireExpenseEditLockUseCase.acquire(trip.recorderMemberId, trip.tripId, expenseId) },
-                    ).map { outcome(it) }
-                } finally {
-                    executor.shutdownNow()
-                }
+            val (preparation, lock) =
+                inLockQueueOrder(
+                    expiredId,
+                    { startSettlementPreparationUseCase.start(trip.adminMemberId, trip.tripId, explicit(listOf(expenseId))) },
+                    { acquireExpenseEditLockUseCase.acquire(trip.recorderMemberId, trip.tripId, expenseId) },
+                )
 
             // then
-            val expense = findExpense(expenseId)
             assertSoftly {
-                outcomes.count { it.isSuccess } shouldBe 1
+                findExpense(expenseId)["settlement_id"] shouldBe (preparation.getOrThrow() as SettlementPreparationResult).settlementId
+                findExpense(expenseId)["edit_lock_token"] shouldBe null
+                (lock.exceptionOrNull() as BusinessException).errorCode shouldBe ExpenseErrorCode.SETTLEMENT_LOCKED
                 (findPreparationState(expiredId)["deleted_at"] != null) shouldBe true
-                if (outcomes.first().isSuccess) {
-                    expense["edit_lock_token"] shouldBe null
-                    expense["settlement_id"] shouldBe (outcomes.first().getOrThrow() as SettlementPreparationResult).settlementId
-                } else {
-                    expense["settlement_id"] shouldBe null
-                    (expense["edit_lock_token"] != null) shouldBe true
-                }
+            }
+        }
+
+        test("만료된 준비가 점유한 지출에 수정 잠금이 먼저 정산 행을 잠그면 수정 잠금이 걸리고 정산 준비는 409를 받는다") {
+            // given
+            val trip = createTrip()
+            val expiredId = insertPreparation(trip, Instant.now().minusSeconds(1))
+            val expenseId = insertExpense(trip, settlementId = expiredId)
+
+            // when
+            val (lock, preparation) =
+                inLockQueueOrder(
+                    expiredId,
+                    { acquireExpenseEditLockUseCase.acquire(trip.recorderMemberId, trip.tripId, expenseId) },
+                    { startSettlementPreparationUseCase.start(trip.adminMemberId, trip.tripId, explicit(listOf(expenseId))) },
+                )
+
+            // then
+            assertSoftly {
+                findExpense(expenseId)["edit_lock_token"] shouldBe (lock.getOrThrow() as ExpenseEditLockResult).lockToken
+                findExpense(expenseId)["settlement_id"] shouldBe null
+                (preparation.exceptionOrNull() as BusinessException).errorCode shouldBe SettlementErrorCode.EXPENSE_UNAVAILABLE
+                (findPreparationState(expiredId)["deleted_at"] != null) shouldBe true
+                countSettlements(trip.tripId) shouldBe 1
             }
         }
     }
 
     private fun explicit(expenseIds: List<Long>): StartSettlementPreparationCommand = StartSettlementPreparationCommand.Explicit(expenseIds)
+
+    /**
+     * 다른 트랜잭션에서 [settlementId] 행을 잠근 채 [first]가 그 잠금을 기다리게 한 뒤 [second]도 기다리게 하고, 아무것도 바꾸지 않고 커밋합니다.
+     * PostgreSQL은 같은 행을 기다린 순서대로 잠금을 넘기므로 [first]가 먼저 정리와 획득을 마칩니다.
+     */
+    private fun inLockQueueOrder(
+        settlementId: Long,
+        first: () -> Any,
+        second: () -> Any,
+    ): Pair<Result<Any>, Result<Any>> {
+        val executor = Executors.newFixedThreadPool(2)
+        try {
+            val futures =
+                dataSource.connection.use { connection ->
+                    connection.autoCommit = false
+                    connection.createStatement().use { it.execute("SELECT id FROM settlement WHERE id = $settlementId FOR UPDATE") }
+                    val firstFuture = executor.submit(Callable { first() })
+                    awaitLockWaiters(connection)
+                    val secondFuture = executor.submit(Callable { second() })
+                    awaitLockWaiters(connection, waiters = 2)
+                    connection.commit()
+                    firstFuture to secondFuture
+                }
+            return outcome(futures.first) to outcome(futures.second)
+        } finally {
+            executor.shutdownNow()
+        }
+    }
 
     /** 두 요청이 모두 권한 확인을 마친 뒤에 점유 UPDATE를 실행하도록 첫 참여자 조회 두 번을 맞춥니다. */
     private fun awaitBothAfterParticipantLookup(tripId: Long) {
@@ -599,7 +640,7 @@ class StartSettlementPreparationUseCaseTest : IntegrationTestSupport() {
                     connection.autoCommit = false
                     connection.createStatement().use { it.execute("SELECT id FROM settlement WHERE id = $settlementId FOR UPDATE") }
                     val future = executor.submit(Callable { action() })
-                    awaitLockWait()
+                    awaitLockWaiters(connection)
                     connection.createStatement().use { it.executeUpdate(sql) }
                     connection.commit()
                     future
@@ -607,14 +648,6 @@ class StartSettlementPreparationUseCaseTest : IntegrationTestSupport() {
             return outcome(future)
         } finally {
             executor.shutdownNow()
-        }
-    }
-
-    private fun awaitLockWait() {
-        val deadline = Instant.now().plusSeconds(10)
-        while (jdbc.queryForObject("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'", Long::class.java) == 0L) {
-            check(Instant.now().isBefore(deadline)) { "행 잠금을 기다리는 요청이 없습니다." }
-            Thread.sleep(20)
         }
     }
 

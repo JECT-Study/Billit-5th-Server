@@ -339,7 +339,7 @@ class AcquireExpenseEditLockUseCaseTest : IntegrationTestSupport() {
                                 executor.submit(
                                     Callable { acquireExpenseEditLockUseCase.acquire(trip.recorderMemberId, trip.tripId, expenseId) },
                                 )
-                            awaitLockWait()
+                            awaitLockWaiters(connection)
                             connection.createStatement().use {
                                 it.executeUpdate(
                                     "UPDATE settlement SET status = 'IN_PROGRESS', created_at = now() WHERE id = $settlementId",
@@ -382,7 +382,7 @@ class AcquireExpenseEditLockUseCaseTest : IntegrationTestSupport() {
                                         Callable { acquireExpenseEditLockUseCase.acquire(trip.recorderMemberId, trip.tripId, expenseId) },
                                     )
                                 }
-                            awaitLockWait(waiters = 2)
+                            awaitLockWaiters(connection, waiters = 2)
                             connection.commit()
                             futures
                         }
@@ -397,14 +397,6 @@ class AcquireExpenseEditLockUseCaseTest : IntegrationTestSupport() {
                 expenseIds.map { findSettlementId(it) } shouldBe listOf(null, null)
                 (findPreparationDeletedAt(settlementId) != null) shouldBe true
             }
-        }
-    }
-
-    private fun awaitLockWait(waiters: Long = 1) {
-        val deadline = Instant.now().plusSeconds(10)
-        while (jdbc.queryForObject("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'", Long::class.java)!! < waiters) {
-            check(Instant.now().isBefore(deadline)) { "행 잠금을 기다리는 요청이 없습니다." }
-            Thread.sleep(20)
         }
     }
 
