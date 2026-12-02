@@ -8,7 +8,6 @@ import com.ject.module.exchangerate.domain.ReferenceExchangeRateResult
 import com.ject.module.exchangerate.domain.ReferenceRateStoragePolicy
 import com.ject.module.exchangerate.usecase.port.ReferenceRateProviderPort
 import io.micrometer.core.instrument.MeterRegistry
-import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.stereotype.Service
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -26,7 +25,7 @@ import java.time.ZoneOffset
 @Service
 class GetReferenceExchangeRateUseCase(
     private val referenceExchangeRateRepository: ReferenceExchangeRateRepository,
-    @param:Qualifier("requestReferenceRateProvider") private val referenceRateProviderPort: ReferenceRateProviderPort,
+    private val referenceRateProviderPort: ReferenceRateProviderPort,
     private val clock: Clock,
     private val meterRegistry: MeterRegistry,
 ) {

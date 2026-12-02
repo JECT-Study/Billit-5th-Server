@@ -13,25 +13,13 @@ import java.time.Clock
 @EnableConfigurationProperties(FrankfurterProperties::class)
 class FrankfurterConfig {
     @Bean
-    fun requestExchangeRateClient(
+    fun exchangeRateClient(
         properties: FrankfurterProperties,
-        clock: Clock,
-    ): ExchangeRateClient = client(properties, properties.request, clock)
-
-    @Bean
-    fun collectionExchangeRateClient(
-        properties: FrankfurterProperties,
-        clock: Clock,
-    ): ExchangeRateClient = client(properties, properties.collection, clock)
-
-    private fun client(
-        properties: FrankfurterProperties,
-        timeouts: FrankfurterProperties.Timeouts,
         clock: Clock,
     ): ExchangeRateClient {
-        val httpClient = HttpClient.newBuilder().connectTimeout(timeouts.connectTimeout).build()
+        val httpClient = HttpClient.newBuilder().connectTimeout(properties.connectTimeout).build()
         val requestFactory = JdkClientHttpRequestFactory(httpClient)
-        requestFactory.setReadTimeout(timeouts.readTimeout)
+        requestFactory.setReadTimeout(properties.readTimeout)
         val restClient =
             RestClient
                 .builder()

@@ -4,6 +4,7 @@ import com.ject.external.exchangerate.ExchangeRateClient
 import com.ject.external.exchangerate.ExchangeRateData
 import com.ject.external.exchangerate.ExchangeRateException
 import com.ject.external.exchangerate.ExchangeRateFailureReason
+import com.ject.external.exchangerate.frankfurter.FrankfurterProperties
 import com.ject.global.error.BusinessException
 import com.ject.module.exchangerate.domain.ExchangeRateErrorCode
 import io.kotest.assertions.assertSoftly
@@ -13,6 +14,7 @@ import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import java.math.BigDecimal
+import java.time.Duration
 import java.time.LocalDate
 
 class FrankfurterReferenceRateAdapterTest :
@@ -22,7 +24,11 @@ class FrankfurterReferenceRateAdapterTest :
         fun adapter(
             client: ExchangeRateClient,
             meterRegistry: SimpleMeterRegistry = SimpleMeterRegistry(),
-        ) = FrankfurterReferenceRateAdapter(client, "ECB", "request", meterRegistry)
+        ) = FrankfurterReferenceRateAdapter(
+            client,
+            FrankfurterProperties("ECB", "https://api.frankfurter.dev", Duration.ofSeconds(1), Duration.ofSeconds(2)),
+            meterRegistry,
+        )
 
         test("결제 통화를 기준 통화로, KRW를 대상 통화로 조회해 실제 기준일과 환율을 반환한다") {
             // given
@@ -126,7 +132,7 @@ class FrankfurterReferenceRateAdapterTest :
                 meterRegistry
                     .get(
                         "exchange.rate.provider.fetch",
-                    ).tags("provider", "ECB", "purpose", "request", "result", "SUCCESS")
+                    ).tags("provider", "ECB", "result", "SUCCESS")
                     .timer()
             timer.count() shouldBe 1
         }

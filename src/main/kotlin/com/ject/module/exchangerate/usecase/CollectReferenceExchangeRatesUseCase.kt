@@ -8,7 +8,6 @@ import com.ject.module.exchangerate.domain.ReferenceExchangeRateRepository
 import com.ject.module.exchangerate.domain.ReferenceRateStoragePolicy
 import com.ject.module.exchangerate.usecase.port.ReferenceRateProviderPort
 import io.github.oshai.kotlinlogging.KotlinLogging
-import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.stereotype.Service
 import java.time.Clock
 import java.time.Duration
@@ -24,7 +23,7 @@ import java.time.ZoneId
 class CollectReferenceExchangeRatesUseCase(
     private val referenceExchangeRateRepository: ReferenceExchangeRateRepository,
     private val referenceExchangeRateCollectionRepository: ReferenceExchangeRateCollectionRepository,
-    @param:Qualifier("collectionReferenceRateProvider") private val referenceRateProviderPort: ReferenceRateProviderPort,
+    private val referenceRateProviderPort: ReferenceRateProviderPort,
     private val clock: Clock,
 ) {
     /**
