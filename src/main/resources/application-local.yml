@@ -55,6 +55,13 @@ app:
   exchange-rate:
     frankfurter:
       source: ${EXCHANGE_RATE_SOURCE:ECB}
+      base-url: https://api.frankfurter.dev
+      request:
+        connect-timeout: 1s
+        read-timeout: 2s
+      collection:
+        connect-timeout: 2s
+        read-timeout: 5s
     collection:
       cron: "0 0 3 * * *"
   storage:

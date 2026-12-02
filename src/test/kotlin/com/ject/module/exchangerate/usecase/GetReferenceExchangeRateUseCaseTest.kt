@@ -11,6 +11,7 @@ import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import java.math.BigDecimal
 import java.time.Clock
 import java.time.Instant
@@ -69,7 +70,8 @@ class GetReferenceExchangeRateUseCaseTest :
             repository: FakeRepository,
             port: FakePort,
             clock: Clock = Clock.fixed(now, ZoneOffset.UTC),
-        ) = GetReferenceExchangeRateUseCase(repository, port, clock)
+            meterRegistry: SimpleMeterRegistry = SimpleMeterRegistry(),
+        ) = GetReferenceExchangeRateUseCase(repository, port, clock, meterRegistry)
 
         fun published(
             baseDate: String,
@@ -92,6 +94,44 @@ class GetReferenceExchangeRateUseCaseTest :
                 result.baseDate shouldBe LocalDate.parse("2026-11-06")
                 result.provider shouldBe "ECB"
             }
+        }
+
+        test("저장한 행을 찾으면 조회 지표에 hit를 기록한다") {
+            // given
+            val meterRegistry = SimpleMeterRegistry()
+            val repository = FakeRepository()
+            repository.saveIfAbsent("ECB", "JPY", LocalDate.parse("2026-11-07"), LocalDate.parse("2026-11-06"), BigDecimal("9.126"), now)
+
+            // when
+            useCase(repository, FakePort(published("2026-11-07")), meterRegistry = meterRegistry).get("JPY", LocalDate.parse("2026-11-07"))
+
+            // then
+            assertSoftly {
+                meterRegistry
+                    .get("exchange.rate.reference.lookup")
+                    .tags("result", "hit")
+                    .counter()
+                    .count() shouldBe 1.0
+                meterRegistry.find("exchange.rate.reference.lookup").tags("result", "miss").counter() shouldBe null
+            }
+        }
+
+        test("저장한 행을 찾지 못하면 고시 기관 호출이 실패해도 조회 지표에 miss를 기록한다") {
+            // given
+            val meterRegistry = SimpleMeterRegistry()
+            val port = FakePort(null, BusinessException(ExchangeRateErrorCode.PROVIDER_UNAVAILABLE))
+
+            // when
+            shouldThrow<BusinessException> {
+                useCase(FakeRepository(), port, meterRegistry = meterRegistry).get("JPY", LocalDate.parse("2026-11-07"))
+            }
+
+            // then
+            meterRegistry
+                .get("exchange.rate.reference.lookup")
+                .tags("result", "miss")
+                .counter()
+                .count() shouldBe 1.0
         }
 
         test("고시 기관이 9.0909를 반환하면 9.0909를 저장하고 응답의 환율은 9.09로 반환한다") {

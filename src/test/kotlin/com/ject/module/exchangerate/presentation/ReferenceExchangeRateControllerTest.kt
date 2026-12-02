@@ -36,7 +36,7 @@ class ReferenceExchangeRateControllerTest : IntegrationTestSupport() {
     @Autowired
     private lateinit var authTokenCreator: AuthTokenCreator
 
-    @MockitoBean
+    @MockitoBean(name = "requestReferenceRateProvider")
     private lateinit var referenceRateProviderPort: ReferenceRateProviderPort
 
     private val httpClient = HttpClient.newHttpClient()

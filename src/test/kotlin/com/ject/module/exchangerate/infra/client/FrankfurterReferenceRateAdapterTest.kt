@@ -4,7 +4,6 @@ import com.ject.external.exchangerate.ExchangeRateClient
 import com.ject.external.exchangerate.ExchangeRateData
 import com.ject.external.exchangerate.ExchangeRateException
 import com.ject.external.exchangerate.ExchangeRateFailureReason
-import com.ject.external.exchangerate.frankfurter.FrankfurterProperties
 import com.ject.global.error.BusinessException
 import com.ject.module.exchangerate.domain.ExchangeRateErrorCode
 import io.kotest.assertions.assertSoftly
@@ -12,6 +11,7 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import java.math.BigDecimal
 import java.time.LocalDate
 
@@ -19,7 +19,10 @@ class FrankfurterReferenceRateAdapterTest :
     FunSpec({
         val date = LocalDate.parse("2026-11-07")
 
-        fun adapter(client: ExchangeRateClient) = FrankfurterReferenceRateAdapter(client, FrankfurterProperties("ECB"))
+        fun adapter(
+            client: ExchangeRateClient,
+            meterRegistry: SimpleMeterRegistry = SimpleMeterRegistry(),
+        ) = FrankfurterReferenceRateAdapter(client, "ECB", "request", meterRegistry)
 
         test("결제 통화를 기준 통화로, KRW를 대상 통화로 조회해 실제 기준일과 환율을 반환한다") {
             // given
@@ -101,5 +104,57 @@ class FrankfurterReferenceRateAdapterTest :
 
             // then
             provider shouldBe "ECB"
+        }
+
+        test("외부 조회가 성공하면 호출 시간을 SUCCESS 결과로 기록한다") {
+            // given
+            val meterRegistry = SimpleMeterRegistry()
+            val client =
+                object : ExchangeRateClient {
+                    override fun fetch(
+                        base: String,
+                        quotes: Set<String>,
+                        date: LocalDate,
+                    ): List<ExchangeRateData> = emptyList()
+                }
+
+            // when
+            adapter(client, meterRegistry).fetch("JPY", date)
+
+            // then
+            val timer =
+                meterRegistry
+                    .get(
+                        "exchange.rate.provider.fetch",
+                    ).tags("provider", "ECB", "purpose", "request", "result", "SUCCESS")
+                    .timer()
+            timer.count() shouldBe 1
+        }
+
+        test("외부 조회가 TIMEOUT으로 실패하면 호출 시간을 TIMEOUT 결과로 기록한다") {
+            // given
+            val meterRegistry = SimpleMeterRegistry()
+            val client =
+                object : ExchangeRateClient {
+                    override fun fetch(
+                        base: String,
+                        quotes: Set<String>,
+                        date: LocalDate,
+                    ): List<ExchangeRateData> = throw ExchangeRateException(ExchangeRateFailureReason.TIMEOUT)
+                }
+
+            // when
+            shouldThrow<BusinessException> { adapter(client, meterRegistry).fetch("JPY", date) }
+
+            // then
+            val timer = meterRegistry.get("exchange.rate.provider.fetch").tags("result", "TIMEOUT").timer()
+            assertSoftly {
+                timer.count() shouldBe 1
+                meterRegistry
+                    .find("exchange.rate.provider.fetch")
+                    .tags("result", "SUCCESS")
+                    .timer()
+                    .shouldBeNull()
+            }
         }
     })

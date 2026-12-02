@@ -7,6 +7,8 @@ import com.ject.module.exchangerate.domain.ReferenceExchangeRateRepository
 import com.ject.module.exchangerate.domain.ReferenceExchangeRateResult
 import com.ject.module.exchangerate.domain.ReferenceRateStoragePolicy
 import com.ject.module.exchangerate.usecase.port.ReferenceRateProviderPort
+import io.micrometer.core.instrument.MeterRegistry
+import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.stereotype.Service
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -17,14 +19,16 @@ import java.time.ZoneOffset
 
 /**
  * 결제일의 기준 환율을 조회합니다. 저장한 환율이 있으면 외부를 호출하지 않습니다.
+ * 저장한 행을 찾았는지(`hit`)와 못 찾았는지(`miss`)를 `exchange.rate.reference.lookup` 카운터에 기록합니다.
  *
  * 고시 기관을 호출하는 동안 DB 트랜잭션을 열어 두지 않도록 트랜잭션 없이 실행합니다. 읽기와 저장은 각각 Repository 호출 하나로 끝납니다.
  */
 @Service
 class GetReferenceExchangeRateUseCase(
     private val referenceExchangeRateRepository: ReferenceExchangeRateRepository,
-    private val referenceRateProviderPort: ReferenceRateProviderPort,
+    @param:Qualifier("requestReferenceRateProvider") private val referenceRateProviderPort: ReferenceRateProviderPort,
     private val clock: Clock,
+    private val meterRegistry: MeterRegistry,
 ) {
     /**
      * [currency]는 `KRW`가 아닌 외화 코드입니다. 입력 형식은 호출하는 쪽에서 확인합니다.
@@ -49,6 +53,7 @@ class GetReferenceExchangeRateUseCase(
 
         val provider = referenceRateProviderPort.provider
         val stored = referenceExchangeRateRepository.find(provider, currency, paidDate)
+        meterRegistry.counter(LOOKUP_METRIC, "provider", provider, "result", if (stored != null) "hit" else "miss").increment()
         if (stored != null) {
             return result(currency, stored.rate, provider, stored.baseDate)
         }
@@ -73,6 +78,7 @@ class GetReferenceExchangeRateUseCase(
     ) = ReferenceExchangeRateResult(currency, rate.setScale(2, RoundingMode.HALF_UP), provider, baseDate)
 
     companion object {
+        private const val LOOKUP_METRIC = "exchange.rate.reference.lookup"
         private val SEOUL = ZoneId.of("Asia/Seoul")
         private val LATEST_OFFSET = ZoneOffset.ofHours(14)
     }

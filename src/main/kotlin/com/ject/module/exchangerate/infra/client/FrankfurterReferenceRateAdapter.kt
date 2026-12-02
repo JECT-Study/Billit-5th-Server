@@ -1,15 +1,17 @@
 package com.ject.module.exchangerate.infra.client
 
 import com.ject.external.exchangerate.ExchangeRateClient
+import com.ject.external.exchangerate.ExchangeRateData
 import com.ject.external.exchangerate.ExchangeRateException
 import com.ject.external.exchangerate.ExchangeRateFailureReason
-import com.ject.external.exchangerate.frankfurter.FrankfurterProperties
 import com.ject.global.error.BusinessException
 import com.ject.module.exchangerate.domain.ExchangeRateErrorCode
 import com.ject.module.exchangerate.domain.PublishedExchangeRate
 import com.ject.module.exchangerate.usecase.port.ReferenceRateProviderPort
 import io.github.oshai.kotlinlogging.KotlinLogging
-import org.springframework.stereotype.Component
+import io.micrometer.core.instrument.MeterRegistry
+import io.micrometer.core.instrument.Timer
+import java.time.Duration
 import java.time.LocalDate
 
 /**
@@ -17,21 +19,22 @@ import java.time.LocalDate
  *
  * Frankfurter는 휴일의 날짜를 요청하면 그 이전 가장 최근 고시일의 값을, 고시값이 없는 날짜(시리즈 시작 이전)에는 빈 목록을 `200`으로 줍니다.
  * 빈 목록은 고시값 없음(`null`)이고, 장애와 해석할 수 없는 응답은 모두 조회 불가입니다. 응답 본문은 로그에 남기지 않습니다.
+ *
+ * 제공처 호출마다 `exchange.rate.provider.fetch` 타이머에 호출 시간과 결과를 기록합니다. [purpose]는 사용자 요청과 일일 수집을 구분하는 태그 값입니다.
  */
-@Component
 class FrankfurterReferenceRateAdapter(
     private val exchangeRateClient: ExchangeRateClient,
-    properties: FrankfurterProperties,
+    override val provider: String,
+    private val purpose: String,
+    private val meterRegistry: MeterRegistry,
 ) : ReferenceRateProviderPort {
-    override val provider: String = properties.source
-
     override fun fetch(
         currency: String,
         date: LocalDate,
     ): PublishedExchangeRate? {
         val rates =
             try {
-                exchangeRateClient.fetch(currency, setOf(KRW), date)
+                timedFetch(currency, date)
             } catch (exception: ExchangeRateException) {
                 logUnavailable(exception.reason, exception.statusCode)
                 throw BusinessException(ExchangeRateErrorCode.PROVIDER_UNAVAILABLE, exception)
@@ -48,6 +51,35 @@ class FrankfurterReferenceRateAdapter(
         return PublishedExchangeRate(baseDate = rate.date, rate = rate.rate)
     }
 
+    private fun timedFetch(
+        currency: String,
+        date: LocalDate,
+    ): List<ExchangeRateData> {
+        val startedAt = System.nanoTime()
+        try {
+            return exchangeRateClient.fetch(currency, setOf(KRW), date).also { record(startedAt, SUCCESS) }
+        } catch (exception: ExchangeRateException) {
+            record(startedAt, exception.reason.name)
+            throw exception
+        }
+    }
+
+    private fun record(
+        startedAt: Long,
+        result: String,
+    ) {
+        Timer
+            .builder(FETCH_METRIC)
+            .tag("provider", provider)
+            .tag("purpose", purpose)
+            .tag("result", result)
+            .publishPercentileHistogram()
+            .minimumExpectedValue(Duration.ofMillis(10))
+            .maximumExpectedValue(Duration.ofSeconds(10))
+            .register(meterRegistry)
+            .record(Duration.ofNanos(System.nanoTime() - startedAt))
+    }
+
     private fun logUnavailable(
         reason: ExchangeRateFailureReason,
         status: Int?,
@@ -58,5 +90,7 @@ class FrankfurterReferenceRateAdapter(
     companion object {
         private val log = KotlinLogging.logger {}
         private const val KRW = "KRW"
+        private const val FETCH_METRIC = "exchange.rate.provider.fetch"
+        private const val SUCCESS = "SUCCESS"
     }
 }
