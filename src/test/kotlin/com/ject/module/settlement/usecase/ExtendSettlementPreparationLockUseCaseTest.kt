@@ -15,10 +15,18 @@ import java.sql.Timestamp
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 import java.util.UUID
+import java.util.concurrent.Callable
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import javax.sql.DataSource
 
 class ExtendSettlementPreparationLockUseCaseTest : IntegrationTestSupport() {
     @Autowired
     private lateinit var extendSettlementPreparationLockUseCase: ExtendSettlementPreparationLockUseCase
+
+    @Autowired
+    private lateinit var dataSource: DataSource
 
     private val memberIds = mutableListOf<Long>()
     private val tripIds = mutableListOf<Long>()
@@ -114,10 +122,14 @@ class ExtendSettlementPreparationLockUseCaseTest : IntegrationTestSupport() {
             }
         }
 
-        test("여행이 없거나 정산이 없거나 다른 여행의 정산이면 404, 관리자가 아니면 403으로 거절한다") {
+        test("여행이 없거나 삭제됐거나 정산이 없거나 다른 여행의 정산이면 404, 관리자가 아니면 403으로 거절한다") {
             // given
             val trip = createTrip()
             val otherTrip = createTrip()
+            val deletedTrip = createTrip()
+            val deletedTripSettlementId =
+                insertSettlement(deletedTrip.tripId, deletedTrip.adminId, UUID.randomUUID(), Instant.now().plusSeconds(180))
+            jdbc.update("UPDATE trip SET deleted_at = now() WHERE id = ?", deletedTrip.tripId)
             val token = UUID.randomUUID()
             val settlementId = insertSettlement(trip.tripId, trip.adminId, token, Instant.now().plusSeconds(180))
             val otherTripSettlementId = insertSettlement(otherTrip.tripId, otherTrip.adminId, token, Instant.now().plusSeconds(180))
@@ -126,6 +138,7 @@ class ExtendSettlementPreparationLockUseCaseTest : IntegrationTestSupport() {
             val failures =
                 mapOf(
                     "없는 여행" to Triple(trip.adminMemberId, Long.MAX_VALUE, settlementId),
+                    "삭제된 여행" to Triple(deletedTrip.adminMemberId, deletedTrip.tripId, deletedTripSettlementId),
                     "없는 정산" to Triple(trip.adminMemberId, trip.tripId, Long.MAX_VALUE),
                     "다른 여행의 정산" to Triple(trip.adminMemberId, trip.tripId, otherTripSettlementId),
                     "관리자가 아닌 참여자" to Triple(trip.recorderMemberId, trip.tripId, settlementId),
@@ -139,10 +152,65 @@ class ExtendSettlementPreparationLockUseCaseTest : IntegrationTestSupport() {
             failures shouldBe
                 mapOf(
                     "없는 여행" to CommonErrorCode.NOT_FOUND,
+                    "삭제된 여행" to CommonErrorCode.NOT_FOUND,
                     "없는 정산" to CommonErrorCode.NOT_FOUND,
                     "다른 여행의 정산" to CommonErrorCode.NOT_FOUND,
                     "관리자가 아닌 참여자" to CommonErrorCode.FORBIDDEN,
                 )
+        }
+
+        test("다른 요청이 정산 행을 잠그고 준비를 정리하면 연장은 행 잠금을 기다린 뒤 409로 거절하고 만료 시각을 바꾸지 않는다") {
+            // given
+            val trip = createTrip()
+            val token = UUID.randomUUID()
+            val expiresAt = Instant.now().plusSeconds(180).truncatedTo(ChronoUnit.SECONDS)
+            val settlementId = insertSettlement(trip.tripId, trip.adminId, token, expiresAt)
+            val executor = Executors.newSingleThreadExecutor()
+
+            // when
+            // 만료 정리와 같은 순서(정산 행 잠금, 논리 삭제)를 다른 연결에서 실행하고 연장이 행 잠금을 기다리는 동안 커밋합니다.
+            val failure =
+                try {
+                    val future =
+                        dataSource.connection.use { connection ->
+                            connection.autoCommit = false
+                            connection.createStatement().use { it.execute("SELECT id FROM settlement WHERE id = $settlementId FOR UPDATE") }
+                            val future =
+                                executor.submit(
+                                    Callable {
+                                        extendSettlementPreparationLockUseCase.extend(
+                                            trip.adminMemberId,
+                                            trip.tripId,
+                                            settlementId,
+                                            token,
+                                        )
+                                    },
+                                )
+                            awaitLockWait()
+                            connection.createStatement().use {
+                                it.executeUpdate("UPDATE settlement SET deleted_at = now(), updated_at = now() WHERE id = $settlementId")
+                            }
+                            connection.commit()
+                            future
+                        }
+                    shouldThrow<ExecutionException> { future.get(20, TimeUnit.SECONDS) }.cause as BusinessException
+                } finally {
+                    executor.shutdownNow()
+                }
+
+            // then
+            assertSoftly {
+                failure.errorCode shouldBe SettlementErrorCode.PREPARATION_INVALID
+                findSettlement(settlementId)["preparation_lock_expires_at"] shouldBe Timestamp.from(expiresAt)
+            }
+        }
+    }
+
+    private fun awaitLockWait() {
+        val deadline = Instant.now().plusSeconds(10)
+        while (jdbc.queryForObject("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'", Long::class.java) == 0L) {
+            check(Instant.now().isBefore(deadline)) { "행 잠금을 기다리는 요청이 없습니다." }
+            Thread.sleep(20)
         }
     }
 
