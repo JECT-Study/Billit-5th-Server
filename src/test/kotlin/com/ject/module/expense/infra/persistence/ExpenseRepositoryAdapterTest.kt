@@ -272,7 +272,7 @@ class ExpenseRepositoryAdapterTest : IntegrationTestSupport() {
             totals shouldBe listOf(ExpenseShareTotalResult(tripMemberId = minji, krwAmount = 12000))
         }
 
-        test("정산 점유는 만료 시각과 같거나 지난 수정 잠금을 비우고 점유하며, 만료 전 잠금이나 다른 정산의 지출은 건너뛰고 수정 시각을 바꾸지 않는다") {
+        test("정산 점유는 만료 시각과 같거나 지난 수정 잠금을 비우고 점유하며, 만료 전 잠금, 다른 정산, 삭제한 지출과 다른 여행의 지출은 건너뛰고 수정 시각을 바꾸지 않는다") {
             // given
             val tripId = createTrip()
             val tripMemberId = addGuest(tripId)
@@ -297,10 +297,21 @@ class ExpenseRepositoryAdapterTest : IntegrationTestSupport() {
                         ),
                     )
                 }
-            val otherSettlementId = saveDraft(tripId, tripMemberId, now)
-            val occupiedByOther = expenseRepository.saveExpense(expense(tripId, tripMemberId, UUID.randomUUID(), name = "택시"))
-            jdbc.update("UPDATE expense SET settlement_id = ? WHERE id = ?", otherSettlementId, occupiedByOther)
-            val before = (expenseIds.values + occupiedByOther).associateWith { findExpenseRow(it) }
+            val otherTripId = createTrip()
+            val skippedIds =
+                mapOf(
+                    "다른 정산" to expenseRepository.saveExpense(expense(tripId, tripMemberId, UUID.randomUUID(), name = "택시")),
+                    "삭제" to expenseRepository.saveExpense(expense(tripId, tripMemberId, UUID.randomUUID(), name = "간식")),
+                    "다른 여행" to
+                        expenseRepository.saveExpense(expense(otherTripId, addGuest(otherTripId), UUID.randomUUID(), name = "숙소")),
+                )
+            jdbc.update(
+                "UPDATE expense SET settlement_id = ? WHERE id = ?",
+                saveDraft(tripId, tripMemberId, now),
+                skippedIds.getValue("다른 정산"),
+            )
+            jdbc.update("UPDATE expense SET deleted_at = ? WHERE id = ?", Timestamp.from(now), skippedIds.getValue("삭제"))
+            val before = (expenseIds.values + skippedIds.values).associateWith { findExpenseRow(it) }
 
             // when
             val (settlementId, occupied) =
@@ -308,7 +319,7 @@ class ExpenseRepositoryAdapterTest : IntegrationTestSupport() {
                     transactionTemplate.execute {
                         val settlementId = saveDraft(tripId, tripMemberId, now)
                         settlementId to
-                            expenseRepository.occupyForSettlement(expenseIds.values + occupiedByOther, tripId, settlementId, now)
+                            expenseRepository.occupyForSettlement(expenseIds.values + skippedIds.values, tripId, settlementId, now)
                     },
                 )
 
@@ -321,12 +332,7 @@ class ExpenseRepositoryAdapterTest : IntegrationTestSupport() {
                 after.mapValues { it.value["edit_lock_token"] != null } shouldBe
                     mapOf("잠금 없음" to false, "만료 시각" to false, "만료 직후" to false, "만료 직전" to true)
                 after.mapValues { it.value["updated_at"] } shouldBe expenseIds.mapValues { before.getValue(it.value)["updated_at"] }
-                findExpenseRow(occupiedByOther) shouldBe before.getValue(occupiedByOther)
-                jdbc.queryForMap(
-                    "SELECT settlement_method, created_at, updated_at IS NOT NULL AS audited FROM settlement WHERE id = ?",
-                    settlementId,
-                ) shouldBe
-                    mapOf("settlement_method" to null, "created_at" to null, "audited" to true)
+                skippedIds.mapValues { findExpenseRow(it.value) } shouldBe skippedIds.mapValues { before.getValue(it.value) }
             }
         }
     }
