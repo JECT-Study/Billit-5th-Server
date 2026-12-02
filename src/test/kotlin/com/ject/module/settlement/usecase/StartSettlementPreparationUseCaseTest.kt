@@ -242,7 +242,59 @@ class StartSettlementPreparationUseCaseTest : IntegrationTestSupport() {
             }
         }
 
-        test("전체 선택 대상에 수정 중인 지출이 있으면 409, 대상이 없거나 시작일이 종료일보다 뒤면 400으로 거절한다") {
+        test("전체 선택은 수정 중인 지출을 대상에서 빼고, 만료된 수정 잠금이 있는 지출은 잠금을 비우고 점유한다") {
+            // given
+            val trip = createTrip()
+            val available = insertExpense(trip)
+            val editing = insertExpense(trip, lock = Lock(trip.recorderId, UUID.randomUUID(), Instant.now().plusSeconds(60)))
+            val expiredLock = insertExpense(trip, lock = Lock(trip.recorderId, UUID.randomUUID(), Instant.now().minusSeconds(1)))
+
+            // when
+            val preparation =
+                startSettlementPreparationUseCase.start(
+                    trip.adminMemberId,
+                    trip.tripId,
+                    StartSettlementPreparationCommand.Filter(null, null, emptyList()),
+                )
+
+            // then
+            assertSoftly {
+                preparation.expenseIds shouldBe listOf(available, expiredLock).sorted()
+                findExpense(expiredLock)["settlement_id"] shouldBe preparation.settlementId
+                findExpense(expiredLock)["edit_lock_token"] shouldBe null
+                findExpense(editing)["settlement_id"] shouldBe null
+                (findExpense(editing)["edit_lock_token"] != null) shouldBe true
+            }
+        }
+
+        test("전체 선택 대상이 513개이면 400으로 거절하고 정산을 만들지 않는다") {
+            // given
+            val trip = createTrip()
+            insertExpenses(trip, SettlementPreparationResult.MAX_EXPENSE_COUNT + 1)
+
+            // when
+            val failure =
+                shouldThrow<BusinessException> {
+                    startSettlementPreparationUseCase.start(
+                        trip.adminMemberId,
+                        trip.tripId,
+                        StartSettlementPreparationCommand.Filter(null, null, emptyList()),
+                    )
+                }
+
+            // then
+            assertSoftly {
+                failure.errorCode shouldBe CommonErrorCode.INVALID_REQUEST
+                countSettlements(trip.tripId) shouldBe 0
+                jdbc.queryForObject(
+                    "SELECT count(*) FROM expense WHERE trip_id = ? AND settlement_id IS NOT NULL",
+                    Long::class.java,
+                    trip.tripId,
+                ) shouldBe 0L
+            }
+        }
+
+        test("전체 선택 대상이 없거나 시작일이 종료일보다 뒤면 400으로 거절한다") {
             // given
             val trip = createTrip()
             val available = insertExpense(trip, paidDate = "2026-11-05")
@@ -253,7 +305,7 @@ class StartSettlementPreparationUseCaseTest : IntegrationTestSupport() {
             // when
             val failures =
                 mapOf(
-                    "수정 중인 지출 포함" to StartSettlementPreparationCommand.Filter(null, null, emptyList()),
+                    "수정 중인 지출만 남음" to StartSettlementPreparationCommand.Filter(null, null, listOf(available)),
                     "모두 제외" to StartSettlementPreparationCommand.Filter(null, null, listOf(available, locked)),
                     "기간 안의 지출 없음" to StartSettlementPreparationCommand.Filter(day("2026-11-10"), null, emptyList()),
                     "시작일이 종료일보다 뒤" to StartSettlementPreparationCommand.Filter(day("2026-11-06"), day("2026-11-05"), emptyList()),
@@ -271,7 +323,7 @@ class StartSettlementPreparationUseCaseTest : IntegrationTestSupport() {
             assertSoftly {
                 failures shouldBe
                     mapOf(
-                        "수정 중인 지출 포함" to SettlementErrorCode.EXPENSE_UNAVAILABLE,
+                        "수정 중인 지출만 남음" to CommonErrorCode.INVALID_REQUEST,
                         "모두 제외" to CommonErrorCode.INVALID_REQUEST,
                         "기간 안의 지출 없음" to CommonErrorCode.INVALID_REQUEST,
                         "시작일이 종료일보다 뒤" to CommonErrorCode.INVALID_REQUEST,

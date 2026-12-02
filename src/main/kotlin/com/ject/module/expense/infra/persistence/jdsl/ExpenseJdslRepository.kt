@@ -8,6 +8,7 @@ import com.linecorp.kotlinjdsl.render.jpql.JpqlRenderContext
 import com.linecorp.kotlinjdsl.support.hibernate.extension.createQuery
 import jakarta.persistence.EntityManager
 import org.springframework.stereotype.Repository
+import java.time.Instant
 import java.time.LocalDate
 
 @Repository
@@ -57,13 +58,19 @@ class ExpenseJdslRepository(
         tripId: Long,
         fromDate: LocalDate?,
         toDate: LocalDate?,
+        now: Instant,
     ): List<Long> {
         val query =
             jpql {
                 select(path(Expense::id))
                     .from(entity(Expense::class))
-                    .where(and(expenseCondition(tripId, fromDate, toDate), path(Expense::settlementId).isNull()))
-                    .orderBy(path(Expense::id).asc())
+                    .where(
+                        and(
+                            expenseCondition(tripId, fromDate, toDate),
+                            path(Expense::settlementId).isNull(),
+                            or(path(Expense::editLockExpiresAt).isNull(), path(Expense::editLockExpiresAt).lessThanOrEqualTo(now)),
+                        ),
+                    ).orderBy(path(Expense::id).asc())
             }
 
         return entityManager.createQuery(query, jpqlRenderContext).resultList.map { checkNotNull(it) }
