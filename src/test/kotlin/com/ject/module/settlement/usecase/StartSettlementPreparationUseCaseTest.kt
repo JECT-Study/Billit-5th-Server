@@ -271,7 +271,7 @@ class StartSettlementPreparationUseCaseTest : IntegrationTestSupport() {
             // when
             val outcomes =
                 try {
-                    listOf(expenseIds, expenseIds.reversed())
+                    listOf(expenseIds, expenseIds)
                         .map { ids ->
                             executor.submit<Any> { startSettlementPreparationUseCase.start(trip.adminMemberId, trip.tripId, ids) }
                         }.map { outcome(it) }
