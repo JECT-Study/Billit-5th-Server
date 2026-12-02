@@ -18,6 +18,19 @@ interface SettlementJpaRepository : JpaRepository<Settlement, Long> {
         @Param("id") id: Long,
     ): Settlement?
 
+    @Query(
+        """
+        SELECT s.id FROM Settlement s
+        WHERE s.tripId = :tripId AND s.status = :status AND s.deletedAt IS NULL AND s.preparationLockExpiresAt <= :now
+        ORDER BY s.id
+        """,
+    )
+    fun findExpiredPreparationIds(
+        @Param("tripId") tripId: Long,
+        @Param("status") status: SettlementStatus,
+        @Param("now") now: Instant,
+    ): List<Long>
+
     @Modifying(clearAutomatically = true)
     @Query("UPDATE Settlement s SET s.preparationLockExpiresAt = :expiresAt WHERE s.id = :id")
     fun updatePreparationLockExpiresAt(

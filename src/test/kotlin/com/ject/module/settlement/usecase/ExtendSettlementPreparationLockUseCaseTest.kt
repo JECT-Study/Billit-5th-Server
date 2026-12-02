@@ -186,7 +186,7 @@ class ExtendSettlementPreparationLockUseCaseTest : IntegrationTestSupport() {
                                         )
                                     },
                                 )
-                            awaitLockWait()
+                            awaitLockWaiters(connection)
                             connection.createStatement().use {
                                 it.executeUpdate("UPDATE settlement SET deleted_at = now(), updated_at = now() WHERE id = $settlementId")
                             }
@@ -203,14 +203,6 @@ class ExtendSettlementPreparationLockUseCaseTest : IntegrationTestSupport() {
                 failure.errorCode shouldBe SettlementErrorCode.PREPARATION_INVALID
                 findSettlement(settlementId)["preparation_lock_expires_at"] shouldBe Timestamp.from(expiresAt)
             }
-        }
-    }
-
-    private fun awaitLockWait() {
-        val deadline = Instant.now().plusSeconds(10)
-        while (jdbc.queryForObject("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'", Long::class.java) == 0L) {
-            check(Instant.now().isBefore(deadline)) { "행 잠금을 기다리는 요청이 없습니다." }
-            Thread.sleep(20)
         }
     }
 

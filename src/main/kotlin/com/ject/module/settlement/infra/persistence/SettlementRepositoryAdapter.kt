@@ -18,6 +18,11 @@ class SettlementRepositoryAdapter(
 
     override fun findSettlementForUpdate(settlementId: Long): Settlement? = settlementJpaRepository.findByIdForUpdate(settlementId)
 
+    override fun findExpiredPreparationIds(
+        tripId: Long,
+        now: Instant,
+    ): List<Long> = settlementJpaRepository.findExpiredPreparationIds(tripId, SettlementStatus.DRAFT, now)
+
     override fun extendPreparationLock(
         settlementId: Long,
         expiresAt: Instant,
