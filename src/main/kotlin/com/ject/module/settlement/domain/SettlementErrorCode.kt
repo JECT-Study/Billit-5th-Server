@@ -7,6 +7,7 @@ enum class SettlementErrorCode(
     override val message: String,
 ) : ErrorCode {
     EXPENSE_UNAVAILABLE(409, "수정 중이거나 다른 정산에 포함된 지출이 있습니다. 지출을 다시 선택해주세요."),
+    PREPARATION_INVALID(409, "정산 준비 시간이 지났거나 취소된 정산입니다. 정산을 다시 시작해주세요."),
     ;
 
     override val code: String = "SETTLEMENT_$name"

@@ -19,6 +19,11 @@ interface ExpenseJpaRepository : JpaRepository<Expense, Long> {
 
     fun existsByTripIdAndDeletedAtIsNull(tripId: Long): Boolean
 
+    @Query("SELECT e.id FROM Expense e WHERE e.settlementId = :settlementId ORDER BY e.id")
+    fun findIdsBySettlementId(
+        @Param("settlementId") settlementId: Long,
+    ): List<Long>
+
     @Modifying(clearAutomatically = true)
     @Query(
         """
