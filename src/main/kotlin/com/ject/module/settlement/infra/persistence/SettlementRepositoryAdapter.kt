@@ -2,6 +2,7 @@ package com.ject.module.settlement.infra.persistence
 
 import com.ject.module.settlement.domain.Settlement
 import com.ject.module.settlement.domain.SettlementRepository
+import com.ject.module.settlement.domain.SettlementStatus
 import com.ject.module.settlement.infra.persistence.jpa.SettlementJpaRepository
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Repository
@@ -22,5 +23,15 @@ class SettlementRepositoryAdapter(
         expiresAt: Instant,
     ) {
         settlementJpaRepository.updatePreparationLockExpiresAt(settlementId, expiresAt)
+    }
+
+    override fun deletePreparation(
+        settlementId: Long,
+        now: Instant,
+    ) {
+        // 호출하는 쪽이 행을 잠그고 확인했으므로 0건이면 확인과 쓰기가 어긋난 것입니다. 예외로 지출 점유 해제까지 롤백합니다.
+        check(
+            settlementJpaRepository.deletePreparation(settlementId, now, SettlementStatus.DRAFT) == 1,
+        ) { "삭제할 준비 정산이 없습니다: $settlementId" }
     }
 }

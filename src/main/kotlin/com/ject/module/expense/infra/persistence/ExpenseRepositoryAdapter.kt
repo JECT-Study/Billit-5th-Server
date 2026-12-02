@@ -175,6 +175,11 @@ class ExpenseRepositoryAdapter(
         now: Instant,
     ): Int = expenseJpaRepository.occupyForSettlement(expenseIds, tripId, settlementId, now)
 
+    override fun releaseSettlementOccupation(
+        settlementId: Long,
+        tripId: Long,
+    ): Int = expenseJpaRepository.releaseSettlementOccupation(settlementId, tripId)
+
     companion object {
         private const val IDEMPOTENCY_KEY_UNIQUE_CONSTRAINT = "uq_expense_idempotency_key"
     }
