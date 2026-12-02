@@ -1,6 +1,7 @@
 package com.ject.module.settlement.infra.persistence.jpa
 
 import com.ject.module.settlement.domain.Settlement
+import com.ject.module.settlement.domain.SettlementStatus
 import jakarta.persistence.LockModeType
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Lock
@@ -26,9 +27,13 @@ interface SettlementJpaRepository : JpaRepository<Settlement, Long> {
 
     /** 벌크 UPDATE는 Auditing을 거치지 않으므로 수정 시각도 이 쿼리에서 바꿉니다. */
     @Modifying(clearAutomatically = true)
-    @Query("UPDATE Settlement s SET s.deletedAt = :now, s.updatedAt = :now WHERE s.id = :id")
+    @Query(
+        "UPDATE Settlement s SET s.deletedAt = :now, s.updatedAt = :now " +
+            "WHERE s.id = :id AND s.deletedAt IS NULL AND s.status = :status",
+    )
     fun deletePreparation(
         @Param("id") id: Long,
         @Param("now") now: Instant,
+        @Param("status") status: SettlementStatus,
     ): Int
 }

@@ -111,9 +111,12 @@ class CancelSettlementPreparationUseCaseTest : IntegrationTestSupport() {
             val cases =
                 mapOf(
                     "발행됨" to insertSettlement(trip.tripId, trip.adminId, token, valid, status = "IN_PROGRESS"),
+                    "정산 완료" to insertSettlement(trip.tripId, trip.adminId, token, valid, status = "COMPLETED"),
+                    "발행 뒤 취소" to insertSettlement(trip.tripId, trip.adminId, token, valid, status = "CANCELED"),
                     "토큰이 다름" to insertSettlement(trip.tripId, trip.adminId, UUID.randomUUID(), valid),
                     "관리자를 넘기기 전 다른 참여자가 시작함" to insertSettlement(trip.tripId, trip.recorderId, token, valid),
                     "토큰이 다른 삭제된 준비" to insertSettlement(trip.tripId, trip.adminId, UUID.randomUUID(), valid, deleted = true),
+                    "다른 참여자가 시작한 같은 토큰의 삭제된 준비" to insertSettlement(trip.tripId, trip.recorderId, token, valid, deleted = true),
                 )
             val expenseIds = cases.mapValues { (_, settlementId) -> insertExpense(trip, settlementId) }
             val before = cases.mapValues { (_, id) -> findSettlement(id) }
