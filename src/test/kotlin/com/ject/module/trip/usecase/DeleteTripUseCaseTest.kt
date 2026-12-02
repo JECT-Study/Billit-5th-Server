@@ -121,7 +121,7 @@ class DeleteTripUseCaseTest : IntegrationTestSupport() {
             findDeletedAt(trip.tripId) shouldNotBe null
         }
 
-        test("여행 삭제와 정산 준비 시작이 동시에 들어오면 정산이 남은 여행은 삭제되지 않는다") {
+        test("지출이 남은 여행에 삭제와 정산 준비를 동시에 요청하면 정산 준비는 성공하고 여행은 삭제되지 않는다") {
             repeat(REPEAT_COUNT) {
                 // given
                 val trip = confirmedTrip()
