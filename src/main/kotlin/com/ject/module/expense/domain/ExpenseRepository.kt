@@ -39,6 +39,14 @@ interface ExpenseRepository {
     fun findShareAmounts(expenseId: Long): List<ExpenseShareAmount>
 
     /**
+     * [tripMemberIds]의 여행 참여자마다 원화 부담액을 더한 합계를 조회합니다. 다른 업무가 참여자의 누적 부담액을 보여 줄 때 씁니다.
+     *
+     * - 삭제된 지출의 부담액은 더하지 않습니다. 결제 날짜와 정산 여부로는 제한하지 않습니다.
+     * - 삭제되지 않은 지출의 부담액 행이 없는 참여자는 결과에서 빠지며 순서는 보장하지 않습니다. 빈 묶음을 넘기면 빈 목록을 반환합니다. 호출하는 쪽은 결과에 없는 참여자의 합계를 0원으로 봅니다.
+     */
+    fun findShareTotals(tripMemberIds: Collection<Long>): List<ExpenseShareTotalResult>
+
+    /**
      * 여행의 삭제되지 않은 지출을 결제 날짜의 역순, 같으면 지출 ID의 역순으로 [offset]부터 [limit]개 조회합니다.
      *
      * 결제 날짜가 [fromDate]부터 [toDate]까지(양 끝 포함)인 지출만 조회하며, 날짜가 `null`이면 그 경계를 두지 않습니다.

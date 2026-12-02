@@ -49,6 +49,7 @@ class TripJdslRepository(
                             ),
                         ).asSubquery(),
                     path(Trip::status),
+                    me(TripMember::id),
                     me(TripMember::role),
                 ).from(entity(Trip::class), join(me).on(me(TripMember::tripId).equal(path(Trip::id))))
                     .where(myTripCondition(me, memberId, filter, today))

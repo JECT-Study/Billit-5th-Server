@@ -7,12 +7,15 @@ import com.ject.module.expense.domain.ExpenseCalculation
 import com.ject.module.expense.domain.ExpenseCurrency
 import com.ject.module.expense.domain.ExpenseIdempotencyKeyDuplicatedException
 import com.ject.module.expense.domain.ExpenseRepository
+import com.ject.module.expense.domain.ExpenseShareAmount
+import com.ject.module.expense.domain.ExpenseShareTotalResult
 import com.ject.module.expense.domain.PaymentMethod
 import com.ject.module.expense.domain.RateSource
 import com.ject.module.expense.domain.SplitType
 import com.ject.support.IntegrationTestSupport
 import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.dao.DataIntegrityViolationException
@@ -35,7 +38,9 @@ class ExpenseRepositoryAdapterTest : IntegrationTestSupport() {
     init {
         afterEach {
             tripIds.forEach { id ->
+                jdbc.update("DELETE FROM expense_share_amount WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM expense WHERE trip_id = ?", id)
+                jdbc.update("DELETE FROM settlement WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM trip_member WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM trip WHERE id = ?", id)
             }
@@ -174,6 +179,92 @@ class ExpenseRepositoryAdapterTest : IntegrationTestSupport() {
                     mapOf("만료 시각" to expiresAt, "만료 직후" to expiresAt.plusMillis(1))
             }
         }
+
+        test("참여자별 원화 부담액 합계는 삭제한 지출을 빼고 더하며, 요청하지 않은 참여자와 부담액이 없는 참여자는 결과에 넣지 않는다") {
+            // given
+            val tripId = createTrip()
+            val minji = addGuest(tripId, "민지")
+            val jihun = addGuest(tripId, "지훈")
+            val notRequested = addGuest(tripId, "서연")
+            val withoutShare = addGuest(tripId, "하준")
+            val onlyInDeleted = addGuest(tripId, "도윤")
+            val meal = expenseRepository.saveExpense(expense(tripId, minji, UUID.randomUUID(), name = "식사"))
+            val taxi =
+                expenseRepository.saveExpense(
+                    expense(
+                        tripId,
+                        minji,
+                        UUID.randomUUID(),
+                        name = "택시",
+                        currency = ExpenseCurrency.USD,
+                        amount = 1000,
+                        exchangeRate = BigDecimal("1380.55"),
+                        krwAmount = 13806,
+                    ),
+                )
+            val deleted = expenseRepository.saveExpense(expense(tripId, minji, UUID.randomUUID(), name = "숙소"))
+            // 식사와 숙소는 12,000원, 택시는 10.00달러(13,806원)를 나눕니다. 민지는 식사 4,000원, 택시 3.34달러(4,611원)와 삭제할 숙소 6,000원을 부담합니다.
+            expenseRepository.saveShareAmounts(
+                listOf(
+                    shareAmount(tripId, meal, minji, krwAmount = 4000),
+                    shareAmount(tripId, meal, jihun, krwAmount = 8000),
+                    shareAmount(tripId, taxi, minji, amount = 334, krwAmount = 4611),
+                    shareAmount(tripId, taxi, notRequested, amount = 666, krwAmount = 9195),
+                    shareAmount(tripId, deleted, minji, krwAmount = 6000),
+                    shareAmount(tripId, deleted, onlyInDeleted, krwAmount = 6000),
+                ),
+            )
+            transactionTemplate.execute {
+                expenseRepository.deleteExpenseIfUnlocked(expenseId = deleted, tripId = tripId, now = Instant.parse("2026-11-06T00:00:00Z"))
+            }
+
+            // when
+            val totals = expenseRepository.findShareTotals(listOf(minji, jihun, withoutShare, onlyInDeleted))
+
+            // then
+            assertSoftly {
+                // 지출을 삭제해도 부담액 행은 남아 있습니다.
+                countShareAmounts(deleted) shouldBe 2
+                totals shouldContainExactlyInAnyOrder
+                    listOf(
+                        ExpenseShareTotalResult(tripMemberId = minji, krwAmount = 8611),
+                        ExpenseShareTotalResult(tripMemberId = jihun, krwAmount = 8000),
+                    )
+            }
+        }
+
+        test("정산 중이거나 정산을 완료한 지출의 부담액도 참여자별 원화 부담액 합계에 더한다") {
+            // given
+            val tripId = createTrip()
+            val minji = addGuest(tripId, "민지")
+            val inProgress = insertSettlement(tripId, status = "IN_PROGRESS")
+            val completed = insertSettlement(tripId, status = "COMPLETED")
+            val unsettled =
+                expenseRepository.saveExpense(
+                    expense(tripId, minji, UUID.randomUUID(), name = "식사", amount = 2000, krwAmount = 2000),
+                )
+            val inProgressExpense =
+                expenseRepository.saveExpense(
+                    expense(tripId, minji, UUID.randomUUID(), name = "택시", amount = 4000, krwAmount = 4000, settlementId = inProgress),
+                )
+            val completedExpense =
+                expenseRepository.saveExpense(
+                    expense(tripId, minji, UUID.randomUUID(), name = "숙소", amount = 6000, krwAmount = 6000, settlementId = completed),
+                )
+            expenseRepository.saveShareAmounts(
+                listOf(
+                    shareAmount(tripId, unsettled, minji, krwAmount = 2000),
+                    shareAmount(tripId, inProgressExpense, minji, krwAmount = 4000),
+                    shareAmount(tripId, completedExpense, minji, krwAmount = 6000),
+                ),
+            )
+
+            // when
+            val totals = expenseRepository.findShareTotals(listOf(minji))
+
+            // then
+            totals shouldBe listOf(ExpenseShareTotalResult(tripMemberId = minji, krwAmount = 12000))
+        }
     }
 
     /** 테스트가 끝나면 지웁니다. 지출의 외래 키를 채우려고 여행 생성 API 대신 DB에 바로 넣습니다. */
@@ -194,13 +285,45 @@ class ExpenseRepositoryAdapterTest : IntegrationTestSupport() {
         return id
     }
 
-    private fun addGuest(tripId: Long): Long =
+    private fun addGuest(
+        tripId: Long,
+        tripNickname: String = "서연",
+    ): Long =
         checkNotNull(
             jdbc.queryForObject(
                 "INSERT INTO trip_member (trip_id, trip_nickname, role, status, created_at, updated_at) " +
-                    "VALUES (?, '서연', 'MEMBER', 'GUEST', now(), now()) RETURNING id",
+                    "VALUES (?, ?, 'MEMBER', 'GUEST', now(), now()) RETURNING id",
                 Long::class.java,
                 tripId,
+                tripNickname,
+            ),
+        )
+
+    /** [amount]를 주지 않으면 원화 지출의 부담액이라 결제 통화 금액과 원화 금액이 같습니다. */
+    private fun shareAmount(
+        tripId: Long,
+        expenseId: Long,
+        tripMemberId: Long,
+        krwAmount: Long,
+        amount: Long = krwAmount,
+    ): ExpenseShareAmount =
+        ExpenseShareAmount(expenseId = expenseId, tripMemberId = tripMemberId, tripId = tripId, amount = amount, krwAmount = krwAmount)
+
+    private fun countShareAmounts(expenseId: Long): Int =
+        checkNotNull(jdbc.queryForObject("SELECT count(*) FROM expense_share_amount WHERE expense_id = ?", Int::class.java, expenseId))
+
+    /** 정산 업무가 아직 없어 [status] 상태의 정산을 DB에 바로 넣습니다. */
+    private fun insertSettlement(
+        tripId: Long,
+        status: String,
+    ): Long =
+        checkNotNull(
+            jdbc.queryForObject(
+                "INSERT INTO settlement (trip_id, settlement_method, status, created_at, updated_at) " +
+                    "VALUES (?, 'SINGLE_CURRENCY', ?::settlement_status, now(), now()) RETURNING id",
+                Long::class.java,
+                tripId,
+                status,
             ),
         )
 
@@ -212,29 +335,34 @@ class ExpenseRepositoryAdapterTest : IntegrationTestSupport() {
         name: String,
         lockToken: UUID? = null,
         lockExpiresAt: Instant? = null,
+        currency: ExpenseCurrency = ExpenseCurrency.KRW,
+        amount: Long = 12000,
+        exchangeRate: BigDecimal = BigDecimal.ONE,
+        krwAmount: Long = 12000,
+        settlementId: Long? = null,
     ): Expense =
         Expense(
             tripId = tripId,
             idempotencyKey = idempotencyKey,
             name = name,
             splitType = SplitType.EQUAL,
-            originalAmount = 12000,
+            originalAmount = amount,
             discountAmount = 0,
-            amount = 12000,
-            currency = ExpenseCurrency.KRW,
+            amount = amount,
+            currency = currency,
             paidDate = LocalDate.parse("2026-11-05"),
             payerTripMemberId = tripMemberId,
             createdByTripMemberId = tripMemberId,
             paymentMethod = PaymentMethod.CARD,
-            exchangeRate = BigDecimal.ONE,
+            exchangeRate = exchangeRate,
             exchangeRateSource = RateSource.MANUAL,
             exchangeRateProvider = null,
             exchangeRateBaseDate = null,
-            krwAmount = 12000,
+            krwAmount = krwAmount,
             editLockOwnerTripMemberId = if (lockToken == null) null else tripMemberId,
             editLockExpiresAt = lockExpiresAt,
             editLockToken = lockToken,
-            settlementId = null,
+            settlementId = settlementId,
         )
 
     /** 지출명과 금액만 바꾸는 수정 입력입니다. */
