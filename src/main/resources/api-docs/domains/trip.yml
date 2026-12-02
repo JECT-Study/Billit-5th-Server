@@ -1318,7 +1318,7 @@ components:
         myShareAmountKrw:
           allOf:
           - "$ref": "../common/components.yml#/schemas/DecimalString"
-          description: 요청자의 누적 부담액. 여행 전체의 지출 합계가 아니라 요청한 회원이 부담한 금액을 원화로 나타낸 값입니다. 삭제한 지출의 부담액은 더하지 않으며, 부담한 지출이 없으면 0.00입니다.
+          description: 요청자의 누적 부담액. 여행 전체의 지출 합계가 아니라 요청한 회원이 부담한 금액을 원화로 나타낸 값입니다. 정산 여부와 관계없이 삭제하지 않은 지출의 부담액을 모두 합산하며, 부담한 지출이 없으면 0.00입니다.
           example: '45200.00'
     TripDetail:
       type: object
@@ -1560,7 +1560,7 @@ components:
         shareAmountKrw:
           allOf:
           - "$ref": "../common/components.yml#/schemas/DecimalString"
-          description: 참여자별 누적 부담액. 각 지출에 등록한 환율로 원화로 환산해 합산하며, 지출 날짜 필터와 관계없이 여행 전체 기간을 기준으로 합니다. 삭제한 지출의 부담액은 더하지 않으며, 나간 회원과 탈퇴 회원에게도 그 참여자가 부담한 금액을 담습니다. 부담한 지출이 없으면 0.00입니다.
+          description: 참여자별 누적 부담액. 각 지출에 등록한 환율로 원화로 환산해 합산하며, 지출 날짜 필터와 관계없이 여행 전체 기간을 기준으로 합니다. 정산 여부와 관계없이 삭제하지 않은 지출의 부담액을 모두 합산하며, 나간 회원과 탈퇴 회원에게도 그 참여자가 부담한 금액을 담습니다. 부담한 지출이 없으면 0.00입니다.
           example: '45200.00'
     Invitation:
       type: object
