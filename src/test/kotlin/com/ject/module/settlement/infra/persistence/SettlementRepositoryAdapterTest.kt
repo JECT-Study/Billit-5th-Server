@@ -6,6 +6,7 @@ import com.ject.module.settlement.domain.SettlementStatus
 import com.ject.support.IntegrationTestSupport
 import io.kotest.matchers.shouldBe
 import org.springframework.beans.factory.annotation.Autowired
+import java.sql.Timestamp
 import java.time.Instant
 import java.util.UUID
 
@@ -25,18 +26,21 @@ class SettlementRepositoryAdapterTest : IntegrationTestSupport() {
             tripIds.clear()
         }
 
-        test("정산 준비를 저장하면 정산 방식과 발행 시각은 비워 두고 수정 시각을 기록한다") {
+        test("정산 준비를 저장하면 준비 소유자, 토큰과 만료 시각을 기록하고 정산 방식, 발행 시각과 삭제 시각은 비워 두며 수정 시각을 기록한다") {
             // given
             val tripId = createTrip()
+            val ownerTripMemberId = addGuest(tripId)
+            val lockToken = UUID.randomUUID()
+            val expiresAt = Instant.parse("2026-11-05T03:15:00Z")
             val draft =
                 Settlement(
                     tripId = tripId,
                     settlementMethod = null,
                     settlementCurrency = null,
                     status = SettlementStatus.DRAFT,
-                    preparationLockOwnerTripMemberId = addGuest(tripId),
-                    preparationLockToken = UUID.randomUUID(),
-                    preparationLockExpiresAt = Instant.parse("2026-11-05T03:15:00Z"),
+                    preparationLockOwnerTripMemberId = ownerTripMemberId,
+                    preparationLockToken = lockToken,
+                    preparationLockExpiresAt = expiresAt,
                 )
 
             // when
@@ -44,10 +48,20 @@ class SettlementRepositoryAdapterTest : IntegrationTestSupport() {
 
             // then
             jdbc.queryForMap(
-                "SELECT settlement_method, created_at, updated_at IS NOT NULL AS audited FROM settlement WHERE id = ?",
+                "SELECT status::text AS status, settlement_method, created_at, deleted_at, preparation_lock_owner_trip_member_id, " +
+                    "preparation_lock_token, preparation_lock_expires_at, updated_at IS NOT NULL AS audited FROM settlement WHERE id = ?",
                 settlementId,
             ) shouldBe
-                mapOf("settlement_method" to null, "created_at" to null, "audited" to true)
+                mapOf(
+                    "status" to "DRAFT",
+                    "settlement_method" to null,
+                    "created_at" to null,
+                    "deleted_at" to null,
+                    "preparation_lock_owner_trip_member_id" to ownerTripMemberId,
+                    "preparation_lock_token" to lockToken,
+                    "preparation_lock_expires_at" to Timestamp.from(expiresAt),
+                    "audited" to true,
+                )
         }
     }
 
