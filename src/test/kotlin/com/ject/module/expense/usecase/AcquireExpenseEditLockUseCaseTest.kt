@@ -361,11 +361,48 @@ class AcquireExpenseEditLockUseCaseTest : IntegrationTestSupport() {
                 findLock(expenseId)["edit_lock_token"] shouldBe null
             }
         }
+        test("같은 만료 준비에 묶인 두 지출의 잠금을 동시에 걸면 먼저 정리한 요청 뒤에 온 요청도 잠금을 건다") {
+            // given
+            val trip = createTrip()
+            val settlementId = insertPreparation(trip, Instant.now().minusSeconds(1))
+            val expenseIds = List(2) { insertExpense(trip, settlementId = settlementId) }
+            val executor = Executors.newFixedThreadPool(2)
+
+            // when
+            // 두 요청이 모두 정산 행 잠금을 기다리게 한 뒤 풀어서, 뒤에 잠근 요청이 이미 정리된 준비를 보게 합니다.
+            val locks =
+                try {
+                    val futures =
+                        dataSource.connection.use { connection ->
+                            connection.autoCommit = false
+                            connection.createStatement().use { it.execute("SELECT id FROM settlement WHERE id = $settlementId FOR UPDATE") }
+                            val futures =
+                                expenseIds.map { expenseId ->
+                                    executor.submit(
+                                        Callable { acquireExpenseEditLockUseCase.acquire(trip.recorderMemberId, trip.tripId, expenseId) },
+                                    )
+                                }
+                            awaitLockWait(waiters = 2)
+                            connection.commit()
+                            futures
+                        }
+                    futures.map { it.get(20, TimeUnit.SECONDS) }
+                } finally {
+                    executor.shutdownNow()
+                }
+
+            // then
+            assertSoftly {
+                expenseIds.map { findLock(it)["edit_lock_token"] } shouldBe locks.map { it.lockToken }
+                expenseIds.map { findSettlementId(it) } shouldBe listOf(null, null)
+                (findPreparationDeletedAt(settlementId) != null) shouldBe true
+            }
+        }
     }
 
-    private fun awaitLockWait() {
+    private fun awaitLockWait(waiters: Long = 1) {
         val deadline = Instant.now().plusSeconds(10)
-        while (jdbc.queryForObject("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'", Long::class.java) == 0L) {
+        while (jdbc.queryForObject("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'", Long::class.java)!! < waiters) {
             check(Instant.now().isBefore(deadline)) { "행 잠금을 기다리는 요청이 없습니다." }
             Thread.sleep(20)
         }
