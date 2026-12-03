@@ -40,8 +40,8 @@ Micrometer 지표를 Prometheus로 노출합니다. 외부 호출 시간과 결�
 - Timer에는 사용자 요청과 일일 수집의 호출이 함께 기록됩니다. 일일 수집은 하루 한 번 최대 56회를 호출하며 실패는 수집 로그로 확인합니다.
 - `result`는 `SUCCESS`와 [실패 계약](#실패-계약)의 reason(`CONNECTION`, `TIMEOUT`, `HTTP_ERROR`, `INVALID_RESPONSE`)입니다. 제공처가 빈 목록을 반환해도 호출은 `SUCCESS`입니다.
 - Timer는 백분위 히스토그램(10ms~10s)을 노출하므로 Prometheus에서 `exchange_rate_provider_fetch_seconds_bucket`으로 p95, p99를 계산합니다.
-- 사용자에게 간 `503`은 `http.server.requests`의 `status="503"`으로 확인합니다.
-- `miss`는 외부 호출의 상한입니다. 저장한 행이 없는 날짜의 조회만 외부를 호출하며, 호출이 실패해도 `miss`로 기록합니다.
+- 사용자에게 간 환율 `503`은 `http.server.requests`의 `uri="/api/v1/reference-exchange-rates"`, `status="503"`으로 확인합니다.
+- `miss`는 사용자 요청이 일으킨 외부 호출의 상한입니다. 저장한 행이 없는 날짜의 조회만 외부를 호출하며, 호출이 실패해도 `miss`로 기록합니다. 일일 수집의 호출은 `miss`에 포함되지 않습니다.
 
 ### 외부 호출 구조를 다시 검토할 기준
 
