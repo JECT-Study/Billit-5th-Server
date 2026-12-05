@@ -100,17 +100,19 @@ spring:
 
 ## 환율 외부 연동
 
-네 프로필의 `app.exchange-rate.frankfurter.source`에서 환율 제공 기관을 설정합니다.
+네 프로필의 `app.exchange-rate.frankfurter`에서 환율 제공 기관, URL과 timeout을 설정합니다.
 
 | 설정 | 환경변수 | local, dev, prod 기본값 |
 | --- | --- | --- |
 | `source` | `EXCHANGE_RATE_SOURCE` | `ECB` |
+| `base-url` | 없음 | `https://api.frankfurter.dev` |
+| `connect-timeout`, `read-timeout` | 없음 | `1s`, `2s` |
 
 운영자가 환경변수를 변경하고 재시작하면 환율 제공 기관을 변경할 수 있습니다. Frankfurter가 지원하는 기관을 대문자로 입력하며, 해당 기관의 통화 지원 범위와 날짜별 조회 동작을 확인하고 변경합니다. 사용자가 요청마다 환율 제공 기관을 선택하지 않습니다.
 
-Frankfurter URL은 `https://api.frankfurter.dev`, 연결 타임아웃은 2초, 응답 타임아웃은 5초로 클라이언트 구성에 고정합니다.
+timeout은 결제일 기준 환율 조회와 일일 수집의 외부 호출에 함께 적용합니다. 사용자 요청은 응답을 기다리는 동안 요청 스레드를 점유합니다. 외부 호출은 재시도하지 않으므로 한 번의 호출이 외부 응답을 기다리는 시간은 최대 3초(연결 1초, 응답 2초)입니다. Frankfurter 공식 문서는 응답 시간, timeout과 SLA를 제시하지 않으므로 값은 실측으로 정했습니다. 공개 API를 캐시되지 않은 날짜로 60회 호출했을 때 응답은 p50 0.67초, 최대 0.78초였습니다. 운영 지표를 확인한 뒤 조정합니다. 지표는 [환율 연동](exchange-rate.md#지표)을 따릅니다.
 
-기준 환율 일일 수집의 실행 주기는 `app.exchange-rate.collection.cron`이며 네 프로필 모두 `0 0 3 * * *`(한국 시각 매일 03:00)입니다. 수집 대상 14일과 수집 실행권 10분은 설정이 아니라 [CollectReferenceExchangeRatesUseCase](../../src/main/kotlin/com/ject/module/exchangerate/usecase/CollectReferenceExchangeRatesUseCase.kt)에 고정합니다. 한 날짜의 수집은 통화 4개를 순서대로 조회하고 요청마다 최대 7초(연결 2초, 응답 5초)가 걸리므로 실행권 10분 안에 끝납니다. 처리 순서와 실패 처리는 [환율 설계서](https://github.com/JECT-Study/Billit-5th-Docs/blob/main/design/exchange-rate.md#기준-환율-일일-수집)를 따릅니다.
+기준 환율 일일 수집의 실행 주기는 `app.exchange-rate.collection.cron`이며 네 프로필 모두 `0 0 3 * * *`(한국 시각 매일 03:00)입니다. 수집 대상 14일과 수집 실행권 10분은 설정이 아니라 [CollectReferenceExchangeRatesUseCase](../../src/main/kotlin/com/ject/module/exchangerate/usecase/CollectReferenceExchangeRatesUseCase.kt)에 고정합니다. 한 날짜의 수집은 통화 4개를 순서대로 조회하고 요청마다 최대 3초(연결 1초, 응답 2초)가 걸리므로 실행권 10분 안에 끝납니다. 처리 순서와 실패 처리는 [환율 설계서](https://github.com/JECT-Study/Billit-5th-Docs/blob/main/design/exchange-rate.md#기준-환율-일일-수집)를 따릅니다.
 
 `test`는 외부 환경변수를 참조하지 않고 환율 제공 기관을 `ECB`로 고정합니다. 클라이언트 생성 시 외부 요청을 보내지 않습니다. 조회 계약과 실패 처리는 [환율 연동](exchange-rate.md)을 따릅니다.
 
