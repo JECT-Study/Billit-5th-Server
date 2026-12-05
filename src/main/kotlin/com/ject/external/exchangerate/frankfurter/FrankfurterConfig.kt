@@ -8,7 +8,6 @@ import org.springframework.http.client.JdkClientHttpRequestFactory
 import org.springframework.web.client.RestClient
 import java.net.http.HttpClient
 import java.time.Clock
-import java.time.Duration
 
 @Configuration
 @EnableConfigurationProperties(FrankfurterProperties::class)
@@ -18,13 +17,13 @@ class FrankfurterConfig {
         properties: FrankfurterProperties,
         clock: Clock,
     ): ExchangeRateClient {
-        val httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build()
+        val httpClient = HttpClient.newBuilder().connectTimeout(properties.connectTimeout).build()
         val requestFactory = JdkClientHttpRequestFactory(httpClient)
-        requestFactory.setReadTimeout(Duration.ofSeconds(5))
+        requestFactory.setReadTimeout(properties.readTimeout)
         val restClient =
             RestClient
                 .builder()
-                .baseUrl("https://api.frankfurter.dev")
+                .baseUrl(properties.baseUrl)
                 .requestFactory(requestFactory)
                 .build()
         return FrankfurterExchangeRateClient(restClient, properties.source, clock)
