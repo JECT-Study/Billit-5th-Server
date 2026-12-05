@@ -159,13 +159,13 @@ class ManualExchangeRateControllerTest : IntegrationTestSupport() {
         }
 
         context("GET /api/v1/trips/{tripId}/exchange-rates") {
-            test("본인이 등록한 기록만 최신 등록순으로 반환하고 page 정보를 담는다") {
+            test("본인이 등록한 기록만 환전 날짜의 역순으로 반환하고 page 정보를 담는다") {
                 // given
                 val trip = createTrip()
                 val other = createMember()
                 addTripMember(trip.tripId, other, "민지", "ADMIN")
-                post(trip.tripId, trip.token, VALID_BODY)
                 post(trip.tripId, trip.token, VALID_BODY.replace("2026-11-05", "2026-11-06"))
+                post(trip.tripId, trip.token, VALID_BODY)
                 post(trip.tripId, accessToken(other), VALID_BODY.replace("9.12", "9.50"))
 
                 // when
