@@ -28,7 +28,11 @@ class ManualExchangeRateJdslRepository(
                 select(entity(ManualExchangeRate::class))
                     .from(entity(ManualExchangeRate::class))
                     .where(recordCondition(tripId, createdByTripMemberId, currency, exchangeDate))
-                    .orderBy(path(ManualExchangeRate::createdAt).desc(), path(ManualExchangeRate::id).desc())
+                    .orderBy(
+                        path(ManualExchangeRate::exchangeDate).desc(),
+                        path(ManualExchangeRate::createdAt).desc(),
+                        path(ManualExchangeRate::id).desc(),
+                    )
             }
 
         return entityManager

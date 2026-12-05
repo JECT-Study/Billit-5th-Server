@@ -33,8 +33,8 @@ interface ManualExchangeRateRepository {
     ): Boolean
 
     /**
-     * 등록자가 여행에 등록한 기록을 [currency]와 [exchangeDate]로 걸러(null이면 그 조건을 적용하지 않음) 최초 등록 시각의 역순, 같으면 ID의 역순으로
-     * [page]번째 페이지(0부터)에서 [size]개 조회합니다.
+     * 등록자가 여행에 등록한 기록을 [currency]와 [exchangeDate]로 걸러(null이면 그 조건을 적용하지 않음) 환전 날짜의 역순, 같으면 최초 등록 시각의 역순,
+     * 그것도 같으면 ID의 역순으로 [page]번째 페이지(0부터)에서 [size]개 조회합니다.
      *
      * 시작 위치(`page * size`)가 Int 범위를 넘으면 조회할 수 없으므로 [countRecords]로 확인한 뒤 호출합니다.
      */
