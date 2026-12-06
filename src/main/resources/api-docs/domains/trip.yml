@@ -113,13 +113,13 @@ paths:
       operationId: createTrip
       summary: 여행 생성
       description: |
-        여행 기본 정보와 총인원으로 새 여행을 만들고, 생성자를 관리자이자 첫 참여자로 등록합니다.
+        여행 기본 정보와 총인원으로 새 여행을 만들고, 요청한 회원을 관리자이자 첫 참여자로 등록합니다.
 
         ### 요청 권한
         가입을 완료한 회원만 요청할 수 있습니다. 가입 전용 토큰으로는 요청할 수 없습니다.
 
         ### 처리 조건
-        여행은 확정 전(UNCONFIRMED) 상태로 만들고, 요청의 tripNickname을 생성자의 여행방 닉네임으로 등록합니다. 총인원에서 생성자를 뺀 나머지는 빈자리로 남으므로 처음 registeredMemberCount는 1입니다. 영문 대문자와 숫자로 된 6자리 초대 코드도 함께 만듭니다.
+        여행은 확정 전(UNCONFIRMED) 상태로 만들고, 요청의 tripNickname을 관리자의 여행방 닉네임으로 등록합니다. 총인원에서 관리자를 뺀 나머지는 빈자리로 남으므로 처음 registeredMemberCount는 1입니다. 영문 대문자와 숫자로 된 6자리 초대 코드도 함께 만듭니다.
 
         ### 사용 시 주의
         앱은 생성 시도마다 Idempotency-Key에 새 UUID를 보내고, 응답을 받지 못해 같은 요청을 다시 보낼 때만 같은 키를 사용합니다.
@@ -1086,7 +1086,7 @@ paths:
       - Trip
       operationId: leaveTrip
       summary: 여행 나가기
-      description: 본인의 여행 참여를 종료하고 참여 중 여행 목록에서 제거합니다. 나간 상태와 과거 기록 연결은 유지합니다. 해당 여행의 일반 참여자만 요청할 수 있으며, 관리자는 나가기를 요청할 수 없고 여행을 삭제해야만 여행에서 나갈 수 있습니다. 미정산 지출이 있어도 나갈 수 있고, 나간 회원은 나가기 전과 후 언제 정산하든 자신이 포함된 지출의 정산에 포함됩니다.
+      description: 본인의 여행 참여를 종료하고 참여 중 여행 목록에서 제거합니다. 나간 상태와 과거 기록 연결은 유지합니다. 해당 여행의 관리자가 아닌 로그인 참여자만 요청할 수 있으며, 관리자는 나가기를 요청할 수 없고 여행을 삭제해야만 여행에서 나갈 수 있습니다. 미정산 지출이 있어도 나갈 수 있고, 나간 회원은 나가기 전과 후 언제 정산하든 자신이 포함된 지출의 정산에 포함됩니다.
       security:
       - bearerAuth: []
       responses:
@@ -1108,7 +1108,7 @@ paths:
       - Trip
       operationId: confirmTrip
       summary: 여행 확정
-      description: 여행 참여자 구성을 확정하고 지출과 정산을 시작할 수 있는 상태로 전환합니다. 해당 여행의 관리자만 요청할 수 있습니다. 빈자리가 0개일 때만 확정하며, 빈자리가 남아 있으면 여행을 바꾸지 않고 확정 전 상태를 반환합니다. 이미 확정된 여행은 확정 상태를 그대로 반환하므로 응답을 받지 못해 다시 요청해도 같은 결과를 받습니다. 앱은 응답의 status로 확정 여부를 판단합니다. 확정 후에는 신규 참여, 비로그인 참여자 등록과 정원 변경을 할 수 없고 모집으로 되돌리지 않습니다.
+      description: 여행 참여자 구성을 확정하고 지출과 정산을 시작할 수 있는 상태로 전환합니다. 해당 여행의 관리자만 요청할 수 있습니다. 빈자리가 0개일 때만 확정하며, 빈자리가 남아 있으면 여행을 바꾸지 않고 확정 전 상태를 반환합니다. 이미 확정된 여행은 확정 상태를 그대로 반환하므로 응답을 받지 못해 다시 요청해도 같은 결과를 받습니다. 앱은 응답의 status로 확정 여부를 판단합니다. 확정 후에는 신규 참여, 비로그인 참여자 등록과 정원 변경을 할 수 없고 확정 전 상태로 되돌리지 않습니다.
       security:
       - bearerAuth: []
       responses:
@@ -1187,7 +1187,7 @@ components:
       enum:
       - ADMIN
       - MEMBER
-      description: ADMIN은 이 여행의 관리자, MEMBER는 일반 참여자입니다.
+      description: ADMIN은 이 여행의 관리자, MEMBER는 관리자가 아닌 참여자입니다.
     TripStatus:
       type: string
       enum:
@@ -1251,7 +1251,7 @@ components:
           type: integer
           minimum: 1
           maximum: 10
-          description: 생성자를 포함한 총 정원
+          description: 관리자를 포함한 총 정원
           example: 3
         registeredMemberCount:
           type: integer
@@ -1264,7 +1264,7 @@ components:
           "$ref": "./trip.yml#/components/schemas/TripRole"
     TripListItem:
       type: object
-      description: 여행 목록 항목. 여행 카드에 필요한 필드만 담으며 여행 기본 통화(baseCurrency)는 포함하지 않습니다. 기본 필드의 정의는 TripSummary와 같고, 여행 카드에 표시할 요청자의 누적 부담액(myShareAmountKrw)을 추가합니다.
+      description: 여행 목록 항목. 여행 카드에 필요한 필드만 담으며 여행 기본 통화(baseCurrency)는 포함하지 않습니다. 기본 필드의 정의는 TripSummary와 같고, 여행 카드에 표시할 요청자의 누적액(myShareAmountKrw)을 추가합니다.
       required:
       - tripId
       - name
@@ -1318,7 +1318,7 @@ components:
         myShareAmountKrw:
           allOf:
           - "$ref": "../common/components.yml#/schemas/DecimalString"
-          description: 요청자의 누적 부담액. 여행 전체의 지출 합계가 아니라 요청한 회원이 부담한 금액을 원화로 나타낸 값입니다. 정산 여부와 관계없이 삭제하지 않은 지출의 부담액을 모두 합산하며, 부담한 지출이 없으면 0.00입니다.
+          description: 요청자의 누적액. 여행 전체의 지출 합계가 아니라 요청한 회원이 부담한 금액을 원화로 나타낸 값입니다. 정산 여부와 관계없이 삭제하지 않은 지출의 부담액을 모두 합산하며, 부담한 지출이 없으면 0.00입니다.
           example: '45200.00'
     TripDetail:
       type: object
@@ -1435,14 +1435,14 @@ components:
           type: integer
           minimum: 1
           maximum: 10
-          description: 생성자를 포함한 총인원입니다.
+          description: 관리자를 포함한 총인원입니다.
           example: 3
         tripNickname:
           type: string
           minLength: 1
           maxLength: 10
           pattern: "^[가-힣A-Za-z0-9]+$"
-          description: 생성자가 이 여행에서 사용할 여행방 닉네임입니다. 한글 완성형, 영문과 숫자만 허용하며 계정 닉네임과 같은 규칙입니다. 공백을 지우지 않고 검사합니다.
+          description: 관리자가 이 여행에서 사용할 여행방 닉네임입니다. 한글 완성형, 영문과 숫자만 허용하며 계정 닉네임과 같은 규칙입니다. 공백을 지우지 않고 검사합니다.
           example: 민지
     CustomCountryTripCreate:
       type: object
@@ -1489,14 +1489,14 @@ components:
           type: integer
           minimum: 1
           maximum: 10
-          description: 생성자를 포함한 총인원입니다.
+          description: 관리자를 포함한 총인원입니다.
           example: 4
         tripNickname:
           type: string
           minLength: 1
           maxLength: 10
           pattern: "^[가-힣A-Za-z0-9]+$"
-          description: 생성자가 이 여행에서 사용할 여행방 닉네임입니다. 한글 완성형, 영문과 숫자만 허용하며 계정 닉네임과 같은 규칙입니다. 공백을 지우지 않고 검사합니다.
+          description: 관리자가 이 여행에서 사용할 여행방 닉네임입니다. 한글 완성형, 영문과 숫자만 허용하며 계정 닉네임과 같은 규칙입니다. 공백을 지우지 않고 검사합니다.
           example: 민지
     TripUpdate:
       type: object
@@ -1560,7 +1560,7 @@ components:
         shareAmountKrw:
           allOf:
           - "$ref": "../common/components.yml#/schemas/DecimalString"
-          description: 참여자별 누적 부담액. 각 지출에 등록한 환율로 원화로 환산해 합산하며, 지출 날짜 필터와 관계없이 여행 전체 기간을 기준으로 합니다. 정산 여부와 관계없이 삭제하지 않은 지출의 부담액을 모두 합산하며, 나간 회원과 탈퇴 회원에게도 그 참여자가 부담한 금액을 담습니다. 부담한 지출이 없으면 0.00입니다.
+          description: 참여자별 누적액. 각 지출에 등록한 환율로 원화로 환산해 합산하며, 지출 날짜 필터와 관계없이 여행 전체 기간을 기준으로 합니다. 정산 여부와 관계없이 삭제하지 않은 지출의 부담액을 모두 합산하며, 나간 회원과 탈퇴 회원에게도 그 참여자가 부담한 금액을 담습니다. 부담한 지출이 없으면 0.00입니다.
           example: '45200.00'
     Invitation:
       type: object
