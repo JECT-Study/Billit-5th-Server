@@ -323,7 +323,7 @@ class CompleteRegistrationUseCaseTest : IntegrationTestSupport() {
             }
         }
 
-        test("탈퇴한 회원의 가입 완료 요청은 인증 실패로 거절한다") {
+        test("탈퇴 회원의 가입 완료 요청은 인증 실패로 거절한다") {
             // given
             val memberId = createMember("WITHDRAWN")
 

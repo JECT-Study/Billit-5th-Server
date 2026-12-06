@@ -13,7 +13,7 @@ data class TripListResult(
     val totalElements: Long,
     val hasNext: Boolean,
 ) {
-    /** [scheduleStatus]는 요청의 오늘 날짜로 계산한 일정 상태이고, [myShareAmountKrw]는 요청한 회원의 원화 누적 부담액입니다. */
+    /** [scheduleStatus]는 요청의 오늘 날짜로 계산한 일정 상태이고, [myShareAmountKrw]는 요청한 회원의 원화 누적액입니다. */
     data class Item(
         val tripId: Long,
         val name: String,

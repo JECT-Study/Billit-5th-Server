@@ -80,7 +80,7 @@ class TripInvitationControllerTest : IntegrationTestSupport() {
                 // when
                 val responses =
                     mapOf(
-                        "일반 참여자" to get("/api/v1/trips/${trip.id}/invitation", accessToken(participantId)),
+                        "관리자가 아닌 로그인 참여자" to get("/api/v1/trips/${trip.id}/invitation", accessToken(participantId)),
                         "참여하지 않은 회원" to get("/api/v1/trips/${trip.id}/invitation", accessToken(outsiderId)),
                     )
 
@@ -247,7 +247,7 @@ class TripInvitationControllerTest : IntegrationTestSupport() {
         }
 
         context("POST /api/v1/trip-memberships") {
-            test("확정 전이고 빈자리가 있는 여행에 참여하면 201과 참여 정보를 받고 입력한 닉네임의 일반 참여자로 등록된다") {
+            test("확정 전이고 빈자리가 있는 여행에 참여하면 201과 참여 정보를 받고 입력한 닉네임으로 관리자가 아닌 로그인 참여자가 된다") {
                 // given
                 val trip = createTrip(memberCapacity = 3)
                 val memberId = createMember("ACTIVE")

@@ -144,7 +144,7 @@ class ListTripsUseCaseTest : IntegrationTestSupport() {
             }
         }
 
-        test("여행 카드의 내 누적 부담액은 여행 전체 지출 합계가 아니라 그 여행에서 내가 부담한 원화 부담액의 합계이고, 지출이 없는 여행은 0원이다") {
+        test("여행 카드의 내 누적액은 여행 전체 지출 합계가 아니라 그 여행에서 내가 부담한 원화 부담액의 합계이고, 지출이 없는 여행은 0원이다") {
             // given
             val memberId = createMember()
             val otherMemberId = createMember()
@@ -182,7 +182,7 @@ class ListTripsUseCaseTest : IntegrationTestSupport() {
                 )
         }
 
-        test("삭제한 지출의 부담액은 여행 카드의 내 누적 부담액에서 빠진다") {
+        test("삭제한 지출의 부담액은 여행 카드의 내 누적액에서 빠진다") {
             // given
             val memberId = createMember()
             val tripId = createTrip(status = "CONFIRMED")
