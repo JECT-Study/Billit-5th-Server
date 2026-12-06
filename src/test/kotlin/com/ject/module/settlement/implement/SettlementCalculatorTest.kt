@@ -348,6 +348,254 @@ class SettlementCalculatorTest :
             }
         }
 
+        test("원화 통합이면 부담액이 0인 결제 통화는 결제 통화별 부담액에서 빼고, 부담액이 모두 0인 참여자도 잔액 목록에는 남는다") {
+            // given
+            // 3,000엔에서 지훈, 결제자 도윤과 비로그인 참여자의 부담액은 0엔
+            val expenses =
+                listOf(
+                    krwExpense(101, 30000, MINJI, krwShare(MINJI, 10000), krwShare(JIHUN, 10000), krwShare(SEOYEON, 10000)),
+                    expense(
+                        102,
+                        ExpenseCurrency.JPY,
+                        amount = 3000,
+                        krwAmount = 27000,
+                        DOYUN,
+                        share(MINJI, amount = 1500, krwAmount = 13500),
+                        share(JIHUN, amount = 0, krwAmount = 0),
+                        share(SEOYEON, amount = 1500, krwAmount = 13500),
+                        share(DOYUN, amount = 0, krwAmount = 0),
+                        share(GUEST, amount = 0, krwAmount = 0),
+                    ),
+                )
+
+            // when
+            val result = calculator.calculate(SettlementMethod.SINGLE_CURRENCY, expenses)
+
+            // then
+            result shouldBe
+                SettlementCalculation(
+                    totals = listOf(SettlementCalculation.Total(ExpenseCurrency.KRW, amount = 57000, krwAmount = 57000, expenseCount = 2)),
+                    balances =
+                        listOf(
+                            balance(MINJI, ExpenseCurrency.KRW, paidAmount = 30000, shareAmount = 23500, balance = 6500),
+                            balance(JIHUN, ExpenseCurrency.KRW, paidAmount = 0, shareAmount = 10000, balance = -10000),
+                            balance(SEOYEON, ExpenseCurrency.KRW, paidAmount = 0, shareAmount = 23500, balance = -23500),
+                            balance(DOYUN, ExpenseCurrency.KRW, paidAmount = 27000, shareAmount = 0, balance = 27000),
+                            balance(GUEST, ExpenseCurrency.KRW, paidAmount = 0, shareAmount = 0, balance = 0),
+                        ),
+                    shares =
+                        listOf(
+                            SettlementCalculation.Share(MINJI, ExpenseCurrency.KRW, amount = 10000, krwAmount = 10000),
+                            SettlementCalculation.Share(MINJI, ExpenseCurrency.JPY, amount = 1500, krwAmount = 13500),
+                            SettlementCalculation.Share(JIHUN, ExpenseCurrency.KRW, amount = 10000, krwAmount = 10000),
+                            SettlementCalculation.Share(SEOYEON, ExpenseCurrency.KRW, amount = 10000, krwAmount = 10000),
+                            SettlementCalculation.Share(SEOYEON, ExpenseCurrency.JPY, amount = 1500, krwAmount = 13500),
+                        ),
+                    transfers =
+                        listOf(
+                            transfer(SEOYEON, DOYUN, ExpenseCurrency.KRW, 23500),
+                            transfer(JIHUN, DOYUN, ExpenseCurrency.KRW, 3500),
+                            transfer(JIHUN, MINJI, ExpenseCurrency.KRW, 6500),
+                        ),
+                )
+        }
+
+        test("원화 통합이면 한 지출의 부담액이 0이어도 같은 결제 통화의 합계가 0보다 크면 결제 통화별 부담액에 담는다") {
+            // given
+            // 지훈과 서연은 한 지출에서만, 도윤은 두 지출에서 모두 부담액이 0엔
+            val expenses =
+                listOf(
+                    expense(
+                        101,
+                        ExpenseCurrency.JPY,
+                        amount = 3000,
+                        krwAmount = 27000,
+                        MINJI,
+                        share(MINJI, amount = 2000, krwAmount = 18000),
+                        share(JIHUN, amount = 0, krwAmount = 0),
+                        share(SEOYEON, amount = 1000, krwAmount = 9000),
+                        share(DOYUN, amount = 0, krwAmount = 0),
+                    ),
+                    expense(
+                        102,
+                        ExpenseCurrency.JPY,
+                        amount = 3000,
+                        krwAmount = 27000,
+                        MINJI,
+                        share(MINJI, amount = 2000, krwAmount = 18000),
+                        share(JIHUN, amount = 1000, krwAmount = 9000),
+                        share(SEOYEON, amount = 0, krwAmount = 0),
+                        share(DOYUN, amount = 0, krwAmount = 0),
+                    ),
+                )
+
+            // when
+            val result = calculator.calculate(SettlementMethod.SINGLE_CURRENCY, expenses)
+
+            // then
+            result.shares shouldBe
+                listOf(
+                    SettlementCalculation.Share(MINJI, ExpenseCurrency.JPY, amount = 4000, krwAmount = 36000),
+                    SettlementCalculation.Share(JIHUN, ExpenseCurrency.JPY, amount = 1000, krwAmount = 9000),
+                    SettlementCalculation.Share(SEOYEON, ExpenseCurrency.JPY, amount = 1000, krwAmount = 9000),
+                )
+        }
+
+        test("원화 통합이면 결제 통화 부담액이 0보다 크면 원화 부담액이 0원이어도 결제 통화별 부담액에 담는다") {
+            // given
+            // 10엔을 환율 0.40으로 환산한 4원. 1엔을 부담한 지훈의 원화 부담액은 0원
+            val expenses =
+                listOf(
+                    expense(
+                        101,
+                        ExpenseCurrency.JPY,
+                        amount = 10,
+                        krwAmount = 4,
+                        MINJI,
+                        share(MINJI, amount = 9, krwAmount = 4),
+                        share(JIHUN, amount = 1, krwAmount = 0),
+                    ),
+                )
+
+            // when
+            val result = calculator.calculate(SettlementMethod.SINGLE_CURRENCY, expenses)
+
+            // then
+            result.shares shouldBe
+                listOf(
+                    SettlementCalculation.Share(MINJI, ExpenseCurrency.JPY, amount = 9, krwAmount = 4),
+                    SettlementCalculation.Share(JIHUN, ExpenseCurrency.JPY, amount = 1, krwAmount = 0),
+                )
+        }
+
+        test("통화별이면 부담액이 0인 부담자도 그 통화의 잔액 목록에 남고 결제 통화별 부담액은 비어 있다") {
+            // given
+            // 3,000엔에서 지훈, 결제자 도윤과 비로그인 참여자의 부담액은 0엔
+            val expenses =
+                listOf(
+                    krwExpense(101, 30000, MINJI, krwShare(MINJI, 10000), krwShare(JIHUN, 10000), krwShare(SEOYEON, 10000)),
+                    expense(
+                        102,
+                        ExpenseCurrency.JPY,
+                        amount = 3000,
+                        krwAmount = 27000,
+                        DOYUN,
+                        share(MINJI, amount = 1500, krwAmount = 13500),
+                        share(JIHUN, amount = 0, krwAmount = 0),
+                        share(SEOYEON, amount = 1500, krwAmount = 13500),
+                        share(DOYUN, amount = 0, krwAmount = 0),
+                        share(GUEST, amount = 0, krwAmount = 0),
+                    ),
+                )
+
+            // when
+            val result = calculator.calculate(SettlementMethod.BY_CURRENCY, expenses)
+
+            // then
+            assertSoftly {
+                result.balances.filter { it.currency == ExpenseCurrency.JPY } shouldBe
+                    listOf(
+                        balance(MINJI, ExpenseCurrency.JPY, paidAmount = 0, shareAmount = 1500, balance = -1500),
+                        balance(JIHUN, ExpenseCurrency.JPY, paidAmount = 0, shareAmount = 0, balance = 0),
+                        balance(SEOYEON, ExpenseCurrency.JPY, paidAmount = 0, shareAmount = 1500, balance = -1500),
+                        balance(DOYUN, ExpenseCurrency.JPY, paidAmount = 3000, shareAmount = 0, balance = 3000),
+                        balance(GUEST, ExpenseCurrency.JPY, paidAmount = 0, shareAmount = 0, balance = 0),
+                    )
+                result.shares shouldBe emptyList()
+            }
+        }
+
+        test("원화 통합이면 KRW, JPY, USD, EUR, CNY 지출을 모두 원화로 합산하고, 결제 통화별 부담액은 입력 순서와 관계없이 KRW, JPY, USD, EUR, CNY 순으로 담는다") {
+            // given
+            // 지출을 USD, CNY, KRW, EUR, JPY 순으로 넣습니다. 통화 순서의 앞뒤를 그대로 두거나 뒤집어도 기대 순서가 되지 않게 섞었습니다.
+            // 원화 합계는 316,000원입니다. 결제액은 민지 114,000원(USD, KRW), 지훈 40,000원(CNY), 서연 162,000원(EUR, JPY)입니다.
+            val expenses =
+                listOf(
+                    expense(
+                        101,
+                        ExpenseCurrency.USD,
+                        amount = 6000,
+                        krwAmount = 84000,
+                        MINJI,
+                        share(MINJI, amount = 2000, krwAmount = 28000),
+                        share(JIHUN, amount = 2000, krwAmount = 28000),
+                        share(SEOYEON, amount = 2000, krwAmount = 28000),
+                    ),
+                    expense(
+                        102,
+                        ExpenseCurrency.CNY,
+                        amount = 20000,
+                        krwAmount = 40000,
+                        JIHUN,
+                        share(MINJI, amount = 8000, krwAmount = 16000),
+                        share(JIHUN, amount = 7000, krwAmount = 14000),
+                        share(SEOYEON, amount = 5000, krwAmount = 10000),
+                    ),
+                    krwExpense(103, 30000, MINJI, krwShare(MINJI, 10000), krwShare(JIHUN, 10000), krwShare(SEOYEON, 10000)),
+                    expense(
+                        104,
+                        ExpenseCurrency.EUR,
+                        amount = 9000,
+                        krwAmount = 135000,
+                        SEOYEON,
+                        share(MINJI, amount = 3000, krwAmount = 45000),
+                        share(JIHUN, amount = 3000, krwAmount = 45000),
+                        share(SEOYEON, amount = 3000, krwAmount = 45000),
+                    ),
+                    expense(
+                        105,
+                        ExpenseCurrency.JPY,
+                        amount = 3000,
+                        krwAmount = 27000,
+                        SEOYEON,
+                        share(MINJI, amount = 1000, krwAmount = 9000),
+                        share(JIHUN, amount = 1000, krwAmount = 9000),
+                        share(SEOYEON, amount = 1000, krwAmount = 9000),
+                    ),
+                )
+
+            // when
+            val result = calculator.calculate(SettlementMethod.SINGLE_CURRENCY, expenses)
+
+            // then
+            assertSoftly {
+                result.totals shouldBe
+                    listOf(SettlementCalculation.Total(ExpenseCurrency.KRW, amount = 316000, krwAmount = 316000, expenseCount = 5))
+                result.balances shouldBe
+                    listOf(
+                        balance(MINJI, ExpenseCurrency.KRW, paidAmount = 114000, shareAmount = 108000, balance = 6000),
+                        balance(JIHUN, ExpenseCurrency.KRW, paidAmount = 40000, shareAmount = 106000, balance = -66000),
+                        balance(SEOYEON, ExpenseCurrency.KRW, paidAmount = 162000, shareAmount = 102000, balance = 60000),
+                    )
+                result.shares shouldBe
+                    listOf(
+                        SettlementCalculation.Share(MINJI, ExpenseCurrency.KRW, amount = 10000, krwAmount = 10000),
+                        SettlementCalculation.Share(MINJI, ExpenseCurrency.JPY, amount = 1000, krwAmount = 9000),
+                        SettlementCalculation.Share(MINJI, ExpenseCurrency.USD, amount = 2000, krwAmount = 28000),
+                        SettlementCalculation.Share(MINJI, ExpenseCurrency.EUR, amount = 3000, krwAmount = 45000),
+                        SettlementCalculation.Share(MINJI, ExpenseCurrency.CNY, amount = 8000, krwAmount = 16000),
+                        SettlementCalculation.Share(JIHUN, ExpenseCurrency.KRW, amount = 10000, krwAmount = 10000),
+                        SettlementCalculation.Share(JIHUN, ExpenseCurrency.JPY, amount = 1000, krwAmount = 9000),
+                        SettlementCalculation.Share(JIHUN, ExpenseCurrency.USD, amount = 2000, krwAmount = 28000),
+                        SettlementCalculation.Share(JIHUN, ExpenseCurrency.EUR, amount = 3000, krwAmount = 45000),
+                        SettlementCalculation.Share(JIHUN, ExpenseCurrency.CNY, amount = 7000, krwAmount = 14000),
+                        SettlementCalculation.Share(SEOYEON, ExpenseCurrency.KRW, amount = 10000, krwAmount = 10000),
+                        SettlementCalculation.Share(SEOYEON, ExpenseCurrency.JPY, amount = 1000, krwAmount = 9000),
+                        SettlementCalculation.Share(SEOYEON, ExpenseCurrency.USD, amount = 2000, krwAmount = 28000),
+                        SettlementCalculation.Share(SEOYEON, ExpenseCurrency.EUR, amount = 3000, krwAmount = 45000),
+                        SettlementCalculation.Share(SEOYEON, ExpenseCurrency.CNY, amount = 5000, krwAmount = 10000),
+                    )
+                result.transfers shouldBe
+                    listOf(
+                        transfer(JIHUN, SEOYEON, ExpenseCurrency.KRW, 60000),
+                        transfer(JIHUN, MINJI, ExpenseCurrency.KRW, 6000),
+                    )
+                // 원화 부담액 합계는 총액과, 송금 합계는 보낼 돈의 합계와 같습니다.
+                result.shares.sumOf { it.krwAmount } shouldBe 316000
+                result.transfers.sumOf { it.amount } shouldBe 66000
+            }
+        }
+
         test("혼자 결제하고 혼자 부담한 지출만 있으면 그 참여자의 잔액은 0원이고 송금 관계는 없다") {
             // given
             val expenses = listOf(krwExpense(101, 10000, MINJI, krwShare(MINJI, 10000)))
@@ -380,7 +628,7 @@ class SettlementCalculatorTest :
                             balance(MINJI, ExpenseCurrency.KRW, paidAmount = 0, shareAmount = 0, balance = 0),
                             balance(JIHUN, ExpenseCurrency.KRW, paidAmount = 0, shareAmount = 0, balance = 0),
                         ),
-                    shares = listOf(SettlementCalculation.Share(JIHUN, ExpenseCurrency.JPY, amount = 0, krwAmount = 0)),
+                    shares = emptyList(),
                     transfers = emptyList(),
                 )
         }

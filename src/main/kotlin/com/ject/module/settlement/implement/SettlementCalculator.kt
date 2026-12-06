@@ -27,6 +27,7 @@ class SettlementCalculator(
      *    지출마다 두 합계가 같으므로 통화별 잔액 합계는 0입니다.
      *
      * 금액은 0 이상이고, 한 지출의 부담자는 겹치지 않는다고 가정합니다. 지출을 저장할 때 확인하는 조건입니다.
+     * 결제 통화 부담액이 0이면 원화 부담액도 0이라고 가정합니다.
      * 같은 지출이 두 번 들어오지 않는다고 가정합니다. 대상 지출을 조회하는 쪽이 지켜야 하는 조건입니다.
      * 지출과 부담액의 입력 순서는 결과에 영향을 주지 않습니다.
      */
@@ -104,7 +105,7 @@ class SettlementCalculator(
         return SettlementCalculation(totals = totals, balances = balances, shares = shares, transfers = transfers)
     }
 
-    /** 참여자가 결제 통화마다 부담한 금액과 그 원화 금액의 합계입니다. */
+    /** 참여자가 결제 통화마다 부담한 금액과 그 원화 금액의 합계입니다. 결제 통화 금액의 합계가 0인 통화는 담지 않습니다. */
     private fun sharesByPaymentCurrency(expenses: List<SettlementTargetExpense>): List<SettlementCalculation.Share> {
         val amounts = mutableMapOf<ParticipantCurrency, Long>()
         val krwAmounts = mutableMapOf<ParticipantCurrency, Long>()
@@ -115,7 +116,7 @@ class SettlementCalculator(
                 krwAmounts.merge(participantCurrency, share.krwAmount, Long::plus)
             }
         }
-        return amounts.keys.sortedWith(PARTICIPANT_CURRENCY_ORDER).map {
+        return amounts.filterValues { it > 0L }.keys.sortedWith(PARTICIPANT_CURRENCY_ORDER).map {
             SettlementCalculation.Share(
                 tripMemberId = it.tripMemberId,
                 currency = it.currency,
