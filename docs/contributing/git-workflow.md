@@ -90,7 +90,7 @@ feat: 정산 미리보기 화면 추가
 ## GitHub 저장소 설정
 
 - 기본 브랜치를 `develop`으로 지정합니다. `Closes #번호`를 통한 이슈 자동 종료는 기본 브랜치 대상 PR에서 동작하므로 이슈 자동 종료 설정도 활성화합니다.
-- `main`, `develop`에 브랜치 보호를 적용합니다. PR과 필수 CI 통과를 요구하고 직접 push와 보호 규칙 우회를 허용하지 않습니다. 필수 Approve 수는 `develop`은 0명, `main`은 릴리스 PR의 Approve를 위해 1명으로 둡니다.
+- `main`, `develop`에 브랜치 보호를 적용합니다. PR과 필수 CI 통과를 요구하고 직접 push와 보호 규칙 우회를 허용하지 않습니다. 필수 Approve 수는 0명으로 두고, 리뷰는 `🙏review-plz` 라벨로 구분합니다.
 - Squash merge와 Merge commit을 허용하고 Rebase merge는 비활성화합니다. Merge commit은 릴리스 PR에서만 사용합니다.
 - `main`에는 릴리스 Merge commit을 허용하도록 선형 이력 필수 설정을 적용하지 않습니다.
 - `Automatically delete head branches`를 활성화하고 `main`, `develop`은 보호 규칙으로 삭제를 방지합니다.
