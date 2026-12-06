@@ -3,15 +3,19 @@ package com.ject.module.settlement.presentation
 import com.ject.global.error.BusinessException
 import com.ject.global.error.CommonErrorCode
 import com.ject.global.response.ApiResponse
+import com.ject.module.settlement.domain.SettlementMethod
 import com.ject.module.settlement.domain.SettlementStatus
 import com.ject.module.settlement.domain.StartSettlementPreparationCommand
+import com.ject.module.settlement.presentation.request.PreviewSettlementRequest
 import com.ject.module.settlement.presentation.request.StartSettlementPreparationRequest
 import com.ject.module.settlement.presentation.response.SettlementLockExpiryResponse
 import com.ject.module.settlement.presentation.response.SettlementPreparationResponse
 import com.ject.module.settlement.presentation.response.SettlementPreparationViewResponse
+import com.ject.module.settlement.presentation.response.SettlementPreviewResponse
 import com.ject.module.settlement.usecase.CancelSettlementPreparationUseCase
 import com.ject.module.settlement.usecase.ExtendSettlementPreparationLockUseCase
 import com.ject.module.settlement.usecase.GetSettlementPreparationUseCase
+import com.ject.module.settlement.usecase.PreviewSettlementUseCase
 import com.ject.module.settlement.usecase.StartSettlementPreparationUseCase
 import jakarta.validation.constraints.Pattern
 import org.springframework.http.ResponseEntity
@@ -26,6 +30,8 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
+import java.math.BigDecimal
+import java.math.RoundingMode
 import java.net.URI
 import java.util.UUID
 
@@ -36,6 +42,7 @@ class SettlementController(
     private val getSettlementPreparationUseCase: GetSettlementPreparationUseCase,
     private val extendSettlementPreparationLockUseCase: ExtendSettlementPreparationLockUseCase,
     private val cancelSettlementPreparationUseCase: CancelSettlementPreparationUseCase,
+    private val previewSettlementUseCase: PreviewSettlementUseCase,
 ) {
     /** `Location`은 같은 정산 준비의 조회 주소입니다. */
     @PostMapping
@@ -98,8 +105,7 @@ class SettlementController(
                     settlementId = preparation.settlementId.toString(),
                     status = SettlementStatus.DRAFT,
                     expenseIds = preparation.expenseIds.map { it.toString() },
-                    // shortcut: 준비 중 정산 방식을 저장하는 기능(미리보기)이 아직 없어 항상 null입니다. 그 기능을 만들 때 저장한 방식으로 바꿉니다.
-                    settlementMethod = null,
+                    settlementMethod = preparation.settlementMethod?.let { methodType(it) },
                     expiresAt = preparation.expiresAt,
                     createdAt = null,
                 ),
@@ -131,6 +137,94 @@ class SettlementController(
 
         return ResponseEntity.noContent().build<Void>()
     }
+
+    @PostMapping("/{settlementId}/previews")
+    fun previewSettlement(
+        @AuthenticationPrincipal accessToken: Jwt,
+        @PathVariable tripId: Long,
+        @PathVariable settlementId: Long,
+        @RequestHeader(LOCK_TOKEN_HEADER) @Pattern(regexp = UUID_PATTERN) lockToken: String,
+        @RequestBody request: PreviewSettlementRequest,
+    ): ResponseEntity<ApiResponse<SettlementPreviewResponse>> {
+        val settlementMethod =
+            when (request.settlementMethod) {
+                SettlementMethodType.KRW_UNIFIED -> SettlementMethod.SINGLE_CURRENCY
+                SettlementMethodType.BY_CURRENCY -> SettlementMethod.BY_CURRENCY
+            }
+        val preview =
+            previewSettlementUseCase.preview(memberId(accessToken), tripId, settlementId, UUID.fromString(lockToken), settlementMethod)
+
+        return ResponseEntity.ok(
+            ApiResponse(
+                SettlementPreviewResponse(
+                    settlementId = preview.settlementId.toString(),
+                    settlementMethod = methodType(preview.settlementMethod),
+                    expenseCount = preview.expenseCount,
+                    totals =
+                        preview.totals.map {
+                            SettlementPreviewResponse.Total(
+                                currency = it.currency,
+                                amount = amount(it.amount),
+                                expenseCount = it.expenseCount,
+                                amountKrw = amount(it.amountKrw),
+                            )
+                        },
+                    balances =
+                        when (preview.settlementMethod) {
+                            SettlementMethod.SINGLE_CURRENCY -> {
+                                preview.balances.map {
+                                    SettlementPreviewResponse.KrwUnifiedBalance(
+                                        tripMemberId = it.tripMemberId.toString(),
+                                        currency = it.currency,
+                                        paidAmount = amount(it.paidAmount),
+                                        shareAmount = amount(it.shareAmount),
+                                        balance = amount(it.balance),
+                                        shareDetails =
+                                            it.shareDetails.map { share ->
+                                                SettlementPreviewResponse.ShareDetail(
+                                                    currency = share.currency,
+                                                    shareAmount = amount(share.shareAmount),
+                                                    shareAmountKrw = amount(share.shareAmountKrw),
+                                                )
+                                            },
+                                    )
+                                }
+                            }
+
+                            SettlementMethod.BY_CURRENCY -> {
+                                preview.balances.map {
+                                    SettlementPreviewResponse.ByCurrencyBalance(
+                                        tripMemberId = it.tripMemberId.toString(),
+                                        currency = it.currency,
+                                        paidAmount = amount(it.paidAmount),
+                                        shareAmount = amount(it.shareAmount),
+                                        balance = amount(it.balance),
+                                    )
+                                }
+                            }
+                        },
+                    transfers =
+                        preview.transfers.map {
+                            SettlementPreviewResponse.Transfer(
+                                senderTripMemberId = it.senderTripMemberId.toString(),
+                                receiverTripMemberId = it.receiverTripMemberId.toString(),
+                                currency = it.currency,
+                                amount = amount(it.amount),
+                            )
+                        },
+                ),
+            ),
+        )
+    }
+
+    private fun methodType(settlementMethod: SettlementMethod): SettlementMethodType =
+        when (settlementMethod) {
+            SettlementMethod.SINGLE_CURRENCY -> SettlementMethodType.KRW_UNIFIED
+            SettlementMethod.BY_CURRENCY -> SettlementMethodType.BY_CURRENCY
+        }
+
+    /** 금액을 지출 API와 같은 소수점 2자리 문자열로 바꿉니다. 소수 자릿수가 2를 넘는 통화는 없으므로 반올림하지 않습니다. */
+    private fun amount(value: BigDecimal): String = value.setScale(2, RoundingMode.UNNECESSARY).toPlainString()
 
     /** 숫자가 아닌 ID는 어떤 지출도 가리킬 수 없으므로 경로의 숫자 ID와 같이 400으로 거절합니다. */
     private fun id(value: String): Long = value.toLongOrNull() ?: throw BusinessException(CommonErrorCode.INVALID_REQUEST)

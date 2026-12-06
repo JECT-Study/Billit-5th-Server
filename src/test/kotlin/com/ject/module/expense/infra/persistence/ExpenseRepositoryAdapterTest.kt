@@ -3,6 +3,7 @@ package com.ject.module.expense.infra.persistence
 import com.ject.global.persistence.violatedUniqueConstraint
 import com.ject.module.expense.domain.CreateExpenseCommand
 import com.ject.module.expense.domain.Expense
+import com.ject.module.expense.domain.ExpenseAmountResult
 import com.ject.module.expense.domain.ExpenseCalculation
 import com.ject.module.expense.domain.ExpenseCurrency
 import com.ject.module.expense.domain.ExpenseIdempotencyKeyDuplicatedException
@@ -334,6 +335,90 @@ class ExpenseRepositoryAdapterTest : IntegrationTestSupport() {
                 after.mapValues { it.value["updated_at"] } shouldBe expenseIds.mapValues { before.getValue(it.value)["updated_at"] }
                 skippedIds.mapValues { findExpenseRow(it.value) } shouldBe skippedIds.mapValues { before.getValue(it.value) }
             }
+        }
+
+        test("정산이 점유한 지출의 결제자, 결제액과 부담액을 지출 ID 오름차순, 부담액은 여행 참여자 ID 오름차순으로 조회하고, 다른 정산이 점유했거나 점유되지 않은 지출은 넣지 않는다") {
+            // given
+            val tripId = createTrip()
+            val minji = addGuest(tripId, "민지")
+            val jihun = addGuest(tripId, "지훈")
+            val now = Instant.parse("2026-11-05T03:00:00Z")
+            val settlementId = saveDraft(tripId, minji, now)
+            val otherSettlementId = saveDraft(tripId, minji, now)
+            // 20.00달러(28,000원): 민지가 결제하고 둘이 10.00달러(14,000원)씩 부담
+            val taxi =
+                expenseRepository.saveExpense(
+                    expense(
+                        tripId,
+                        minji,
+                        UUID.randomUUID(),
+                        name = "택시",
+                        currency = ExpenseCurrency.USD,
+                        amount = 2000,
+                        exchangeRate = BigDecimal("1400"),
+                        krwAmount = 28000,
+                        settlementId = settlementId,
+                    ),
+                )
+            // 원화 9,000원: 지훈이 결제하고 혼자 부담
+            val meal =
+                expenseRepository.saveExpense(
+                    expense(tripId, jihun, UUID.randomUUID(), name = "식사", amount = 9000, krwAmount = 9000, settlementId = settlementId),
+                )
+            val withoutShare =
+                expenseRepository.saveExpense(expense(tripId, minji, UUID.randomUUID(), name = "간식", settlementId = settlementId))
+            val inOtherSettlement =
+                expenseRepository.saveExpense(expense(tripId, minji, UUID.randomUUID(), name = "숙소", settlementId = otherSettlementId))
+            val notOccupied = expenseRepository.saveExpense(expense(tripId, minji, UUID.randomUUID(), name = "입장료"))
+            // 부담액은 지출 ID와 여행 참여자 ID의 역순으로 저장합니다.
+            expenseRepository.saveShareAmounts(
+                listOf(
+                    shareAmount(tripId, notOccupied, minji, krwAmount = 12000),
+                    shareAmount(tripId, inOtherSettlement, minji, krwAmount = 12000),
+                    shareAmount(tripId, meal, jihun, krwAmount = 9000),
+                    shareAmount(tripId, taxi, jihun, amount = 1000, krwAmount = 14000),
+                    shareAmount(tripId, taxi, minji, amount = 1000, krwAmount = 14000),
+                ),
+            )
+
+            // 먼저 저장한 지출의 행을 다시 써서 테이블에 저장된 순서가 ID 순서와 다르게 합니다.
+            jdbc.update("UPDATE expense SET updated_at = updated_at WHERE id = ?", taxi)
+
+            // when
+            val amounts = expenseRepository.findExpenseAmountsBySettlementId(settlementId)
+
+            // then
+            amounts shouldBe
+                listOf(
+                    ExpenseAmountResult(
+                        expenseId = taxi,
+                        currency = ExpenseCurrency.USD,
+                        amount = 2000,
+                        krwAmount = 28000,
+                        payerTripMemberId = minji,
+                        shares =
+                            listOf(
+                                ExpenseAmountResult.Share(tripMemberId = minji, amount = 1000, krwAmount = 14000),
+                                ExpenseAmountResult.Share(tripMemberId = jihun, amount = 1000, krwAmount = 14000),
+                            ),
+                    ),
+                    ExpenseAmountResult(
+                        expenseId = meal,
+                        currency = ExpenseCurrency.KRW,
+                        amount = 9000,
+                        krwAmount = 9000,
+                        payerTripMemberId = jihun,
+                        shares = listOf(ExpenseAmountResult.Share(tripMemberId = jihun, amount = 9000, krwAmount = 9000)),
+                    ),
+                    ExpenseAmountResult(
+                        expenseId = withoutShare,
+                        currency = ExpenseCurrency.KRW,
+                        amount = 12000,
+                        krwAmount = 12000,
+                        payerTripMemberId = minji,
+                        shares = emptyList(),
+                    ),
+                )
         }
     }
 

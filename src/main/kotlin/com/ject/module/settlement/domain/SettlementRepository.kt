@@ -35,6 +35,20 @@ interface SettlementRepository {
     )
 
     /**
+     * 발행 전 준비(`DRAFT`)의 정산 방식을 [settlementMethod]로, 정산 통화를 [settlementCurrency]로 바꾸고 수정 시각을 [now]로 기록합니다.
+     *
+     * 호출하는 쪽이 같은 트랜잭션에서 [findSettlementForUpdate]로 행을 잠그고 방식을 고를 수 있는 준비인지 확인한 뒤에만 부릅니다.
+     * 삭제되지 않은 `DRAFT`만 바꾸며, 바꾼 행이 없으면 예외를 던져 트랜잭션을 롤백하게 합니다.
+     * 준비 잠금의 만료 시각은 바꾸지 않습니다. 실행 뒤 영속성 컨텍스트를 비우므로 이후 조회는 DB 값을 읽습니다.
+     */
+    fun changeSettlementMethod(
+        settlementId: Long,
+        settlementMethod: SettlementMethod,
+        settlementCurrency: String?,
+        now: Instant,
+    )
+
+    /**
      * 발행 전 준비(`DRAFT`)를 논리 삭제하며 삭제 시각과 수정 시각을 [now]로 기록합니다. 행을 지우거나 `CANCELED`로 바꾸지 않습니다.
      *
      * 호출하는 쪽이 같은 트랜잭션에서 [findSettlementForUpdate]로 행을 잠그고 지울 수 있는 준비인지 확인한 뒤에만 부릅니다.

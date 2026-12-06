@@ -24,6 +24,8 @@ interface ExpenseJpaRepository : JpaRepository<Expense, Long> {
         @Param("settlementId") settlementId: Long,
     ): List<Long>
 
+    fun findBySettlementIdOrderById(settlementId: Long): List<Expense>
+
     @Modifying(clearAutomatically = true)
     @Query(
         """

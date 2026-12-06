@@ -34,6 +34,7 @@ class SettlementControllerTest : IntegrationTestSupport() {
     init {
         afterEach {
             tripIds.forEach { id ->
+                jdbc.update("DELETE FROM expense_share_amount WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM expense WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM settlement WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM trip_member WHERE trip_id = ?", id)
@@ -201,6 +202,31 @@ class SettlementControllerTest : IntegrationTestSupport() {
                 }
             }
 
+            test("정산 미리보기를 한 뒤 조회하면 마지막 미리보기에서 고른 정산 방식을 받는다") {
+                // given
+                val trip = createTrip()
+                val expenseId = insertExpenseWithShares(trip, "KRW", 12000, 12000, trip.adminId, listOf(Share(trip.adminId, 12000, 12000)))
+                val accessToken = accessToken(trip.adminMemberId)
+                val started = post(trip.tripId, """{"selectionMode": "EXPLICIT", "expenseIds": ["$expenseId"]}""", accessToken)
+                val lockToken = (body(started)["data"] as Map<*, *>)["lockToken"] as String
+                val path = started.headers().firstValue("Location").get()
+                val previewPath = path.removeSuffix("/preparation") + "/previews"
+
+                // when
+                postJson(previewPath, """{"settlementMethod": "BY_CURRENCY"}""", accessToken, lockToken)
+                val afterByCurrency = get(path, accessToken, lockToken)
+                postJson(previewPath, """{"settlementMethod": "KRW_UNIFIED"}""", accessToken, lockToken)
+                val afterKrwUnified = get(path, accessToken, lockToken)
+
+                // then
+                assertSoftly {
+                    afterByCurrency.statusCode() shouldBe 200
+                    (body(afterByCurrency)["data"] as Map<*, *>)["settlementMethod"] shouldBe "BY_CURRENCY"
+                    afterKrwUnified.statusCode() shouldBe 200
+                    (body(afterKrwUnified)["data"] as Map<*, *>)["settlementMethod"] shouldBe "KRW_UNIFIED"
+                }
+            }
+
             test("잠금 토큰이 없거나 UUID 형식이 아니면 400, 다른 토큰이면 409 SETTLEMENT_PREPARATION_INVALID를 반환한다") {
                 // given
                 val trip = createTrip()
@@ -351,6 +377,291 @@ class SettlementControllerTest : IntegrationTestSupport() {
                 }
             }
         }
+
+        context("POST /api/v1/trips/{tripId}/settlements/{settlementId}/previews") {
+            test("원화 통합으로 미리보면 200과 문자열 ID, 소수점 2자리 금액, 잔액마다 결제 통화별 부담액을 받고, 부담하지 않은 결제자의 부담액은 빈 배열이다") {
+                // given
+                val trip = createTrip()
+                val friendId = addTripMember(trip.tripId, createMember(), "지훈", "MEMBER", "MEMBER")
+                val guestId = addTripMember(trip.tripId, null, "서연", "MEMBER", "GUEST")
+                // 원화 12,000원: 관리자가 결제만 하고 다른 두 참여자가 6,000원씩 부담
+                val krwExpenseId =
+                    insertExpenseWithShares(
+                        trip,
+                        currency = "KRW",
+                        amount = 12000,
+                        krwAmount = 12000,
+                        payerTripMemberId = trip.adminId,
+                        shares = listOf(Share(friendId, 6000, 6000), Share(guestId, 6000, 6000)),
+                    )
+                // 20.50달러(28,700원): 지훈이 결제하고 관리자를 뺀 두 참여자가 10.25달러(14,350원)씩 부담
+                val usdExpenseId =
+                    insertExpenseWithShares(
+                        trip,
+                        currency = "USD",
+                        amount = 2050,
+                        krwAmount = 28700,
+                        payerTripMemberId = friendId,
+                        shares = listOf(Share(friendId, 1025, 14350), Share(guestId, 1025, 14350)),
+                    )
+                val accessToken = accessToken(trip.adminMemberId)
+                val started =
+                    post(trip.tripId, """{"selectionMode": "EXPLICIT", "expenseIds": ["$krwExpenseId", "$usdExpenseId"]}""", accessToken)
+                val startedData = body(started)["data"] as Map<*, *>
+                val previewPath =
+                    started
+                        .headers()
+                        .firstValue("Location")
+                        .get()
+                        .removeSuffix("/preparation") + "/previews"
+
+                // when
+                val response =
+                    postJson(previewPath, """{"settlementMethod": "KRW_UNIFIED"}""", accessToken, startedData["lockToken"] as String)
+
+                // then
+                val shareDetails =
+                    listOf(
+                        mapOf("currency" to "KRW", "shareAmount" to "6000.00", "shareAmountKrw" to "6000.00"),
+                        mapOf("currency" to "USD", "shareAmount" to "10.25", "shareAmountKrw" to "14350.00"),
+                    )
+                assertSoftly {
+                    response.statusCode() shouldBe 200
+                    body(response) shouldBe
+                        mapOf(
+                            "data" to
+                                mapOf(
+                                    "settlementId" to startedData["settlementId"],
+                                    "settlementMethod" to "KRW_UNIFIED",
+                                    "expenseCount" to 2,
+                                    "totals" to
+                                        listOf(
+                                            mapOf(
+                                                "currency" to "KRW",
+                                                "amount" to "40700.00",
+                                                "expenseCount" to 2,
+                                                "amountKrw" to "40700.00",
+                                            ),
+                                        ),
+                                    "balances" to
+                                        listOf(
+                                            mapOf(
+                                                "tripMemberId" to trip.adminId.toString(),
+                                                "currency" to "KRW",
+                                                "paidAmount" to "12000.00",
+                                                "shareAmount" to "0.00",
+                                                "balance" to "12000.00",
+                                                "shareDetails" to emptyList<Any>(),
+                                            ),
+                                            mapOf(
+                                                "tripMemberId" to friendId.toString(),
+                                                "currency" to "KRW",
+                                                "paidAmount" to "28700.00",
+                                                "shareAmount" to "20350.00",
+                                                "balance" to "8350.00",
+                                                "shareDetails" to shareDetails,
+                                            ),
+                                            mapOf(
+                                                "tripMemberId" to guestId.toString(),
+                                                "currency" to "KRW",
+                                                "paidAmount" to "0.00",
+                                                "shareAmount" to "20350.00",
+                                                "balance" to "-20350.00",
+                                                "shareDetails" to shareDetails,
+                                            ),
+                                        ),
+                                    "transfers" to
+                                        listOf(
+                                            mapOf(
+                                                "senderTripMemberId" to guestId.toString(),
+                                                "receiverTripMemberId" to trip.adminId.toString(),
+                                                "currency" to "KRW",
+                                                "amount" to "12000.00",
+                                            ),
+                                            mapOf(
+                                                "senderTripMemberId" to guestId.toString(),
+                                                "receiverTripMemberId" to friendId.toString(),
+                                                "currency" to "KRW",
+                                                "amount" to "8350.00",
+                                            ),
+                                        ),
+                                ),
+                        )
+                }
+            }
+
+            test("통화별로 미리보면 200과 통화마다 따로 계산한 총액, 잔액과 송금 관계를 받고, 잔액에는 결제 통화별 부담액 필드가 없다") {
+                // given
+                val trip = createTrip()
+                val friendId = addTripMember(trip.tripId, createMember(), "지훈", "MEMBER", "MEMBER")
+                val guestId = addTripMember(trip.tripId, null, "서연", "MEMBER", "GUEST")
+                // 원화 12,000원: 관리자가 결제만 하고 다른 두 참여자가 6,000원씩 부담
+                val krwExpenseId =
+                    insertExpenseWithShares(
+                        trip,
+                        currency = "KRW",
+                        amount = 12000,
+                        krwAmount = 12000,
+                        payerTripMemberId = trip.adminId,
+                        shares = listOf(Share(friendId, 6000, 6000), Share(guestId, 6000, 6000)),
+                    )
+                // 20.50달러(28,700원): 지훈이 결제하고 관리자를 뺀 두 참여자가 10.25달러(14,350원)씩 부담
+                val usdExpenseId =
+                    insertExpenseWithShares(
+                        trip,
+                        currency = "USD",
+                        amount = 2050,
+                        krwAmount = 28700,
+                        payerTripMemberId = friendId,
+                        shares = listOf(Share(friendId, 1025, 14350), Share(guestId, 1025, 14350)),
+                    )
+                val accessToken = accessToken(trip.adminMemberId)
+                val started =
+                    post(trip.tripId, """{"selectionMode": "EXPLICIT", "expenseIds": ["$krwExpenseId", "$usdExpenseId"]}""", accessToken)
+                val startedData = body(started)["data"] as Map<*, *>
+                val previewPath =
+                    started
+                        .headers()
+                        .firstValue("Location")
+                        .get()
+                        .removeSuffix("/preparation") + "/previews"
+
+                // when
+                val response =
+                    postJson(previewPath, """{"settlementMethod": "BY_CURRENCY"}""", accessToken, startedData["lockToken"] as String)
+
+                // then
+                val adminId = trip.adminId.toString()
+                assertSoftly {
+                    response.statusCode() shouldBe 200
+                    body(response) shouldBe
+                        mapOf(
+                            "data" to
+                                mapOf(
+                                    "settlementId" to startedData["settlementId"],
+                                    "settlementMethod" to "BY_CURRENCY",
+                                    "expenseCount" to 2,
+                                    "totals" to
+                                        listOf(
+                                            mapOf(
+                                                "currency" to "KRW",
+                                                "amount" to "12000.00",
+                                                "expenseCount" to 1,
+                                                "amountKrw" to "12000.00",
+                                            ),
+                                            mapOf("currency" to "USD", "amount" to "20.50", "expenseCount" to 1, "amountKrw" to "28700.00"),
+                                        ),
+                                    "balances" to
+                                        listOf(
+                                            balance(adminId, "KRW", paidAmount = "12000.00", shareAmount = "0.00", balance = "12000.00"),
+                                            balance("$friendId", "KRW", paidAmount = "0.00", shareAmount = "6000.00", balance = "-6000.00"),
+                                            balance("$friendId", "USD", paidAmount = "20.50", shareAmount = "10.25", balance = "10.25"),
+                                            balance("$guestId", "KRW", paidAmount = "0.00", shareAmount = "6000.00", balance = "-6000.00"),
+                                            balance("$guestId", "USD", paidAmount = "0.00", shareAmount = "10.25", balance = "-10.25"),
+                                        ),
+                                    "transfers" to
+                                        listOf(
+                                            mapOf(
+                                                "senderTripMemberId" to "$friendId",
+                                                "receiverTripMemberId" to adminId,
+                                                "currency" to "KRW",
+                                                "amount" to "6000.00",
+                                            ),
+                                            mapOf(
+                                                "senderTripMemberId" to "$guestId",
+                                                "receiverTripMemberId" to adminId,
+                                                "currency" to "KRW",
+                                                "amount" to "6000.00",
+                                            ),
+                                            mapOf(
+                                                "senderTripMemberId" to "$guestId",
+                                                "receiverTripMemberId" to "$friendId",
+                                                "currency" to "USD",
+                                                "amount" to "10.25",
+                                            ),
+                                        ),
+                                ),
+                        )
+                }
+            }
+
+            test("정산 방식이 없거나 null이거나 허용하지 않는 값이거나 정의하지 않은 필드를 보내면 400 COMMON_INVALID_REQUEST로 거절하고 정산 방식을 저장하지 않는다") {
+                // given
+                val trip = createTrip()
+                val expenseId = insertExpenseWithShares(trip, "KRW", 12000, 12000, trip.adminId, listOf(Share(trip.adminId, 12000, 12000)))
+                val accessToken = accessToken(trip.adminMemberId)
+                val started = post(trip.tripId, """{"selectionMode": "EXPLICIT", "expenseIds": ["$expenseId"]}""", accessToken)
+                val lockToken = (body(started)["data"] as Map<*, *>)["lockToken"] as String
+                val previewPath =
+                    started
+                        .headers()
+                        .firstValue("Location")
+                        .get()
+                        .removeSuffix("/preparation") + "/previews"
+                val requestBodies =
+                    mapOf(
+                        "본문 없음" to "",
+                        "정산 방식 없음" to """{}""",
+                        "정산 방식이 null" to """{"settlementMethod": null}""",
+                        "DB에 저장하는 이름" to """{"settlementMethod": "SINGLE_CURRENCY"}""",
+                        "소문자" to """{"settlementMethod": "krw_unified"}""",
+                        "숫자" to """{"settlementMethod": 0}""",
+                        "정의하지 않은 필드" to """{"settlementMethod": "KRW_UNIFIED", "expenseIds": ["$expenseId"]}""",
+                    )
+
+                // when
+                val responses = requestBodies.mapValues { (_, requestBody) -> postJson(previewPath, requestBody, accessToken, lockToken) }
+
+                // then
+                assertSoftly {
+                    responses.mapValues { (_, response) -> response.statusCode() } shouldBe requestBodies.mapValues { 400 }
+                    responses.mapValues { (_, response) -> body(response)["code"] } shouldBe
+                        requestBodies.mapValues { "COMMON_INVALID_REQUEST" }
+                    jdbc.queryForObject(
+                        "SELECT settlement_method::text FROM settlement WHERE trip_id = ?",
+                        String::class.java,
+                        trip.tripId,
+                    ) shouldBe null
+                }
+            }
+
+            test("Access Token이 없으면 401, 잠금 토큰이 없거나 UUID 형식이 아니면 400, 다른 토큰이면 409 SETTLEMENT_PREPARATION_INVALID를 반환한다") {
+                // given
+                val trip = createTrip()
+                val expenseId = insertExpenseWithShares(trip, "KRW", 12000, 12000, trip.adminId, listOf(Share(trip.adminId, 12000, 12000)))
+                val accessToken = accessToken(trip.adminMemberId)
+                val previewPath =
+                    post(trip.tripId, """{"selectionMode": "EXPLICIT", "expenseIds": ["$expenseId"]}""", accessToken)
+                        .headers()
+                        .firstValue("Location")
+                        .get()
+                        .removeSuffix("/preparation") + "/previews"
+                val requestBody = """{"settlementMethod": "KRW_UNIFIED"}"""
+
+                // when
+                val withoutAccessToken = postJson(previewPath, requestBody, token = null, lockToken = UUID.randomUUID().toString())
+                val withoutLockToken = postJson(previewPath, requestBody, accessToken, lockToken = null)
+                val malformedLockToken = postJson(previewPath, requestBody, accessToken, lockToken = "1234")
+                val otherLockToken = postJson(previewPath, requestBody, accessToken, lockToken = UUID.randomUUID().toString())
+
+                // then
+                assertSoftly {
+                    withoutAccessToken.statusCode() shouldBe 401
+                    withoutLockToken.statusCode() shouldBe 400
+                    body(withoutLockToken)["code"] shouldBe "COMMON_INVALID_REQUEST"
+                    malformedLockToken.statusCode() shouldBe 400
+                    body(malformedLockToken)["code"] shouldBe "COMMON_INVALID_REQUEST"
+                    otherLockToken.statusCode() shouldBe 409
+                    body(otherLockToken) shouldBe
+                        errorBody("SETTLEMENT_PREPARATION_INVALID", "정산 준비 시간이 지났거나 취소된 정산입니다. 정산을 다시 시작해주세요.")
+                    jdbc.queryForObject(
+                        "SELECT settlement_method::text FROM settlement WHERE trip_id = ?",
+                        String::class.java,
+                        trip.tripId,
+                    ) shouldBe null
+                }
+            }
+        }
     }
 
     private fun createTrip(): TripFixture {
@@ -396,6 +707,63 @@ class SettlementControllerTest : IntegrationTestSupport() {
                 editLockOwnerTripMemberId?.let { UUID.randomUUID() },
                 editLockOwnerTripMemberId?.let { Timestamp.from(Instant.now().plusSeconds(60)) },
             ),
+        )
+
+    /** 정산에 포함되지 않은 지출과 부담액을 넣습니다. 금액은 통화의 최소 단위 정수입니다. */
+    private fun insertExpenseWithShares(
+        trip: TripFixture,
+        currency: String,
+        amount: Long,
+        krwAmount: Long,
+        payerTripMemberId: Long,
+        shares: List<Share>,
+    ): Long {
+        val expenseId =
+            checkNotNull(
+                jdbc.queryForObject(
+                    "INSERT INTO expense (trip_id, idempotency_key, name, split_type, original_amount, discount_amount, amount, " +
+                        "currency, paid_date, payer_trip_member_id, created_by_trip_member_id, payment_method, exchange_rate, " +
+                        "exchange_rate_source, krw_amount, created_at, updated_at) " +
+                        "VALUES (?, ?, '식사', 'EQUAL', ?, 0, ?, ?, '2026-11-05', ?, ?, 'CARD', 1, 'MANUAL', ?, now(), now()) RETURNING id",
+                    Long::class.java,
+                    trip.tripId,
+                    UUID.randomUUID(),
+                    amount,
+                    amount,
+                    currency,
+                    payerTripMemberId,
+                    payerTripMemberId,
+                    krwAmount,
+                ),
+            )
+        shares.forEach {
+            jdbc.update(
+                "INSERT INTO expense_share_amount (expense_id, trip_id, trip_member_id, amount, krw_amount, created_at, updated_at) " +
+                    "VALUES (?, ?, ?, ?, ?, now(), now())",
+                expenseId,
+                trip.tripId,
+                it.tripMemberId,
+                it.amount,
+                it.krwAmount,
+            )
+        }
+        return expenseId
+    }
+
+    /** 통화별 정산 응답의 잔액 한 건입니다. 결제 통화별 부담액 필드가 없습니다. */
+    private fun balance(
+        tripMemberId: String,
+        currency: String,
+        paidAmount: String,
+        shareAmount: String,
+        balance: String,
+    ): Map<String, String> =
+        mapOf(
+            "tripMemberId" to tripMemberId,
+            "currency" to currency,
+            "paidAmount" to paidAmount,
+            "shareAmount" to shareAmount,
+            "balance" to balance,
         )
 
     private fun createMember(): Long {
@@ -455,6 +823,27 @@ class SettlementControllerTest : IntegrationTestSupport() {
         lockToken: String?,
     ): HttpResponse<String> = send("GET", path, token, lockToken)
 
+    /** [requestBody]를 JSON 본문으로 [path]에 POST합니다. */
+    private fun postJson(
+        path: String,
+        requestBody: String,
+        token: String?,
+        lockToken: String?,
+    ): HttpResponse<String> {
+        val request =
+            HttpRequest
+                .newBuilder(URI.create("http://localhost:${environment.getRequiredProperty("local.server.port")}$path"))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(requestBody))
+        if (token != null) {
+            request.header("Authorization", "Bearer $token")
+        }
+        if (lockToken != null) {
+            request.header("X-Lock-Token", lockToken)
+        }
+        return httpClient.send(request.build(), HttpResponse.BodyHandlers.ofString())
+    }
+
     /** 본문 없이 [method]로 요청합니다. */
     private fun send(
         method: String,
@@ -481,6 +870,13 @@ class SettlementControllerTest : IntegrationTestSupport() {
         code: String,
         message: String,
     ): Map<String, Any?> = mapOf("code" to code, "message" to message, "errors" to null)
+
+    /** 부담액 한 줄입니다. 금액은 통화의 최소 단위 정수입니다. */
+    private data class Share(
+        val tripMemberId: Long,
+        val amount: Long,
+        val krwAmount: Long,
+    )
 
     private data class TripFixture(
         val tripId: Long,
