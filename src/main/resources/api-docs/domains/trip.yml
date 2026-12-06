@@ -1078,6 +1078,60 @@ paths:
                     code: TRIP_ALREADY_CONFIRMED
                     message: 이미 확정된 여행입니다.
                     errors: null
+  "/api/v1/trips/{tripId}/leave-preview":
+    parameters:
+    - "$ref": "./trip.yml#/components/parameters/TripId"
+    get:
+      tags:
+      - Trip
+      operationId: getTripLeavePreview
+      summary: 여행 나가기 전 건수 조회
+      description: 일반 참여자 본인이 결제하거나 부담한 지출을 기준으로 안내합니다. 두 건수는 나가기를 막지 않습니다.
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: 본인의 미정산 지출 수와 진행 중인 정산 수입니다.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                additionalProperties: false
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - unsettledExpenseCount
+                    - inProgressSettlementCount
+                    additionalProperties: false
+                    properties:
+                      unsettledExpenseCount:
+                        type: integer
+                        format: int64
+                        minimum: 0
+                        description: 준비 중인 정산이 잠근 지출을 포함한 미정산 지출 수입니다.
+                      inProgressSettlementCount:
+                        type: integer
+                        format: int64
+                        minimum: 0
+                        description: 본인의 송금 관계가 모두 수령 확인됐더라도 정산 전체가 진행 중이면 한 건으로 셉니다.
+              examples:
+                leavePreview:
+                  summary: 미정산 지출 3건과 진행 중인 정산 1건
+                  value:
+                    data:
+                      unsettledExpenseCount: 3
+                      inProgressSettlementCount: 1
+        '400':
+          "$ref": "../common/components.yml#/responses/BadRequest"
+        '401':
+          "$ref": "../common/components.yml#/responses/Unauthorized"
+        '403':
+          "$ref": "../common/components.yml#/responses/Forbidden"
+        '404':
+          "$ref": "../common/components.yml#/responses/NotFound"
   "/api/v1/trips/{tripId}/leave":
     parameters:
     - "$ref": "./trip.yml#/components/parameters/TripId"
