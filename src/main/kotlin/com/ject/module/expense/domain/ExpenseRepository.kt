@@ -70,6 +70,16 @@ interface ExpenseRepository {
     /** [settlementId]의 정산이 점유한 지출의 ID를 오름차순으로 조회합니다. */
     fun findExpenseIdsBySettlementId(settlementId: Long): List<Long>
 
+    /**
+     * [settlementId]의 정산이 점유한 지출의 결제자, 결제액과 참여자별 부담액을 지출 ID 오름차순으로 조회합니다. 정산 업무가 미리보기와 확정의 계산에 씁니다.
+     *
+     * - 대상은 [findExpenseIdsBySettlementId]와 같습니다. 정산이 점유한 지출은 삭제할 수 없으므로 삭제 여부로 거르지 않습니다.
+     * - 지출 수와 관계없이 지출 조회 한 번과 부담액 조회 한 번으로 읽습니다. 행을 잠그지 않습니다.
+     * - 두 조회가 같은 지출을 보려면, 호출하는 쪽이 같은 트랜잭션에서 그 정산 행을 잠가 점유가 풀리지 않게 한 뒤에 부릅니다.
+     *   정산이 점유한 지출은 수정하거나 삭제할 수 없어 그동안 금액과 부담액이 바뀌지 않습니다.
+     */
+    fun findExpenseAmountsBySettlementId(settlementId: Long): List<ExpenseAmountResult>
+
     /** 여행에 삭제되지 않은 지출이 하나라도 있는지 조회합니다. */
     fun existsActiveExpense(tripId: Long): Boolean
 

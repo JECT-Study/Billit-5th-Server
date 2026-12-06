@@ -1,6 +1,7 @@
 package com.ject.module.settlement.infra.persistence.jpa
 
 import com.ject.module.settlement.domain.Settlement
+import com.ject.module.settlement.domain.SettlementMethod
 import com.ject.module.settlement.domain.SettlementStatus
 import jakarta.persistence.LockModeType
 import org.springframework.data.jpa.repository.JpaRepository
@@ -36,6 +37,20 @@ interface SettlementJpaRepository : JpaRepository<Settlement, Long> {
     fun updatePreparationLockExpiresAt(
         @Param("id") id: Long,
         @Param("expiresAt") expiresAt: Instant,
+    ): Int
+
+    /** 벌크 UPDATE는 Auditing을 거치지 않으므로 수정 시각도 이 쿼리에서 바꿉니다. */
+    @Modifying(clearAutomatically = true)
+    @Query(
+        "UPDATE Settlement s SET s.settlementMethod = :settlementMethod, s.settlementCurrency = :settlementCurrency, s.updatedAt = :now " +
+            "WHERE s.id = :id AND s.deletedAt IS NULL AND s.status = :status",
+    )
+    fun updateSettlementMethod(
+        @Param("id") id: Long,
+        @Param("settlementMethod") settlementMethod: SettlementMethod,
+        @Param("settlementCurrency") settlementCurrency: String?,
+        @Param("now") now: Instant,
+        @Param("status") status: SettlementStatus,
     ): Int
 
     /** 벌크 UPDATE는 Auditing을 거치지 않으므로 수정 시각도 이 쿼리에서 바꿉니다. */

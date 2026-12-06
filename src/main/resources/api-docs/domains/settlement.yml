@@ -153,7 +153,7 @@ paths:
       operationId: getSettlementPreparation
       summary: 정산 준비 조회
       description: |
-        진행 중인 정산 준비의 대상 지출과 만료 시각을 조회합니다.
+        진행 중인 정산 준비의 대상 지출, 마지막 정산 미리보기에서 고른 정산 방식과 만료 시각을 조회합니다.
 
         ### 요청 권한
         이 여행에 참여 중인 로그인 참여자 중 여행 관리자만 요청할 수 있으며, 요청한 관리자가 시작한 정산 준비의 잠금 토큰을 보내야 합니다.
@@ -179,7 +179,7 @@ paths:
                     "$ref": "./settlement.yml#/components/schemas/PreparationView"
               examples:
                 success:
-                  summary: 정산 준비 조회 성공
+                  summary: 아직 정산 미리보기를 하지 않음
                   value:
                     data:
                       settlementId: '900'
@@ -187,6 +187,17 @@ paths:
                       expenseIds:
                       - '101'
                       settlementMethod: null
+                      expiresAt: '2026-11-05T03:10:00Z'
+                      createdAt: null
+                previewed:
+                  summary: 원화 통합으로 정산 미리보기를 한 뒤
+                  value:
+                    data:
+                      settlementId: '900'
+                      status: DRAFT
+                      expenseIds:
+                      - '101'
+                      settlementMethod: KRW_UNIFIED
                       expiresAt: '2026-11-05T03:10:00Z'
                       createdAt: null
         '400':
@@ -456,6 +467,237 @@ paths:
                     code: SETTLEMENT_PREPARATION_INVALID
                     message: 정산 준비 시간이 지났거나 취소된 정산입니다. 정산을 다시 시작해주세요.
                     errors: null
+  "/api/v1/trips/{tripId}/settlements/{settlementId}/previews":
+    parameters:
+    - "$ref": "./trip.yml#/components/parameters/TripId"
+    - "$ref": "./settlement.yml#/components/parameters/SettlementId"
+    post:
+      tags:
+      - Settlement
+      operationId: previewSettlement
+      summary: 정산 미리보기
+      description: |
+        고른 정산 방식으로 정산 준비에 포함한 지출의 총액, 참여자별 잔액과 송금 관계를 발행 전에 계산하고, 그 정산 방식을 정산 준비에 저장합니다.
+
+        ### 요청 권한
+        이 여행에 참여 중인 로그인 참여자 중 여행 관리자만 요청할 수 있으며, 요청한 관리자가 시작한 정산 준비의 잠금 토큰을 보내야 합니다.
+
+        ### 처리 조건
+        취소되거나 만료되지 않은 발행 전 준비(DRAFT)만 미리볼 수 있습니다.
+        KRW_UNIFIED는 지출에 저장된 원화 환산액으로 모든 지출을 합쳐 KRW 하나로 계산하고, BY_CURRENCY는 결제 통화마다 따로 계산하며 서로 다른 통화를 상계하지 않습니다.
+        지출에 저장된 금액으로 계산하며 새 환율을 적용하지 않습니다.
+        요청한 정산 방식을 정산 준비에 저장하고 계산 결과는 저장하지 않습니다. 다른 방식으로 다시 요청하면 저장한 방식을 새 방식으로 바꿉니다.
+        미리보기는 정산을 발행하지 않고 송금 관계를 저장하지 않으며, 준비 만료 시각을 늦추지 않습니다.
+
+        ### 사용 시 주의
+        정산 준비에 포함한 지출은 수정하거나 삭제할 수 없으므로, 같은 방식으로 다시 요청하면 같은 결과를 받습니다.
+        저장한 정산 방식은 정산 준비 조회의 settlementMethod로 확인할 수 있습니다.
+      security:
+      - bearerAuth: []
+      parameters:
+      - "$ref": "./settlement.yml#/components/parameters/SettlementLockToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "./settlement.yml#/components/schemas/MethodInput"
+            examples:
+              krwUnified:
+                summary: 원화 통합으로 미리봄
+                value:
+                  settlementMethod: KRW_UNIFIED
+              byCurrency:
+                summary: 결제 통화별로 미리봄
+                value:
+                  settlementMethod: BY_CURRENCY
+      responses:
+        '200':
+          description: 정산 미리보기 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                additionalProperties: false
+                properties:
+                  data:
+                    "$ref": "./settlement.yml#/components/schemas/SettlementPreview"
+              examples:
+                krwUnified:
+                  summary: 원화 지출 1건과 달러 지출 1건을 원화 통합으로 미리봄
+                  value:
+                    data:
+                      settlementId: '900'
+                      settlementMethod: KRW_UNIFIED
+                      expenseCount: 2
+                      totals:
+                      - currency: KRW
+                        amount: '40700.00'
+                        expenseCount: 2
+                        amountKrw: '40700.00'
+                      balances:
+                      - tripMemberId: '11'
+                        currency: KRW
+                        paidAmount: '12000.00'
+                        shareAmount: '0.00'
+                        balance: '12000.00'
+                        shareDetails: []
+                      - tripMemberId: '12'
+                        currency: KRW
+                        paidAmount: '28700.00'
+                        shareAmount: '20350.00'
+                        balance: '8350.00'
+                        shareDetails:
+                        - currency: KRW
+                          shareAmount: '6000.00'
+                          shareAmountKrw: '6000.00'
+                        - currency: USD
+                          shareAmount: '10.25'
+                          shareAmountKrw: '14350.00'
+                      - tripMemberId: '13'
+                        currency: KRW
+                        paidAmount: '0.00'
+                        shareAmount: '20350.00'
+                        balance: '-20350.00'
+                        shareDetails:
+                        - currency: KRW
+                          shareAmount: '6000.00'
+                          shareAmountKrw: '6000.00'
+                        - currency: USD
+                          shareAmount: '10.25'
+                          shareAmountKrw: '14350.00'
+                      transfers:
+                      - senderTripMemberId: '13'
+                        receiverTripMemberId: '11'
+                        currency: KRW
+                        amount: '12000.00'
+                      - senderTripMemberId: '13'
+                        receiverTripMemberId: '12'
+                        currency: KRW
+                        amount: '8350.00'
+                byCurrency:
+                  summary: 같은 지출을 결제 통화별로 미리봄
+                  value:
+                    data:
+                      settlementId: '900'
+                      settlementMethod: BY_CURRENCY
+                      expenseCount: 2
+                      totals:
+                      - currency: KRW
+                        amount: '12000.00'
+                        expenseCount: 1
+                        amountKrw: '12000.00'
+                      - currency: USD
+                        amount: '20.50'
+                        expenseCount: 1
+                        amountKrw: '28700.00'
+                      balances:
+                      - tripMemberId: '11'
+                        currency: KRW
+                        paidAmount: '12000.00'
+                        shareAmount: '0.00'
+                        balance: '12000.00'
+                      - tripMemberId: '12'
+                        currency: KRW
+                        paidAmount: '0.00'
+                        shareAmount: '6000.00'
+                        balance: '-6000.00'
+                      - tripMemberId: '12'
+                        currency: USD
+                        paidAmount: '20.50'
+                        shareAmount: '10.25'
+                        balance: '10.25'
+                      - tripMemberId: '13'
+                        currency: KRW
+                        paidAmount: '0.00'
+                        shareAmount: '6000.00'
+                        balance: '-6000.00'
+                      - tripMemberId: '13'
+                        currency: USD
+                        paidAmount: '0.00'
+                        shareAmount: '10.25'
+                        balance: '-10.25'
+                      transfers:
+                      - senderTripMemberId: '12'
+                        receiverTripMemberId: '11'
+                        currency: KRW
+                        amount: '6000.00'
+                      - senderTripMemberId: '13'
+                        receiverTripMemberId: '11'
+                        currency: KRW
+                        amount: '6000.00'
+                      - senderTripMemberId: '13'
+                        receiverTripMemberId: '12'
+                        currency: USD
+                        amount: '10.25'
+        '400':
+          description: |
+            X-Lock-Token이 없거나 UUID 형식이 아니거나, tripId나 settlementId가 숫자 ID가 아니거나, 요청 본문이 올바르지 않습니다. settlementMethod가 없거나 null이거나 허용하지 않는 값인 요청과 정의하지 않은 필드를 보낸 요청도 포함합니다.
+
+            **오류 코드:** `COMMON_INVALID_REQUEST`
+          content:
+            application/json:
+              schema:
+                "$ref": "../common/components.yml#/schemas/ErrorResponse"
+              examples:
+                COMMON_INVALID_REQUEST:
+                  summary: 잠금 토큰이나 요청 본문이 올바르지 않음
+                  value:
+                    code: COMMON_INVALID_REQUEST
+                    message: 요청이 올바르지 않습니다.
+                    errors: null
+        '401':
+          "$ref": "../common/components.yml#/responses/Unauthorized"
+        '403':
+          description: |
+            요청한 회원이 이 여행에 참여하지 않았거나 여행을 나갔거나 여행 관리자가 아닙니다.
+
+            **오류 코드:** `COMMON_FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                "$ref": "../common/components.yml#/schemas/ErrorResponse"
+              examples:
+                COMMON_FORBIDDEN:
+                  summary: 여행 관리자가 아님
+                  value:
+                    code: COMMON_FORBIDDEN
+                    message: 요청을 수행할 권한이 없습니다.
+                    errors: null
+        '404':
+          description: |
+            tripId에 해당하는 여행이 없거나 삭제됐거나, settlementId에 해당하는 정산이 없거나 이 여행의 정산이 아닙니다.
+
+            **오류 코드:** `COMMON_NOT_FOUND`
+          content:
+            application/json:
+              schema:
+                "$ref": "../common/components.yml#/schemas/ErrorResponse"
+              examples:
+                COMMON_NOT_FOUND:
+                  summary: 여행이나 정산이 없음
+                  value:
+                    code: COMMON_NOT_FOUND
+                    message: 요청한 리소스를 찾을 수 없습니다.
+                    errors: null
+        '409':
+          description: |
+            정산 준비가 만료됐거나 취소됐거나 발행 전 준비가 아니거나, 요청한 관리자가 시작한 준비가 아니거나, 잠금 토큰이 이 정산 준비와 다릅니다. 저장한 정산 방식은 그대로 둡니다.
+
+            **오류 코드:** `SETTLEMENT_PREPARATION_INVALID`
+          content:
+            application/json:
+              schema:
+                "$ref": "../common/components.yml#/schemas/ErrorResponse"
+              examples:
+                SETTLEMENT_PREPARATION_INVALID:
+                  summary: 미리볼 수 없는 정산 준비
+                  value:
+                    code: SETTLEMENT_PREPARATION_INVALID
+                    message: 정산 준비 시간이 지났거나 취소된 정산입니다. 정산을 다시 시작해주세요.
+                    errors: null
 components:
   parameters:
     SettlementId:
@@ -592,7 +834,7 @@ components:
           - KRW_UNIFIED
           - BY_CURRENCY
           - null
-          description: 정산 방식입니다. KRW_UNIFIED는 원화 통합, BY_CURRENCY는 결제 통화별 정산입니다. 아직 고르지 않았으면 null입니다.
+          description: 마지막 정산 미리보기에서 고른 정산 방식입니다. KRW_UNIFIED는 원화 통합, BY_CURRENCY는 결제 통화별 정산입니다. 아직 정산 미리보기를 하지 않았으면 null입니다.
         expiresAt:
           type: string
           format: date-time
@@ -615,3 +857,249 @@ components:
           format: date-time
           description: 연장한 정산 준비 만료 시각(UTC)입니다. 이 시각부터 준비는 유효하지 않습니다.
           example: '2026-11-05T03:15:00Z'
+    MethodInput:
+      type: object
+      description: 정산 미리보기에 쓸 정산 방식입니다.
+      required:
+      - settlementMethod
+      additionalProperties: false
+      properties:
+        settlementMethod:
+          type: string
+          enum:
+          - KRW_UNIFIED
+          - BY_CURRENCY
+          description: 정산 방식입니다. KRW_UNIFIED는 모든 지출을 원화로 합쳐 정산하는 원화 통합, BY_CURRENCY는 결제 통화마다 따로 정산하는 통화별 정산입니다.
+    SettlementPreview:
+      description: 발행 전에 확인하는 정산 계산 결과입니다. 정산 방식(settlementMethod)에 따라 잔액의 구조가 다릅니다. 원화 통합(KRW_UNIFIED)이면 잔액마다 결제 통화별 부담액(shareDetails)을 담고, 통화별(BY_CURRENCY)이면 shareDetails를 담지 않습니다.
+      oneOf:
+      - "$ref": "./settlement.yml#/components/schemas/KrwUnifiedSettlementPreview"
+      - "$ref": "./settlement.yml#/components/schemas/ByCurrencySettlementPreview"
+      discriminator:
+        propertyName: settlementMethod
+        mapping:
+          KRW_UNIFIED: "./settlement.yml#/components/schemas/KrwUnifiedSettlementPreview"
+          BY_CURRENCY: "./settlement.yml#/components/schemas/ByCurrencySettlementPreview"
+    KrwUnifiedSettlementPreview:
+      type: object
+      description: 원화 통합으로 계산한 정산 미리보기입니다. 지출에 저장된 원화 환산액으로 계산하며 통화는 모두 KRW입니다.
+      required:
+      - settlementId
+      - settlementMethod
+      - expenseCount
+      - totals
+      - balances
+      - transfers
+      additionalProperties: false
+      properties:
+        settlementId:
+          "$ref": "../common/components.yml#/schemas/ResourceId"
+        settlementMethod:
+          type: string
+          enum:
+          - KRW_UNIFIED
+          description: 원화 통합을 나타내는 KRW_UNIFIED입니다.
+        expenseCount:
+          type: integer
+          minimum: 1
+          description: 정산 준비에 포함한 지출 건수입니다.
+          example: 2
+        totals:
+          type: array
+          description: 정산 통화별 합계입니다. 원화 통합이므로 KRW 하나입니다.
+          items:
+            "$ref": "./settlement.yml#/components/schemas/PreviewTotal"
+        balances:
+          type: array
+          description: 정산 준비에 포함한 지출의 결제자이거나 부담자인 참여자의 원화 잔액입니다. 잔액이 0인 참여자도 담습니다. 여행 참여자 ID 오름차순입니다.
+          items:
+            "$ref": "./settlement.yml#/components/schemas/KrwUnifiedPreviewBalance"
+        transfers:
+          type: array
+          description: 잔액을 0으로 만드는 송금 관계입니다. 금액이 0인 송금 관계는 담지 않으며, 모든 잔액이 0이면 빈 배열입니다.
+          items:
+            "$ref": "./settlement.yml#/components/schemas/TransferPreview"
+    ByCurrencySettlementPreview:
+      type: object
+      description: 결제 통화마다 따로 계산한 정산 미리보기입니다. 서로 다른 통화를 상계하지 않습니다.
+      required:
+      - settlementId
+      - settlementMethod
+      - expenseCount
+      - totals
+      - balances
+      - transfers
+      additionalProperties: false
+      properties:
+        settlementId:
+          "$ref": "../common/components.yml#/schemas/ResourceId"
+        settlementMethod:
+          type: string
+          enum:
+          - BY_CURRENCY
+          description: 결제 통화별 정산을 나타내는 BY_CURRENCY입니다.
+        expenseCount:
+          type: integer
+          minimum: 1
+          description: 정산 준비에 포함한 지출 건수입니다.
+          example: 2
+        totals:
+          type: array
+          description: 결제 통화별 합계입니다. KRW, JPY, USD, EUR, CNY 순입니다.
+          items:
+            "$ref": "./settlement.yml#/components/schemas/PreviewTotal"
+        balances:
+          type: array
+          description: 참여자의 결제 통화별 잔액입니다. 그 통화로 결제한 지출의 결제자이거나 부담자인 참여자만 그 통화의 잔액을 담으며, 잔액이 0이어도 담습니다. 여행 참여자 ID 오름차순이고, 같은 참여자는 KRW, JPY, USD, EUR, CNY 순입니다.
+          items:
+            "$ref": "./settlement.yml#/components/schemas/ByCurrencyPreviewBalance"
+        transfers:
+          type: array
+          description: 통화마다 잔액을 0으로 만드는 송금 관계입니다. KRW, JPY, USD, EUR, CNY 순입니다. 금액이 0인 송금 관계는 담지 않으며, 모든 잔액이 0이면 빈 배열입니다.
+          items:
+            "$ref": "./settlement.yml#/components/schemas/TransferPreview"
+    PreviewTotal:
+      type: object
+      description: 한 통화의 정산 합계입니다.
+      required:
+      - currency
+      - amount
+      - expenseCount
+      - amountKrw
+      additionalProperties: false
+      properties:
+        currency:
+          allOf:
+          - "$ref": "./expense.yml#/components/schemas/ExpenseCurrency"
+          description: 합계의 통화입니다. 원화 통합이면 KRW, 통화별이면 지출의 결제 통화입니다.
+        amount:
+          allOf:
+          - "$ref": "../common/components.yml#/schemas/DecimalString"
+          description: 그 통화의 총액입니다. 원화 통합이면 모든 지출의 원화 환산액 합계이고, 통화별이면 그 통화로 결제한 지출의 결제액 합계입니다. 0 이상이고 KRW와 JPY는 소수 부분이 .00입니다.
+        expenseCount:
+          type: integer
+          minimum: 1
+          description: 그 통화 합계에 들어간 지출 건수입니다.
+          example: 1
+        amountKrw:
+          allOf:
+          - "$ref": "../common/components.yml#/schemas/DecimalString"
+          description: 그 통화 합계에 들어간 지출에 저장된 원화 환산액의 합계입니다. 통화가 KRW이면 amount와 같습니다. 0 이상이고 1원 단위라 소수 부분은 .00입니다.
+    KrwUnifiedPreviewBalance:
+      type: object
+      description: 원화 통합에서 참여자 한 명의 원화 잔액과 결제 통화별 부담액입니다.
+      required:
+      - tripMemberId
+      - currency
+      - paidAmount
+      - shareAmount
+      - balance
+      - shareDetails
+      additionalProperties: false
+      properties:
+        tripMemberId:
+          allOf:
+          - "$ref": "../common/components.yml#/schemas/ResourceId"
+          description: 잔액을 가진 여행 참여자 ID입니다. 로그인 참여자, 비로그인 참여자와 나간 회원을 모두 가리킬 수 있습니다.
+        currency:
+          type: string
+          enum:
+          - KRW
+          description: 잔액의 통화입니다. 원화 통합이므로 KRW입니다.
+        paidAmount:
+          allOf:
+          - "$ref": "../common/components.yml#/schemas/DecimalString"
+          description: 그 참여자가 결제한 지출의 원화 환산액 합계입니다. 0 이상이고 1원 단위라 소수 부분은 .00입니다.
+        shareAmount:
+          allOf:
+          - "$ref": "../common/components.yml#/schemas/DecimalString"
+          description: 그 참여자의 원화 부담액 합계입니다. 0 이상이고 1원 단위라 소수 부분은 .00입니다.
+        balance:
+          allOf:
+          - "$ref": "../common/components.yml#/schemas/DecimalString"
+          description: 결제 합계에서 부담 합계를 뺀 정산 잔액입니다. 받을 돈은 양수, 보낼 돈은 -로 시작하는 음수이며 계좌 잔고를 뜻하지 않습니다. 1원 단위라 소수 부분은 .00입니다.
+          example: '-20350.00'
+        shareDetails:
+          type: array
+          description: 그 참여자의 결제 통화별 부담액과 원화 부담액입니다. 결제 통화 부담액이 0보다 큰 통화만 담습니다. 담을 통화가 없으면 빈 배열입니다. KRW, JPY, USD, EUR, CNY 순입니다.
+          items:
+            "$ref": "./settlement.yml#/components/schemas/ShareDetail"
+    ByCurrencyPreviewBalance:
+      type: object
+      description: 통화별 정산에서 참여자 한 명의 한 통화 잔액입니다.
+      required:
+      - tripMemberId
+      - currency
+      - paidAmount
+      - shareAmount
+      - balance
+      additionalProperties: false
+      properties:
+        tripMemberId:
+          allOf:
+          - "$ref": "../common/components.yml#/schemas/ResourceId"
+          description: 잔액을 가진 여행 참여자 ID입니다. 로그인 참여자, 비로그인 참여자와 나간 회원을 모두 가리킬 수 있습니다.
+        currency:
+          allOf:
+          - "$ref": "./expense.yml#/components/schemas/ExpenseCurrency"
+          description: 잔액의 통화입니다. 지출의 결제 통화입니다.
+        paidAmount:
+          allOf:
+          - "$ref": "../common/components.yml#/schemas/DecimalString"
+          description: 그 참여자가 그 통화로 결제한 금액의 합계입니다. 0 이상이고 KRW와 JPY는 소수 부분이 .00입니다.
+        shareAmount:
+          allOf:
+          - "$ref": "../common/components.yml#/schemas/DecimalString"
+          description: 그 참여자가 그 통화로 결제한 지출에서 부담한 금액의 합계입니다. 0 이상이고 KRW와 JPY는 소수 부분이 .00입니다.
+        balance:
+          allOf:
+          - "$ref": "../common/components.yml#/schemas/DecimalString"
+          description: 결제 합계에서 부담 합계를 뺀 정산 잔액입니다. 받을 돈은 양수, 보낼 돈은 -로 시작하는 음수이며 계좌 잔고를 뜻하지 않습니다. KRW와 JPY는 소수 부분이 .00입니다.
+          example: '-10.25'
+    ShareDetail:
+      type: object
+      description: 참여자 한 명이 한 결제 통화의 지출에서 부담한 금액입니다.
+      required:
+      - currency
+      - shareAmount
+      - shareAmountKrw
+      additionalProperties: false
+      properties:
+        currency:
+          allOf:
+          - "$ref": "./expense.yml#/components/schemas/ExpenseCurrency"
+          description: 부담한 지출의 결제 통화입니다.
+        shareAmount:
+          allOf:
+          - "$ref": "../common/components.yml#/schemas/DecimalString"
+          description: 그 통화로 결제한 지출에서 부담한 금액의 합계입니다. 결제 통화 금액이며 0보다 크고 KRW와 JPY는 소수 부분이 .00입니다.
+        shareAmountKrw:
+          allOf:
+          - "$ref": "../common/components.yml#/schemas/DecimalString"
+          description: 그 통화로 결제한 지출의 원화 부담액 합계입니다. 0 이상이고 1원 단위라 소수 부분은 .00입니다.
+    TransferPreview:
+      type: object
+      description: 발행 전에 계산한 송금 관계 하나입니다.
+      required:
+      - senderTripMemberId
+      - receiverTripMemberId
+      - currency
+      - amount
+      additionalProperties: false
+      properties:
+        senderTripMemberId:
+          allOf:
+          - "$ref": "../common/components.yml#/schemas/ResourceId"
+          description: 돈을 보내는 송금인의 여행 참여자 ID입니다.
+        receiverTripMemberId:
+          allOf:
+          - "$ref": "../common/components.yml#/schemas/ResourceId"
+          description: 돈을 받는 수령인의 여행 참여자 ID입니다.
+        currency:
+          allOf:
+          - "$ref": "./expense.yml#/components/schemas/ExpenseCurrency"
+          description: 송금액의 통화입니다. 원화 통합이면 KRW입니다.
+        amount:
+          allOf:
+          - "$ref": "../common/components.yml#/schemas/DecimalString"
+          description: 보낼 금액입니다. 0보다 크고 KRW와 JPY는 소수 부분이 .00입니다.
