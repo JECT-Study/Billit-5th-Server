@@ -170,7 +170,7 @@ class SettlementRepositoryAdapterTest : IntegrationTestSupport() {
             val otherBefore = findSettlement(otherSettlementId)
             val publishedAt = Instant.parse("2026-11-05T03:08:00.123456Z")
             val afterExpiry = Instant.parse("2026-11-05T04:00:00Z")
-            val publishedBefore = settlementRepository.existsPublishedSettlement(tripId)
+            val publishedBefore = settlementRepository.existsActiveOrCompletedSettlement(tripId)
 
             // when
             settlementIds.forEach { (status, settlementId) ->
@@ -195,7 +195,7 @@ class SettlementRepositoryAdapterTest : IntegrationTestSupport() {
                     }
                 findSettlement(otherSettlementId) shouldBe otherBefore
                 publishedBefore shouldBe false
-                settlementRepository.existsPublishedSettlement(tripId) shouldBe true
+                settlementRepository.existsActiveOrCompletedSettlement(tripId) shouldBe true
                 settlementRepository.findExpiredPreparationIds(tripId, afterExpiry) shouldBe listOf(otherSettlementId)
             }
         }
