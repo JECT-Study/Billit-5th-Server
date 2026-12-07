@@ -1030,6 +1030,151 @@ paths:
                     code: COMMON_NOT_FOUND
                     message: 요청한 리소스를 찾을 수 없습니다.
                     errors: null
+  "/api/v1/trips/{tripId}/settlements/{settlementId}/statements/{tripMemberId}":
+    parameters:
+    - "$ref": "./trip.yml#/components/parameters/TripId"
+    - "$ref": "./settlement.yml#/components/parameters/SettlementId"
+    - "$ref": "./trip.yml#/components/parameters/TripMemberId"
+    get:
+      tags:
+      - Settlement
+      operationId: getSettlementStatement
+      summary: 참여자별 정산서
+      description: |
+        발행한 정산에서 여행 참여자 한 명의 정산서와 결제 상세를 조회합니다.
+
+        ### 요청 권한
+        이 여행에 참여 중인 로그인 참여자만 요청할 수 있습니다.
+        비로그인 참여자와 다른 참여자의 정산서도 조회할 수 있습니다.
+
+        ### 처리 조건
+        정산서 참여자는 정산에 포함한 지출의 결제자이거나 부담자여야 하며, 탈퇴 회원의 정산서는 반환하지 않습니다.
+        잔액은 정산에 포함한 지출을 정산 방식대로 다시 계산한 값이며, 결제 상세는 지출에 저장한 적용 환율과 원화 금액을 씁니다.
+        발행 후 취소한 정산도 조회할 수 있으며, 조회해도 수령 확인 상태를 바꾸지 않습니다.
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: 참여자별 정산서 조회 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                additionalProperties: false
+                properties:
+                  data:
+                    "$ref": "./settlement.yml#/components/schemas/Statement"
+              examples:
+                success:
+                  summary: 원화 통합 정산의 정산서
+                  value:
+                    data:
+                      settlementId: '900'
+                      tripId: '10'
+                      tripName: 도쿄 우정 여행
+                      status: IN_PROGRESS
+                      settlementMethod: KRW_UNIFIED
+                      expenseCount: 2
+                      createdAt: '2026-11-05T03:04:00Z'
+                      totals:
+                      - currency: KRW
+                        amount: '24000.00'
+                      tripMemberId: '202'
+                      participants:
+                      - tripMemberId: '201'
+                        tripNickname: 민지
+                        participantStatus: MEMBER
+                      - tripMemberId: '202'
+                        tripNickname: 지훈
+                        participantStatus: MEMBER
+                      balances:
+                      - tripMemberId: '202'
+                        currency: KRW
+                        paidAmount: '0.00'
+                        shareAmount: '6000.00'
+                        balance: '-6000.00'
+                      transfers:
+                      - transferId: '700'
+                        senderTripMemberId: '202'
+                        receiverTripMemberId: '201'
+                        currency: KRW
+                        amount: '6000.00'
+                        receivedAt: null
+                        isReceivable: true
+                      expenses:
+                      - expenseId: '101'
+                        name: 저녁 식사
+                        paidDate: '2026-11-05'
+                        paymentMethod: CARD
+                        currency: KRW
+                        exchangeRate: '1.00'
+                        amount: '12000.00'
+                        shareAmount: '6000.00'
+                        amountKrw: '12000.00'
+                        shareAmountKrw: '6000.00'
+                      - expenseId: '102'
+                        name: 택시
+                        paidDate: '2026-11-06'
+                        paymentMethod: CASH
+                        currency: KRW
+                        exchangeRate: '1.00'
+                        amount: '12000.00'
+                        shareAmount: '0.00'
+                        amountKrw: '12000.00'
+                        shareAmountKrw: '0.00'
+        '400':
+          description: |
+            tripId, settlementId나 tripMemberId가 숫자 ID가 아닙니다.
+
+            **오류 코드:** `COMMON_INVALID_REQUEST`
+          content:
+            application/json:
+              schema:
+                "$ref": "../common/components.yml#/schemas/ErrorResponse"
+              examples:
+                COMMON_INVALID_REQUEST:
+                  summary: 경로의 ID가 숫자가 아님
+                  value:
+                    code: COMMON_INVALID_REQUEST
+                    message: 요청이 올바르지 않습니다.
+                    errors: null
+        '401':
+          "$ref": "../common/components.yml#/responses/Unauthorized"
+        '403':
+          description: |
+            요청한 회원이 이 여행에 참여하지 않았거나 여행을 나갔습니다.
+
+            **오류 코드:** `COMMON_FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                "$ref": "../common/components.yml#/schemas/ErrorResponse"
+              examples:
+                COMMON_FORBIDDEN:
+                  summary: 참여 중인 여행이 아님
+                  value:
+                    code: COMMON_FORBIDDEN
+                    message: 요청을 수행할 권한이 없습니다.
+                    errors: null
+        '404':
+          description: |
+            tripId에 해당하는 여행이 없거나 삭제됐거나, settlementId에 해당하는 정산이 없거나, 이 여행의 정산이 아니거나, 삭제됐거나, 발행 전 준비(DRAFT)입니다.
+            tripMemberId가 이 여행의 참여자가 아니거나, 탈퇴 회원이거나, 정산에 포함한 지출의 결제자도 부담자도 아닌 경우도 포함합니다.
+
+            **오류 코드:** `COMMON_NOT_FOUND`
+          content:
+            application/json:
+              schema:
+                "$ref": "../common/components.yml#/schemas/ErrorResponse"
+              examples:
+                COMMON_NOT_FOUND:
+                  summary: 여행, 발행한 정산이나 정산서 참여자가 없음
+                  value:
+                    code: COMMON_NOT_FOUND
+                    message: 요청한 리소스를 찾을 수 없습니다.
+                    errors: null
 components:
   parameters:
     SettlementId:
@@ -1556,3 +1701,188 @@ components:
       - COMPLETED
       - CANCELED
       description: 발행한 정산의 상태입니다. IN_PROGRESS는 수령 확인을 기다리는 정산, COMPLETED는 정산 완료, CANCELED는 발행 후 취소한 정산입니다.
+    SettlementParticipant:
+      type: object
+      description: 정산서에 이름을 보여 줄 여행 참여자입니다.
+      required:
+      - tripMemberId
+      - tripNickname
+      - participantStatus
+      additionalProperties: false
+      properties:
+        tripMemberId:
+          allOf:
+          - "$ref": "../common/components.yml#/schemas/ResourceId"
+          description: 여행 참여자 ID입니다.
+        tripNickname:
+          type: string
+          description: 여행방 닉네임입니다. 나간 회원은 나가기 전에 쓰던 닉네임이고, 탈퇴 회원은 여행 상세와 같은 '탈퇴한 사용자 N'입니다. 식별자로 쓰지 않습니다.
+          example: 민지
+        participantStatus:
+          "$ref": "./trip.yml#/components/schemas/ParticipantStatus"
+    Balance:
+      type: object
+      description: 정산서 참여자의 한 통화 결제액, 부담액과 잔액입니다.
+      required:
+      - tripMemberId
+      - currency
+      - paidAmount
+      - shareAmount
+      - balance
+      additionalProperties: false
+      properties:
+        tripMemberId:
+          allOf:
+          - "$ref": "../common/components.yml#/schemas/ResourceId"
+          description: 정산서 참여자의 여행 참여자 ID입니다.
+        currency:
+          allOf:
+          - "$ref": "./expense.yml#/components/schemas/ExpenseCurrency"
+          description: 잔액의 통화입니다. 원화 통합이면 KRW, 통화별이면 지출의 결제 통화입니다.
+        paidAmount:
+          allOf:
+          - "$ref": "../common/components.yml#/schemas/DecimalString"
+          description: 그 통화로 결제한 금액의 합계입니다. 원화 통합이면 원화 환산액 합계입니다. 0 이상입니다.
+        shareAmount:
+          allOf:
+          - "$ref": "../common/components.yml#/schemas/DecimalString"
+          description: 그 통화로 부담한 금액의 합계입니다. 원화 통합이면 원화 부담액 합계입니다. 0 이상입니다.
+        balance:
+          allOf:
+          - "$ref": "../common/components.yml#/schemas/DecimalString"
+          description: paidAmount에서 shareAmount를 뺀 정산 잔액입니다. 받을 돈은 양수, 보낼 돈은 음수이며 계좌 잔고를 뜻하지 않습니다.
+    Statement:
+      type: object
+      description: 발행한 정산에서 여행 참여자 한 명의 정산서입니다.
+      required:
+      - settlementId
+      - tripId
+      - tripName
+      - status
+      - settlementMethod
+      - expenseCount
+      - createdAt
+      - totals
+      - tripMemberId
+      - participants
+      - balances
+      - transfers
+      - expenses
+      additionalProperties: false
+      properties:
+        settlementId:
+          "$ref": "../common/components.yml#/schemas/ResourceId"
+        tripId:
+          allOf:
+          - "$ref": "../common/components.yml#/schemas/ResourceId"
+          description: 정산이 속한 여행 ID입니다.
+        tripName:
+          type: string
+          description: 여행 이름입니다.
+          example: 도쿄 우정 여행
+        status:
+          "$ref": "./settlement.yml#/components/schemas/PublishedSettlementStatus"
+        settlementMethod:
+          type: string
+          enum:
+          - KRW_UNIFIED
+          - BY_CURRENCY
+          description: 정산을 계산한 방식입니다. KRW_UNIFIED는 원화 통합, BY_CURRENCY는 결제 통화별 정산입니다.
+        expenseCount:
+          type: integer
+          minimum: 1
+          description: 정산에 포함한 지출 건수입니다.
+          example: 2
+        createdAt:
+          type: string
+          format: date-time
+          description: 정산을 확정해 발행한 시각(UTC)입니다.
+          example: '2026-11-05T03:04:00Z'
+        totals:
+          type: array
+          description: 정산 전체의 통화별 총액입니다. KRW, JPY, USD, EUR, CNY 순이며, 원화 통합이면 KRW 하나입니다.
+          minItems: 1
+          items:
+            "$ref": "./settlement.yml#/components/schemas/CurrencyTotal"
+        tripMemberId:
+          allOf:
+          - "$ref": "../common/components.yml#/schemas/ResourceId"
+          description: 정산서 참여자의 여행 참여자 ID입니다.
+        participants:
+          type: array
+          description: 정산서 참여자와 transfers의 송금인, 수령인입니다. 여행 참여자 ID 오름차순입니다.
+          minItems: 1
+          items:
+            "$ref": "./settlement.yml#/components/schemas/SettlementParticipant"
+        balances:
+          type: array
+          description: 정산서 참여자의 통화별 결제액, 부담액과 잔액입니다. KRW, JPY, USD, EUR, CNY 순이며, 원화 통합이면 KRW 하나입니다. 잔액이 0인 통화도 담습니다.
+          minItems: 1
+          items:
+            "$ref": "./settlement.yml#/components/schemas/Balance"
+        transfers:
+          type: array
+          description: 정산서 참여자가 보내거나 받는 송금 관계입니다. KRW, JPY, USD, EUR, CNY 순이고, 같은 통화 안에서는 정산을 확정할 때 계산한 순서입니다. 없으면 빈 배열입니다.
+          items:
+            "$ref": "./settlement.yml#/components/schemas/Transfer"
+        expenses:
+          type: array
+          description: 정산에 포함한 지출 전체입니다. 결제 날짜 오름차순이며 같으면 지출 ID 오름차순입니다.
+          minItems: 1
+          items:
+            "$ref": "./settlement.yml#/components/schemas/StatementExpense"
+    StatementExpense:
+      type: object
+      description: 정산서의 결제 상세 한 건입니다. 지출에 저장한 적용 환율과 원화 금액을 씁니다.
+      required:
+      - expenseId
+      - name
+      - paidDate
+      - paymentMethod
+      - currency
+      - exchangeRate
+      - amount
+      - shareAmount
+      - amountKrw
+      - shareAmountKrw
+      additionalProperties: false
+      properties:
+        expenseId:
+          allOf:
+          - "$ref": "../common/components.yml#/schemas/ResourceId"
+          description: 지출 ID입니다.
+        name:
+          type: string
+          description: 지출명입니다.
+          example: 저녁 식사
+        paidDate:
+          type: string
+          format: date
+          description: 결제 날짜입니다.
+          example: '2026-11-05'
+        paymentMethod:
+          "$ref": "./expense.yml#/components/schemas/PaymentMethod"
+        currency:
+          allOf:
+          - "$ref": "./expense.yml#/components/schemas/ExpenseCurrency"
+          description: 결제 통화입니다.
+        exchangeRate:
+          allOf:
+          - "$ref": "../common/components.yml#/schemas/DecimalString"
+          description: 지출에 저장한 적용 환율입니다. 결제 통화 1단위의 원화 금액입니다.
+        amount:
+          allOf:
+          - "$ref": "../common/components.yml#/schemas/DecimalString"
+          description: 결제 통화의 지출 금액입니다.
+        shareAmount:
+          allOf:
+          - "$ref": "../common/components.yml#/schemas/DecimalString"
+          description: 정산서 참여자가 결제 통화로 부담한 금액입니다. 부담하지 않은 지출이면 0.00입니다.
+        amountKrw:
+          allOf:
+          - "$ref": "../common/components.yml#/schemas/DecimalString"
+          description: 지출에 저장한 원화 금액입니다.
+        shareAmountKrw:
+          allOf:
+          - "$ref": "../common/components.yml#/schemas/DecimalString"
+          description: 정산서 참여자의 원화 부담액입니다. 부담하지 않은 지출이면 0.00입니다.

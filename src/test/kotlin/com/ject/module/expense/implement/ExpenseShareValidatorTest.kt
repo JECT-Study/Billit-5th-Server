@@ -188,6 +188,7 @@ class ExpenseShareValidatorTest :
             TripParticipantResult(
                 tripMemberId = tripMemberId,
                 memberId = if (status == TripMemberStatus.GUEST) null else 100 + tripMemberId,
+                tripNickname = "참여자$tripMemberId",
                 role = role,
                 status = status,
             )
