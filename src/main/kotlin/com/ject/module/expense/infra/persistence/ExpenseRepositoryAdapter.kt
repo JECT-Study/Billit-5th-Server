@@ -3,6 +3,7 @@ package com.ject.module.expense.infra.persistence
 import com.ject.global.persistence.violatedUniqueConstraint
 import com.ject.module.expense.domain.CreateExpenseCommand
 import com.ject.module.expense.domain.Expense
+import com.ject.module.expense.domain.ExpenseAmountResult
 import com.ject.module.expense.domain.ExpenseCalculation
 import com.ject.module.expense.domain.ExpenseIdempotencyKeyDuplicatedException
 import com.ject.module.expense.domain.ExpenseItem
@@ -87,6 +88,24 @@ class ExpenseRepositoryAdapter(
     ): List<Long> = expenseJdslRepository.findUnsettledExpenseIds(tripId, fromDate, toDate, now)
 
     override fun findExpenseIdsBySettlementId(settlementId: Long): List<Long> = expenseJpaRepository.findIdsBySettlementId(settlementId)
+
+    override fun findExpenseAmountsBySettlementId(settlementId: Long): List<ExpenseAmountResult> {
+        val sharesByExpenseId = expenseShareAmountJpaRepository.findBySettlementId(settlementId).groupBy { it.expenseId }
+
+        return expenseJpaRepository.findBySettlementIdOrderById(settlementId).map { expense ->
+            ExpenseAmountResult(
+                expenseId = checkNotNull(expense.id),
+                currency = expense.currency,
+                amount = expense.amount,
+                krwAmount = expense.krwAmount,
+                payerTripMemberId = expense.payerTripMemberId,
+                shares =
+                    sharesByExpenseId[expense.id].orEmpty().map {
+                        ExpenseAmountResult.Share(tripMemberId = it.tripMemberId, amount = it.amount, krwAmount = it.krwAmount)
+                    },
+            )
+        }
+    }
 
     override fun countExpenses(
         tripId: Long,
