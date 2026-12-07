@@ -89,6 +89,13 @@ interface ExpenseRepository {
      */
     fun findIncludedExpenses(settlementId: Long): List<IncludedExpenseResult>
 
+    /**
+     * [settlementIds]의 정산마다 포함한 지출(`settlement_expense`)을 결제 통화별로 센 건수와 합계를 조회합니다. 정산 업무가 정산 목록을 만들 때 씁니다.
+     *
+     * 포함한 지출이 없는 정산과 통화는 결과에 없으며 순서는 보장하지 않습니다. 빈 목록이면 조회하지 않습니다.
+     */
+    fun findIncludedExpenseTotals(settlementIds: Collection<Long>): List<IncludedExpenseTotalResult>
+
     /** 여행에 삭제되지 않은 지출이 하나라도 있는지 조회합니다. */
     fun existsActiveExpense(tripId: Long): Boolean
 
