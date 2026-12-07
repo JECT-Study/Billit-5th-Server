@@ -61,12 +61,11 @@ class CreateExpenseUseCaseTest : IntegrationTestSupport() {
             memberIds.clear()
         }
 
-        test("전체 1/N 지출을 등록하면 요청한 회원을 기록자로, 결제 총금액에 전체 할인을 더한 할인 전 총액과 참여자별 부담액을 저장하고 품목은 만들지 않는다") {
+        test("전체 1/N 지출을 등록하면 요청한 회원을 기록자로, 결제 총금액과 같은 할인 전 총액과 참여자별 부담액을 저장하고 품목은 만들지 않는다") {
             // given
             val trip = confirmedTrip()
             val command =
                 equal(payer = trip.adminId, amount = "10000.00", tripMemberIds = listOf(trip.guestId, trip.memberId, trip.adminId))
-                    .copy(discountAmount = BigDecimal("2000.00"))
 
             // when
             val result = createExpenseUseCase.create(trip.adminMemberId, trip.tripId, UUID.randomUUID(), command)
@@ -76,8 +75,8 @@ class CreateExpenseUseCaseTest : IntegrationTestSupport() {
                 result.tripId shouldBe trip.tripId
                 result.splitType shouldBe SplitType.EQUAL
                 result.createdByTripMemberId shouldBe trip.adminId
-                result.originalAmount shouldBe BigDecimal("12000")
-                result.discountAmount shouldBe BigDecimal("2000")
+                result.originalAmount shouldBe BigDecimal("10000")
+                result.discountAmount shouldBe BigDecimal("0")
                 result.amount shouldBe BigDecimal("10000")
                 result.amountKrw shouldBe BigDecimal("10000")
                 result.isEditLocked shouldBe false
@@ -93,8 +92,8 @@ class CreateExpenseUseCaseTest : IntegrationTestSupport() {
                 findExpense(result.expenseId) shouldBe
                     mapOf(
                         "split_type" to "EQUAL",
-                        "original_amount" to 12000L,
-                        "discount_amount" to 2000L,
+                        "original_amount" to 10000L,
+                        "discount_amount" to 0L,
                         "amount" to 10000L,
                         "krw_amount" to 10000L,
                         "created_by_trip_member_id" to trip.adminId,
@@ -630,6 +629,24 @@ class CreateExpenseUseCaseTest : IntegrationTestSupport() {
             // then
             assertSoftly {
                 failures.mapValues { it.value.errorCode } shouldBe commands.mapValues { CommonErrorCode.INVALID_REQUEST }
+                countTripExpenses(trip.tripId) shouldBe 0
+            }
+        }
+
+        test("전체 1/N 지출에 0이 아닌 전체 할인을 보내면 400 COMMON_INVALID_REQUEST로 거절하고 지출을 저장하지 않는다") {
+            // given
+            val trip = confirmedTrip()
+            val command =
+                equal(payer = trip.adminId, amount = "10000.00", tripMemberIds = listOf(trip.adminId, trip.memberId))
+                    .copy(discountAmount = BigDecimal("2000.00"))
+
+            // when
+            val failure =
+                shouldThrow<BusinessException> { createExpenseUseCase.create(trip.adminMemberId, trip.tripId, UUID.randomUUID(), command) }
+
+            // then
+            assertSoftly {
+                failure.errorCode shouldBe CommonErrorCode.INVALID_REQUEST
                 countTripExpenses(trip.tripId) shouldBe 0
             }
         }

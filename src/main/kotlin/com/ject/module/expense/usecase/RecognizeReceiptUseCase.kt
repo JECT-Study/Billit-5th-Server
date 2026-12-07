@@ -28,8 +28,7 @@ class RecognizeReceiptUseCase(
      * 2. 여행이 없거나 삭제됐으면 404, 요청한 회원이 참여 중(`MEMBER`)이 아니면 403, 확정 전 여행이면 409 `EXPENSE_TRIP_NOT_CONFIRMED`입니다.
      * 3. 인식 실패는 [ReceiptRecognitionPort]를 따릅니다.
      * 4. 0 미만이거나 정수부가 10자리를 넘거나 소수점 이하가 2자리를 넘는 금액은 읽지 못한 값(`null`)으로 바꿉니다.
-     * 5. 전체 1/N이면 품목을 비우고, 상품 할인을 전체 할인에 더합니다. 전체 1/N 지출 입력에는 전체 할인만 있어, 할인 전 총액을 결제 총금액에 전체 할인만 더해 구하기 때문입니다.
-     *    더한 전체 할인도 4번 기준을 벗어나면 `null`입니다.
+     * 5. 전체 1/N이면 품목을 비우고 전체 할인은 읽었어도 `null`입니다. 전체 1/N 지출은 할인을 받지 않고 할인을 모두 적용한 결제 총금액만 받기 때문입니다.
      *
      * 결제 총금액은 영수증에서 읽은 값 그대로이며 할인으로 다시 계산하지 않습니다.
      */
@@ -54,20 +53,10 @@ class RecognizeReceiptUseCase(
             recognized.items.map {
                 ReceiptRecognitionResult.Item(name = it.name, amount = amount(it.amount), discountAmount = amount(it.discountAmount))
             }
-        val discountAmount = amount(recognized.discountAmount)
 
         return recognized.copy(
             amount = amount(recognized.amount),
-            discountAmount =
-                when (splitType) {
-                    SplitType.ITEM -> {
-                        discountAmount
-                    }
-
-                    SplitType.EQUAL -> {
-                        amount((listOf(discountAmount) + items.map { it.discountAmount }).filterNotNull().reduceOrNull(BigDecimal::add))
-                    }
-                },
+            discountAmount = if (splitType == SplitType.ITEM) amount(recognized.discountAmount) else null,
             items = if (splitType == SplitType.ITEM) items else emptyList(),
         )
     }
