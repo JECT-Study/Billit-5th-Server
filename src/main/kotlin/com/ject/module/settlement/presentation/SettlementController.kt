@@ -17,6 +17,7 @@ import com.ject.module.settlement.presentation.response.SettlementPreviewRespons
 import com.ject.module.settlement.usecase.CancelSettlementPreparationUseCase
 import com.ject.module.settlement.usecase.ConfirmSettlementUseCase
 import com.ject.module.settlement.usecase.ExtendSettlementPreparationLockUseCase
+import com.ject.module.settlement.usecase.GetSettlementDetailUseCase
 import com.ject.module.settlement.usecase.GetSettlementPreparationUseCase
 import com.ject.module.settlement.usecase.PreviewSettlementUseCase
 import com.ject.module.settlement.usecase.StartSettlementPreparationUseCase
@@ -47,7 +48,47 @@ class SettlementController(
     private val cancelSettlementPreparationUseCase: CancelSettlementPreparationUseCase,
     private val previewSettlementUseCase: PreviewSettlementUseCase,
     private val confirmSettlementUseCase: ConfirmSettlementUseCase,
+    private val getSettlementDetailUseCase: GetSettlementDetailUseCase,
 ) {
+    @GetMapping("/{settlementId}")
+    fun getSettlement(
+        @AuthenticationPrincipal accessToken: Jwt,
+        @PathVariable tripId: Long,
+        @PathVariable settlementId: Long,
+    ): ResponseEntity<ApiResponse<SettlementDetailResponse>> {
+        val settlement = getSettlementDetailUseCase.get(memberId(accessToken), tripId, settlementId)
+
+        return ResponseEntity.ok(
+            ApiResponse(
+                SettlementDetailResponse(
+                    settlementId = settlement.settlementId.toString(),
+                    tripId = settlement.tripId.toString(),
+                    status = settlement.status,
+                    settlementMethod = methodType(settlement.settlementMethod),
+                    expenseCount = settlement.expenseCount,
+                    createdAt = settlement.createdAt,
+                    totals =
+                        settlement.totals.map {
+                            SettlementDetailResponse.Total(currency = it.currency, amount = amount(it.amount))
+                        },
+                    tripMemberIds = settlement.tripMemberIds.map { it.toString() },
+                    transfers =
+                        settlement.transfers.map {
+                            SettlementDetailResponse.Transfer(
+                                transferId = it.transferId.toString(),
+                                senderTripMemberId = it.senderTripMemberId.toString(),
+                                receiverTripMemberId = it.receiverTripMemberId.toString(),
+                                currency = it.currency,
+                                amount = amount(it.amount),
+                                receivedAt = it.receivedAt,
+                                isReceivable = it.isReceivable,
+                            )
+                        },
+                ),
+            ),
+        )
+    }
+
     /** `Location`은 같은 정산 준비의 조회 주소입니다. */
     @PostMapping
     fun startSettlementPreparation(

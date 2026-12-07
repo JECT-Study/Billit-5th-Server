@@ -1057,7 +1057,134 @@ class SettlementControllerTest : IntegrationTestSupport() {
                 }
             }
         }
+
+        context("GET /api/v1/trips/{tripId}/settlements/{settlementId}") {
+            test("발행한 정산을 조회하면 200과 확정 응답과 같은 형식의 총액, 정산서 조회 대상과 송금 관계를 받는다") {
+                // given
+                val trip = createTrip()
+                val guestId = addTripMember(trip.tripId, null, "서연", "MEMBER", "GUEST")
+                val settlementId = insertPublishedSettlement(trip, "IN_PROGRESS", "SINGLE_CURRENCY", PUBLISHED_AT)
+                includeInSettlement(
+                    trip,
+                    settlementId,
+                    insertExpenseWithShares(trip, "KRW", 12000, 12000, trip.adminId, listOf(Share(guestId, 12000, 12000))),
+                )
+                val transferId = insertTransfer(trip, settlementId, guestId, trip.adminId, "KRW", 12000)
+
+                // when
+                val response = getPath("/api/v1/trips/${trip.tripId}/settlements/$settlementId", accessToken(trip.adminMemberId))
+
+                // then
+                assertSoftly {
+                    response.statusCode() shouldBe 200
+                    body(response) shouldBe
+                        mapOf(
+                            "data" to
+                                mapOf(
+                                    "settlementId" to settlementId.toString(),
+                                    "tripId" to trip.tripId.toString(),
+                                    "status" to "IN_PROGRESS",
+                                    "settlementMethod" to "KRW_UNIFIED",
+                                    "expenseCount" to 1,
+                                    "createdAt" to PUBLISHED_AT.toString(),
+                                    "totals" to listOf(mapOf("currency" to "KRW", "amount" to "12000.00")),
+                                    "tripMemberIds" to listOf(trip.adminId.toString(), guestId.toString()),
+                                    "transfers" to
+                                        listOf(
+                                            mapOf(
+                                                "transferId" to transferId.toString(),
+                                                "senderTripMemberId" to guestId.toString(),
+                                                "receiverTripMemberId" to trip.adminId.toString(),
+                                                "currency" to "KRW",
+                                                "amount" to "12000.00",
+                                                "receivedAt" to null,
+                                                "isReceivable" to true,
+                                            ),
+                                        ),
+                                ),
+                        )
+                }
+            }
+
+            test("발행 전 준비인 정산을 조회하면 404 COMMON_NOT_FOUND를 반환한다") {
+                // given
+                val trip = createTrip()
+                val draftId = insertPublishedSettlement(trip, "DRAFT", null, null)
+
+                // when
+                val response = getPath("/api/v1/trips/${trip.tripId}/settlements/$draftId", accessToken(trip.adminMemberId))
+
+                // then
+                assertSoftly {
+                    response.statusCode() shouldBe 404
+                    body(response) shouldBe errorBody("COMMON_NOT_FOUND", "요청한 리소스를 찾을 수 없습니다.")
+                }
+            }
+        }
     }
+
+    /** 발행 시각이 [createdAt]인 정산을 넣습니다. 상태가 `DRAFT`이면 발행 시각과 정산 방식을 비웁니다. */
+    private fun insertPublishedSettlement(
+        trip: TripFixture,
+        status: String,
+        settlementMethod: String?,
+        createdAt: Instant?,
+    ): Long =
+        checkNotNull(
+            jdbc.queryForObject(
+                "INSERT INTO settlement (trip_id, status, settlement_method, settlement_currency, preparation_lock_owner_trip_member_id, " +
+                    "created_at, updated_at) VALUES (?, ?::settlement_status, ?::settlement_method, ?, ?, ?, now()) RETURNING id",
+                Long::class.java,
+                trip.tripId,
+                status,
+                settlementMethod,
+                if (settlementMethod == "SINGLE_CURRENCY") "KRW" else null,
+                trip.adminId,
+                createdAt?.let { Timestamp.from(it) },
+            ),
+        )
+
+    /** 지출을 정산에 포함합니다. */
+    private fun includeInSettlement(
+        trip: TripFixture,
+        settlementId: Long,
+        expenseId: Long,
+    ) {
+        jdbc.update(
+            "INSERT INTO settlement_expense (settlement_id, trip_id, expense_id, created_at, updated_at) VALUES (?, ?, ?, now(), now())",
+            settlementId,
+            trip.tripId,
+            expenseId,
+        )
+    }
+
+    /** 수령 확인 전인 송금 관계를 넣습니다. 금액은 통화의 최소 단위 정수입니다. */
+    private fun insertTransfer(
+        trip: TripFixture,
+        settlementId: Long,
+        sender: Long,
+        receiver: Long,
+        currency: String,
+        amount: Long,
+    ): Long =
+        checkNotNull(
+            jdbc.queryForObject(
+                "INSERT INTO transfer (settlement_id, trip_id, sender_trip_member_id, receiver_trip_member_id, currency, amount, " +
+                    "created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, now(), now()) RETURNING id",
+                Long::class.java,
+                settlementId,
+                trip.tripId,
+                sender,
+                receiver,
+                currency,
+                amount,
+            ),
+        )
+
+    private fun getPath(
+        path: String,
+        token: String,
+    ): HttpResponse<String> = send("GET", path, token, null)
 
     /** [tripId]의 송금 관계 ID를 저장한 순서대로 문자열로 읽습니다. */
     private fun findTransferIds(tripId: Long): List<String> =
@@ -1294,4 +1421,8 @@ class SettlementControllerTest : IntegrationTestSupport() {
         val adminMemberId: Long,
         val adminId: Long,
     )
+
+    companion object {
+        private val PUBLISHED_AT: Instant = Instant.parse("2026-11-08T01:00:00Z")
+    }
 }
