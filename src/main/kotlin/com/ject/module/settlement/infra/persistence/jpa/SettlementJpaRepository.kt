@@ -65,6 +65,20 @@ interface SettlementJpaRepository : JpaRepository<Settlement, Long> {
         @Param("status") status: SettlementStatus,
     ): Int
 
+    /** 벌크 UPDATE는 Auditing을 거치지 않으므로 수정 시각도 이 쿼리에서 바꿉니다. */
+    @Modifying(clearAutomatically = true)
+    @Query(
+        "UPDATE Settlement s " +
+            "SET s.status = :status, s.createdAt = :now, s.updatedAt = :now, s.preparationLockExpiresAt = NULL " +
+            "WHERE s.id = :id AND s.deletedAt IS NULL AND s.status = :draftStatus",
+    )
+    fun publish(
+        @Param("id") id: Long,
+        @Param("status") status: SettlementStatus,
+        @Param("now") now: Instant,
+        @Param("draftStatus") draftStatus: SettlementStatus,
+    ): Int
+
     fun existsByTripIdAndStatusNot(
         tripId: Long,
         status: SettlementStatus,
