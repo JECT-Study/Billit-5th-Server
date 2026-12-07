@@ -98,9 +98,17 @@ class TripRepositoryAdapter(
 
     override fun findTripStatus(tripId: Long): TripStatus? = findTrip(tripId)?.status
 
+    override fun findTripName(tripId: Long): String? = findTrip(tripId)?.name
+
     override fun findParticipants(tripId: Long): List<TripParticipantResult> =
         findTripMembers(tripId).map {
-            TripParticipantResult(tripMemberId = checkNotNull(it.id), memberId = it.memberId, role = it.role, status = it.status)
+            TripParticipantResult(
+                tripMemberId = checkNotNull(it.id),
+                memberId = it.memberId,
+                tripNickname = it.tripNickname,
+                role = it.role,
+                status = it.status,
+            )
         }
 
     companion object {

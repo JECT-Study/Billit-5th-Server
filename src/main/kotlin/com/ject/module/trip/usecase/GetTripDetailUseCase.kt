@@ -9,6 +9,7 @@ import com.ject.module.trip.domain.TripMember
 import com.ject.module.trip.domain.TripMemberRole
 import com.ject.module.trip.domain.TripMemberStatus
 import com.ject.module.trip.domain.TripRepository
+import com.ject.module.trip.domain.WithdrawnParticipantNamePolicy
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Transactional
@@ -31,7 +32,7 @@ class GetTripDetailUseCase(
      * 1. 여행이 없거나 삭제됐으면 404입니다.
      * 2. 요청한 회원이 이 여행에 참여 중(`MEMBER`)이 아니면 403입니다. 나간 회원도 403입니다.
      * 3. 참여자는 관리자, 로그인 참여자(참여한 순서), 비로그인 참여자(추가한 순서), 나간 회원(나간 순서), 탈퇴 회원(탈퇴한 순서) 순으로 둡니다.
-     *    탈퇴 회원은 회원 ID를 숨기고 그 순서대로 '탈퇴한 사용자 N'으로 부릅니다.
+     *    탈퇴 회원은 회원 ID를 숨기고 [WithdrawnParticipantNamePolicy]에 따라 '탈퇴한 사용자 N'으로 부릅니다.
      * 4. 참여자별 누적액은 결제 날짜와 관계없이 이 여행의 지출에서 그 참여자가 부담한 원화 금액을 모두 더합니다. 삭제된 지출은 더하지 않으며, 나간 회원과 탈퇴 회원의 부담액도 담습니다.
      */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -56,14 +57,18 @@ class GetTripDetailUseCase(
         val shareTotals =
             expenseRepository.findShareTotals(tripMembers.map { checkNotNull(it.id) }).associate { it.tripMemberId to it.krwAmount }
 
+        val withdrawnNames =
+            WithdrawnParticipantNamePolicy.names(
+                tripMembers
+                    .filter { it.status == TripMemberStatus.WITHDRAWN }
+                    .associate { checkNotNull(it.id) to it.memberId?.let { memberId -> withdrawnAts[memberId] } },
+            )
+
         val participants = mutableListOf<TripDetailResult.Participant>()
-        var withdrawnNumber = 0
         for (tripMember in orderedMembers) {
             val isWithdrawn = tripMember.status == TripMemberStatus.WITHDRAWN
-            if (isWithdrawn) {
-                withdrawnNumber++
-            }
-            val tripNickname = if (isWithdrawn) "$WITHDRAWN_NICKNAME_PREFIX$withdrawnNumber" else checkNotNull(tripMember.tripNickname)
+            val tripNickname =
+                if (isWithdrawn) withdrawnNames.getValue(checkNotNull(tripMember.id)) else checkNotNull(tripMember.tripNickname)
             val tripMemberId = checkNotNull(tripMember.id)
             participants.add(
                 TripDetailResult.Participant(
@@ -116,8 +121,4 @@ class GetTripDetailUseCase(
             TripMemberStatus.LEFT -> tripMember.leftAt
             TripMemberStatus.WITHDRAWN -> tripMember.memberId?.let { withdrawnAts[it] }
         }
-
-    companion object {
-        private const val WITHDRAWN_NICKNAME_PREFIX = "탈퇴한 사용자 "
-    }
 }
