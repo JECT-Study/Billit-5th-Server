@@ -4,7 +4,10 @@ import com.ject.module.settlement.domain.Settlement
 import com.ject.module.settlement.domain.SettlementMethod
 import com.ject.module.settlement.domain.SettlementRepository
 import com.ject.module.settlement.domain.SettlementStatus
+import com.ject.module.settlement.domain.Transfer
+import com.ject.module.settlement.infra.persistence.jpa.SettlementExpenseJpaRepository
 import com.ject.module.settlement.infra.persistence.jpa.SettlementJpaRepository
+import com.ject.module.settlement.infra.persistence.jpa.TransferJpaRepository
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Repository
 import java.time.Instant
@@ -12,6 +15,8 @@ import java.time.Instant
 @Repository
 class SettlementRepositoryAdapter(
     private val settlementJpaRepository: SettlementJpaRepository,
+    private val settlementExpenseJpaRepository: SettlementExpenseJpaRepository,
+    private val transferJpaRepository: TransferJpaRepository,
 ) : SettlementRepository {
     override fun saveSettlement(settlement: Settlement): Long = checkNotNull(settlementJpaRepository.save(settlement).id)
 
@@ -51,6 +56,36 @@ class SettlementRepositoryAdapter(
         check(
             settlementJpaRepository.deletePreparation(settlementId, now, SettlementStatus.DRAFT) == 1,
         ) { "삭제할 준비 정산이 없습니다: $settlementId" }
+    }
+
+    override fun saveSettlementExpenses(
+        settlementId: Long,
+        tripId: Long,
+        expenseIds: Collection<Long>,
+        now: Instant,
+    ) {
+        // 넘긴 지출마다 한 행을 넣으므로 수가 다르면 저장이 어긋난 것입니다. 예외로 트랜잭션을 롤백합니다.
+        val inserted = settlementExpenseJpaRepository.insertAll(settlementId, tripId, expenseIds.toTypedArray(), now)
+        check(inserted == expenseIds.size) { "포함 지출 연결을 모두 저장하지 못했습니다: $settlementId" }
+    }
+
+    override fun saveTransfers(transfers: List<Transfer>): List<Long> {
+        if (transfers.isEmpty()) {
+            return emptyList()
+        }
+        return transferJpaRepository.saveAllAndFlush(transfers).map { checkNotNull(it.id) }
+    }
+
+    override fun publishSettlement(
+        settlementId: Long,
+        status: SettlementStatus,
+        now: Instant,
+    ) {
+        require(status == SettlementStatus.IN_PROGRESS || status == SettlementStatus.COMPLETED) { "발행 상태가 아닙니다: $status" }
+        // 호출하는 쪽이 행을 잠그고 확인했으므로 0건이면 확인과 쓰기가 어긋난 것입니다. 예외로 포함 지출 연결과 송금 관계 저장까지 롤백합니다.
+        check(
+            settlementJpaRepository.publish(settlementId, status, now, SettlementStatus.DRAFT) == 1,
+        ) { "발행할 준비 정산이 없습니다: $settlementId" }
     }
 
     override fun existsPublishedSettlement(tripId: Long): Boolean =

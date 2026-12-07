@@ -6,13 +6,16 @@ import com.ject.global.response.ApiResponse
 import com.ject.module.settlement.domain.SettlementMethod
 import com.ject.module.settlement.domain.SettlementStatus
 import com.ject.module.settlement.domain.StartSettlementPreparationCommand
+import com.ject.module.settlement.presentation.request.ConfirmSettlementRequest
 import com.ject.module.settlement.presentation.request.PreviewSettlementRequest
 import com.ject.module.settlement.presentation.request.StartSettlementPreparationRequest
+import com.ject.module.settlement.presentation.response.SettlementDetailResponse
 import com.ject.module.settlement.presentation.response.SettlementLockExpiryResponse
 import com.ject.module.settlement.presentation.response.SettlementPreparationResponse
 import com.ject.module.settlement.presentation.response.SettlementPreparationViewResponse
 import com.ject.module.settlement.presentation.response.SettlementPreviewResponse
 import com.ject.module.settlement.usecase.CancelSettlementPreparationUseCase
+import com.ject.module.settlement.usecase.ConfirmSettlementUseCase
 import com.ject.module.settlement.usecase.ExtendSettlementPreparationLockUseCase
 import com.ject.module.settlement.usecase.GetSettlementPreparationUseCase
 import com.ject.module.settlement.usecase.PreviewSettlementUseCase
@@ -43,6 +46,7 @@ class SettlementController(
     private val extendSettlementPreparationLockUseCase: ExtendSettlementPreparationLockUseCase,
     private val cancelSettlementPreparationUseCase: CancelSettlementPreparationUseCase,
     private val previewSettlementUseCase: PreviewSettlementUseCase,
+    private val confirmSettlementUseCase: ConfirmSettlementUseCase,
 ) {
     /** `Location`은 같은 정산 준비의 조회 주소입니다. */
     @PostMapping
@@ -210,6 +214,53 @@ class SettlementController(
                                 receiverTripMemberId = it.receiverTripMemberId.toString(),
                                 currency = it.currency,
                                 amount = amount(it.amount),
+                            )
+                        },
+                ),
+            ),
+        )
+    }
+
+    @PostMapping("/{settlementId}/confirm")
+    fun confirmSettlement(
+        @AuthenticationPrincipal accessToken: Jwt,
+        @PathVariable tripId: Long,
+        @PathVariable settlementId: Long,
+        @RequestHeader(LOCK_TOKEN_HEADER) @Pattern(regexp = UUID_PATTERN) lockToken: String,
+        @RequestBody request: ConfirmSettlementRequest,
+    ): ResponseEntity<ApiResponse<SettlementDetailResponse>> {
+        val settlementMethod =
+            when (request.settlementMethod) {
+                SettlementMethodType.KRW_UNIFIED -> SettlementMethod.SINGLE_CURRENCY
+                SettlementMethodType.BY_CURRENCY -> SettlementMethod.BY_CURRENCY
+            }
+        val settlement =
+            confirmSettlementUseCase.confirm(memberId(accessToken), tripId, settlementId, UUID.fromString(lockToken), settlementMethod)
+
+        return ResponseEntity.ok(
+            ApiResponse(
+                SettlementDetailResponse(
+                    settlementId = settlement.settlementId.toString(),
+                    tripId = settlement.tripId.toString(),
+                    status = settlement.status,
+                    settlementMethod = methodType(settlement.settlementMethod),
+                    expenseCount = settlement.expenseCount,
+                    createdAt = settlement.createdAt,
+                    totals =
+                        settlement.totals.map {
+                            SettlementDetailResponse.Total(currency = it.currency, amount = amount(it.amount))
+                        },
+                    tripMemberIds = settlement.tripMemberIds.map { it.toString() },
+                    transfers =
+                        settlement.transfers.map {
+                            SettlementDetailResponse.Transfer(
+                                transferId = it.transferId.toString(),
+                                senderTripMemberId = it.senderTripMemberId.toString(),
+                                receiverTripMemberId = it.receiverTripMemberId.toString(),
+                                currency = it.currency,
+                                amount = amount(it.amount),
+                                receivedAt = it.receivedAt,
+                                isReceivable = it.isReceivable,
                             )
                         },
                 ),

@@ -698,6 +698,230 @@ paths:
                     code: SETTLEMENT_PREPARATION_INVALID
                     message: 정산 준비 시간이 지났거나 취소된 정산입니다. 정산을 다시 시작해주세요.
                     errors: null
+  "/api/v1/trips/{tripId}/settlements/{settlementId}/confirm":
+    parameters:
+    - "$ref": "./trip.yml#/components/parameters/TripId"
+    - "$ref": "./settlement.yml#/components/parameters/SettlementId"
+    post:
+      tags:
+      - Settlement
+      operationId: confirmSettlement
+      summary: 정산 확정과 발행
+      description: |
+        정산 미리보기로 확인한 정산 방식으로 정산을 확정해 발행하고, 정산에 포함한 지출과 송금 관계를 저장합니다.
+
+        ### 요청 권한
+        이 여행에 참여 중인 로그인 참여자 중 여행 관리자만 요청할 수 있으며, 요청한 관리자가 시작한 정산 준비의 잠금 토큰을 보내야 합니다.
+
+        ### 처리 조건
+        취소되거나 만료되지 않은 발행 전 준비(DRAFT)만 확정할 수 있습니다.
+        settlementMethod는 마지막 정산 미리보기에서 고른 정산 방식과 같아야 합니다. 정산 미리보기를 한 번도 하지 않았거나 방식이 다르면 발행하지 않습니다.
+        정산 준비에 포함한 지출을 그 방식으로 다시 계산해 저장하며, 지출에 저장된 금액으로 계산하고 새 환율을 적용하지 않습니다.
+        포함한 지출과 송금 관계는 함께 저장하며 일부만 저장하지 않습니다. 금액이 0인 송금 관계는 저장하지 않습니다.
+        송금 관계가 하나라도 있으면 정산 상태는 IN_PROGRESS이고, 하나도 없으면 IN_PROGRESS를 거치지 않고 COMPLETED이며 transfers는 빈 배열입니다.
+        발행한 뒤에도 정산에 포함한 지출은 수정하거나 삭제할 수 없습니다.
+
+        ### 사용 시 주의
+        정산 준비에 포함한 지출은 수정하거나 삭제할 수 없으므로, 방식이 같으면 마지막 정산 미리보기와 같은 총액과 송금 관계로 발행합니다.
+        같은 정산을 다시 확정해도 포함한 지출과 송금 관계를 다시 저장하지 않습니다.
+        SETTLEMENT_PREVIEW_MISMATCH를 받으면 정산 미리보기를 다시 확인한 뒤 요청합니다.
+      security:
+      - bearerAuth: []
+      parameters:
+      - "$ref": "./settlement.yml#/components/parameters/SettlementLockToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "./settlement.yml#/components/schemas/MethodInput"
+            examples:
+              krwUnified:
+                summary: 원화 통합으로 확정함
+                value:
+                  settlementMethod: KRW_UNIFIED
+              byCurrency:
+                summary: 결제 통화별로 확정함
+                value:
+                  settlementMethod: BY_CURRENCY
+      responses:
+        '200':
+          description: 정산 확정과 발행 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                additionalProperties: false
+                properties:
+                  data:
+                    "$ref": "./settlement.yml#/components/schemas/SettlementDetail"
+              examples:
+                krwUnified:
+                  summary: 원화 지출 1건과 달러 지출 1건을 원화 통합으로 발행함
+                  value:
+                    data:
+                      settlementId: '900'
+                      tripId: '123'
+                      status: IN_PROGRESS
+                      settlementMethod: KRW_UNIFIED
+                      expenseCount: 2
+                      createdAt: '2026-11-05T03:04:00Z'
+                      totals:
+                      - currency: KRW
+                        amount: '40700.00'
+                      tripMemberIds:
+                      - '11'
+                      - '12'
+                      - '13'
+                      transfers:
+                      - transferId: '7001'
+                        senderTripMemberId: '13'
+                        receiverTripMemberId: '11'
+                        currency: KRW
+                        amount: '12000.00'
+                        receivedAt: null
+                        isReceivable: true
+                      - transferId: '7002'
+                        senderTripMemberId: '13'
+                        receiverTripMemberId: '12'
+                        currency: KRW
+                        amount: '8350.00'
+                        receivedAt: null
+                        isReceivable: true
+                byCurrency:
+                  summary: 같은 지출을 결제 통화별로 발행함
+                  value:
+                    data:
+                      settlementId: '900'
+                      tripId: '123'
+                      status: IN_PROGRESS
+                      settlementMethod: BY_CURRENCY
+                      expenseCount: 2
+                      createdAt: '2026-11-05T03:04:00Z'
+                      totals:
+                      - currency: KRW
+                        amount: '12000.00'
+                      - currency: USD
+                        amount: '20.50'
+                      tripMemberIds:
+                      - '11'
+                      - '12'
+                      - '13'
+                      transfers:
+                      - transferId: '7001'
+                        senderTripMemberId: '12'
+                        receiverTripMemberId: '11'
+                        currency: KRW
+                        amount: '6000.00'
+                        receivedAt: null
+                        isReceivable: true
+                      - transferId: '7002'
+                        senderTripMemberId: '13'
+                        receiverTripMemberId: '11'
+                        currency: KRW
+                        amount: '6000.00'
+                        receivedAt: null
+                        isReceivable: true
+                      - transferId: '7003'
+                        senderTripMemberId: '13'
+                        receiverTripMemberId: '12'
+                        currency: USD
+                        amount: '10.25'
+                        receivedAt: null
+                        isReceivable: true
+                noTransfers:
+                  summary: 결제자가 전액을 부담해 송금 관계 없이 바로 완료됨
+                  value:
+                    data:
+                      settlementId: '901'
+                      tripId: '123'
+                      status: COMPLETED
+                      settlementMethod: KRW_UNIFIED
+                      expenseCount: 1
+                      createdAt: '2026-11-05T03:04:00Z'
+                      totals:
+                      - currency: KRW
+                        amount: '12000.00'
+                      tripMemberIds:
+                      - '11'
+                      transfers: []
+        '400':
+          description: |
+            X-Lock-Token이 없거나 UUID 형식이 아니거나, tripId나 settlementId가 숫자 ID가 아니거나, 요청 본문이 올바르지 않습니다. settlementMethod가 없거나 null이거나 허용하지 않는 값인 요청과 정의하지 않은 필드를 보낸 요청도 포함합니다.
+
+            **오류 코드:** `COMMON_INVALID_REQUEST`
+          content:
+            application/json:
+              schema:
+                "$ref": "../common/components.yml#/schemas/ErrorResponse"
+              examples:
+                COMMON_INVALID_REQUEST:
+                  summary: 잠금 토큰이나 요청 본문이 올바르지 않음
+                  value:
+                    code: COMMON_INVALID_REQUEST
+                    message: 요청이 올바르지 않습니다.
+                    errors: null
+        '401':
+          "$ref": "../common/components.yml#/responses/Unauthorized"
+        '403':
+          description: |
+            요청한 회원이 이 여행에 참여하지 않았거나 여행을 나갔거나 여행 관리자가 아닙니다.
+
+            **오류 코드:** `COMMON_FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                "$ref": "../common/components.yml#/schemas/ErrorResponse"
+              examples:
+                COMMON_FORBIDDEN:
+                  summary: 여행 관리자가 아님
+                  value:
+                    code: COMMON_FORBIDDEN
+                    message: 요청을 수행할 권한이 없습니다.
+                    errors: null
+        '404':
+          description: |
+            tripId에 해당하는 여행이 없거나 삭제됐거나, settlementId에 해당하는 정산이 없거나 이 여행의 정산이 아닙니다.
+
+            **오류 코드:** `COMMON_NOT_FOUND`
+          content:
+            application/json:
+              schema:
+                "$ref": "../common/components.yml#/schemas/ErrorResponse"
+              examples:
+                COMMON_NOT_FOUND:
+                  summary: 여행이나 정산이 없음
+                  value:
+                    code: COMMON_NOT_FOUND
+                    message: 요청한 리소스를 찾을 수 없습니다.
+                    errors: null
+        '409':
+          description: |
+            정산 준비의 현재 상태나 마지막 정산 미리보기와 충돌해 정산을 발행하지 않습니다. 포함한 지출과 송금 관계를 저장하지 않고 정산을 바꾸지 않습니다.
+
+            | 오류 코드 | 발생 조건 |
+            | --- | --- |
+            | `SETTLEMENT_PREPARATION_INVALID` | 정산 준비가 만료됐거나 취소됐거나 이미 발행됐거나, 요청한 관리자가 시작한 준비가 아니거나, 잠금 토큰이 이 정산 준비와 다릅니다. |
+            | `SETTLEMENT_PREVIEW_MISMATCH` | 정산 미리보기를 한 번도 하지 않았거나, settlementMethod가 마지막 정산 미리보기에서 고른 정산 방식과 다릅니다. |
+          content:
+            application/json:
+              schema:
+                "$ref": "../common/components.yml#/schemas/ErrorResponse"
+              examples:
+                SETTLEMENT_PREPARATION_INVALID:
+                  summary: 확정할 수 없는 정산 준비
+                  value:
+                    code: SETTLEMENT_PREPARATION_INVALID
+                    message: 정산 준비 시간이 지났거나 취소된 정산입니다. 정산을 다시 시작해주세요.
+                    errors: null
+                SETTLEMENT_PREVIEW_MISMATCH:
+                  summary: 마지막 정산 미리보기와 정산 방식이 다름
+                  value:
+                    code: SETTLEMENT_PREVIEW_MISMATCH
+                    message: 정산 미리보기를 다시 확인해주세요.
+                    errors: null
 components:
   parameters:
     SettlementId:
@@ -859,7 +1083,7 @@ components:
           example: '2026-11-05T03:15:00Z'
     MethodInput:
       type: object
-      description: 정산 미리보기에 쓸 정산 방식입니다.
+      description: 정산 미리보기에 쓸 정산 방식이자, 정산을 확정할 때 마지막 정산 미리보기에서 확인했다고 보내는 정산 방식입니다.
       required:
       - settlementMethod
       additionalProperties: false
@@ -1103,3 +1327,119 @@ components:
           allOf:
           - "$ref": "../common/components.yml#/schemas/DecimalString"
           description: 보낼 금액입니다. 0보다 크고 KRW와 JPY는 소수 부분이 .00입니다.
+    SettlementDetail:
+      type: object
+      description: 발행한 정산의 요약과 송금 관계입니다.
+      required:
+      - settlementId
+      - tripId
+      - status
+      - settlementMethod
+      - expenseCount
+      - createdAt
+      - totals
+      - tripMemberIds
+      - transfers
+      additionalProperties: false
+      properties:
+        settlementId:
+          "$ref": "../common/components.yml#/schemas/ResourceId"
+        tripId:
+          allOf:
+          - "$ref": "../common/components.yml#/schemas/ResourceId"
+          description: 정산이 속한 여행 ID입니다.
+        status:
+          type: string
+          enum:
+          - IN_PROGRESS
+          - COMPLETED
+          description: 정산 상태입니다. 송금 관계가 하나라도 있으면 수령 확인을 기다리는 IN_PROGRESS, 하나도 없으면 COMPLETED입니다. transfers에서 뺀 송금 관계도 셉니다.
+        settlementMethod:
+          type: string
+          enum:
+          - KRW_UNIFIED
+          - BY_CURRENCY
+          description: 정산을 계산한 방식입니다. KRW_UNIFIED는 원화 통합, BY_CURRENCY는 결제 통화별 정산입니다.
+        expenseCount:
+          type: integer
+          minimum: 1
+          description: 정산에 포함한 지출 건수입니다.
+          example: 2
+        createdAt:
+          type: string
+          format: date-time
+          description: 정산을 확정해 발행한 시각(UTC)입니다.
+          example: '2026-11-05T03:04:00Z'
+        totals:
+          type: array
+          description: 통화별 총액입니다. KRW, JPY, USD, EUR, CNY 순이며, 원화 통합이면 KRW 하나입니다.
+          minItems: 1
+          items:
+            "$ref": "./settlement.yml#/components/schemas/CurrencyTotal"
+        tripMemberIds:
+          type: array
+          description: 정산서를 조회할 여행 참여자 ID입니다. 정산에 포함한 지출의 결제자이거나 부담자인 참여자 중 탈퇴하지 않은 참여자이며, 주고받을 금액이 없는 참여자도 담습니다. 결제자와 부담자가 모두 탈퇴했으면 빈 배열입니다. 여행 참여자 ID 오름차순입니다.
+          items:
+            "$ref": "../common/components.yml#/schemas/ResourceId"
+        transfers:
+          type: array
+          description: 발행한 송금 관계입니다. KRW, JPY, USD, EUR, CNY 순입니다. 금액이 0인 송금 관계는 담지 않습니다. 송금인과 수령인이 모두 탈퇴한 송금 관계도 담지 않습니다. 담을 송금 관계가 없으면 빈 배열입니다.
+          items:
+            "$ref": "./settlement.yml#/components/schemas/Transfer"
+    CurrencyTotal:
+      type: object
+      description: 한 통화의 정산 총액입니다.
+      required:
+      - currency
+      - amount
+      additionalProperties: false
+      properties:
+        currency:
+          allOf:
+          - "$ref": "./expense.yml#/components/schemas/ExpenseCurrency"
+          description: 총액의 통화입니다. 원화 통합이면 KRW, 통화별이면 지출의 결제 통화입니다.
+        amount:
+          allOf:
+          - "$ref": "../common/components.yml#/schemas/DecimalString"
+          description: 그 통화의 총액입니다. 원화 통합이면 모든 지출의 원화 환산액 합계이고, 통화별이면 그 통화로 결제한 지출의 결제액 합계입니다. 0 이상이고 KRW와 JPY는 소수 부분이 .00입니다.
+    Transfer:
+      type: object
+      description: 발행한 송금 관계 하나입니다.
+      required:
+      - transferId
+      - senderTripMemberId
+      - receiverTripMemberId
+      - currency
+      - amount
+      - receivedAt
+      - isReceivable
+      additionalProperties: false
+      properties:
+        transferId:
+          allOf:
+          - "$ref": "../common/components.yml#/schemas/ResourceId"
+          description: 송금 관계 ID입니다.
+        senderTripMemberId:
+          allOf:
+          - "$ref": "../common/components.yml#/schemas/ResourceId"
+          description: 돈을 보내는 송금인의 여행 참여자 ID입니다.
+        receiverTripMemberId:
+          allOf:
+          - "$ref": "../common/components.yml#/schemas/ResourceId"
+          description: 돈을 받는 수령인의 여행 참여자 ID입니다.
+        currency:
+          allOf:
+          - "$ref": "./expense.yml#/components/schemas/ExpenseCurrency"
+          description: 송금액의 통화입니다. 원화 통합이면 KRW입니다.
+        amount:
+          allOf:
+          - "$ref": "../common/components.yml#/schemas/DecimalString"
+          description: 보낼 금액입니다. 0보다 크고 KRW와 JPY는 소수 부분이 .00입니다.
+        receivedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: 수령을 확인한 시각(UTC)입니다. 아직 확인하지 않았으면 null이며, 방금 발행한 정산은 모두 null입니다.
+        isReceivable:
+          type: boolean
+          description: 이 송금 관계의 수령을 확인할 수 있는지입니다. 수령인이 여행을 나갔거나 탈퇴했으면 false입니다. 요청한 회원이 수령을 확인할 권한이 있다는 뜻은 아닙니다.
