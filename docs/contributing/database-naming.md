@@ -22,7 +22,8 @@ PostgreSQL 테이블, 컬럼, enum, 제약과 인덱스 이름에 적용합니�
 | 품목별 부담자 연결 | `expense_item_member` | 품목과 `trip_member`를 연결합니다. |
 | 개인 환율 기록 | `manual_exchange_rate` | 지출에 복사된 적용 환율과 구분합니다. |
 | 정산 | `settlement` | 정산 준비와 발행 결과를 관리합니다. |
-| 정산 대상 지출 연결 | `settlement_expense` | 정산과 지출을 연결합니다. |
+| 정산 포함 지출 | `settlement_expense` | 정산과 지출을 연결하고 확정할 때의 지출 값을 보관합니다. |
+| 정산 포함 지출의 부담액 | `settlement_expense_share` | 확정할 때의 참여자별 부담액을 보관합니다. |
 | 송금 관계 | `transfer` | 정산 결과의 송금인과 수령인을 연결합니다. |
 | 회원별 불편 사항 응답 | `member_pain_point` | 서비스 회원의 설문 응답을 기록합니다. |
 | 탈퇴 사유 | `withdrawal_reason` | 탈퇴 사유 기록을 표현합니다. |

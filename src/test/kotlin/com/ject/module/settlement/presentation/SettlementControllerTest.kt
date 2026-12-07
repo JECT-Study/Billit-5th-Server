@@ -35,6 +35,10 @@ class SettlementControllerTest : IntegrationTestSupport() {
         afterEach {
             tripIds.forEach { id ->
                 jdbc.update("DELETE FROM transfer WHERE trip_id = ?", id)
+                jdbc.update(
+                    "DELETE FROM settlement_expense_share WHERE settlement_expense_id IN (SELECT id FROM settlement_expense WHERE trip_id = ?)",
+                    id,
+                )
                 jdbc.update("DELETE FROM settlement_expense WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM expense_share_amount WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM expense WHERE trip_id = ?", id)
