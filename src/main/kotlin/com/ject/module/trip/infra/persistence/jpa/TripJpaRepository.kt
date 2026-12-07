@@ -57,4 +57,13 @@ interface TripJpaRepository : JpaRepository<Trip, Long> {
     fun findByIdAndDeletedAtIsNullForUpdate(
         @Param("id") id: Long,
     ): Trip?
+
+    /** 이 트랜잭션의 `lock_timeout`을 [value]로 바꾸고 바뀐 값을 반환합니다. 트랜잭션이 끝나면 원래 값으로 돌아갑니다. */
+    @Query("SELECT set_config('lock_timeout', :value, true)", nativeQuery = true)
+    fun setLocalLockTimeout(
+        @Param("value") value: String,
+    ): String
+
+    @Query("SELECT current_setting('lock_timeout')", nativeQuery = true)
+    fun findLockTimeout(): String
 }

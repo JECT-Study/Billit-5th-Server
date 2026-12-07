@@ -14,6 +14,7 @@ import java.time.Clock
  * 관리자가 빈자리가 없는 여행의 참여자 구성을 확정합니다. 확정한 여행은 확정 전으로 되돌리지 않습니다.
  *
  * 여행 행을 잠근 뒤 등록 인원을 확인하므로, 나가기나 비로그인 참여자 삭제처럼 빈자리를 만드는 요청이 먼저 끝나면 확정하지 않습니다.
+ * 잠금 대기가 설정한 상한을 넘으면 여행을 바꾸지 않고 503을 반환합니다.
  */
 @Service
 class ConfirmTripUseCase(
@@ -30,7 +31,7 @@ class ConfirmTripUseCase(
         memberId: Long,
         tripId: Long,
     ): TripConfirmationResult {
-        val trip = tripRepository.findTripForUpdate(tripId) ?: throw BusinessException(CommonErrorCode.NOT_FOUND)
+        val trip = tripRepository.findTripForConfirmation(tripId) ?: throw BusinessException(CommonErrorCode.NOT_FOUND)
         if (tripRepository.findTripMember(tripId, memberId)?.role != TripMemberRole.ADMIN) {
             throw BusinessException(CommonErrorCode.FORBIDDEN)
         }
