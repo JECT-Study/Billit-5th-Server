@@ -80,6 +80,15 @@ interface ExpenseRepository {
      */
     fun findExpenseAmountsBySettlementId(settlementId: Long): List<ExpenseAmountResult>
 
+    /**
+     * [settlementId]의 정산에 포함한 지출(`settlement_expense`)과 참여자별 부담액을 결제 날짜 오름차순, 같으면 지출 ID 오름차순으로 조회합니다. 정산 업무가 정산서를 만들 때 씁니다.
+     *
+     * - 지출의 점유(`settlement_id`)가 아니라 포함 지출 연결로 찾으므로, 정산을 취소해 점유가 풀린 뒤에도 같은 지출을 찾습니다.
+     * - 발행 당시의 기록이므로 삭제 여부로 거르지 않습니다.
+     * - 지출 조회 한 번과 부담액 조회 한 번으로 읽고 행을 잠그지 않습니다. 두 조회가 같은 시점을 보려면 호출하는 쪽이 `REPEATABLE READ` 트랜잭션에서 부릅니다.
+     */
+    fun findIncludedExpenses(settlementId: Long): List<IncludedExpenseResult>
+
     /** 여행에 삭제되지 않은 지출이 하나라도 있는지 조회합니다. */
     fun existsActiveExpense(tripId: Long): Boolean
 
