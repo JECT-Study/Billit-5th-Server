@@ -67,7 +67,7 @@ class Trip(
     var baseCurrency: TripCurrency = baseCurrency
         protected set
 
-    /** 생성자를 포함한 총인원입니다. */
+    /** 관리자를 포함한 총인원입니다. */
     @field:Column(name = "member_capacity", nullable = false)
     var memberCapacity: Int = memberCapacity
         protected set

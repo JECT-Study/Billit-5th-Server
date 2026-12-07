@@ -48,7 +48,7 @@ data class UpdateTripRequest(
         /** 앞뒤 공백을 뺀 값이 한글 완성형과 영문으로 된 1~10자입니다. 가운데 공백은 받지 않습니다. */
         private const val CUSTOM_COUNTRY_NAME_PATTERN = "[\\p{javaWhitespace}\\p{gc=Zs}]*[가-힣A-Za-z]{1,10}[\\p{javaWhitespace}\\p{gc=Zs}]*"
 
-        /** 생성자를 포함한 총인원의 범위입니다. */
+        /** 관리자를 포함한 총인원의 범위입니다. */
         private const val MIN_MEMBER_CAPACITY = 1L
         private const val MAX_MEMBER_CAPACITY = 10L
     }
