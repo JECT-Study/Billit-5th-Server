@@ -853,9 +853,21 @@ class TripControllerTest : IntegrationTestSupport() {
                 // 취소 이력은 남아도 지출 점유가 해제되면 다시 미정산입니다.
                 val released = expense(me, me)
                 jdbc.update(
-                    "INSERT INTO settlement_expense (settlement_id, trip_id, expense_id, created_at, updated_at) VALUES (?, ?, ?, now(), now())",
+                    """
+                    INSERT INTO settlement_expense (
+                        settlement_id, trip_id, expense_id,
+                        name, paid_date, payment_method, payer_trip_member_id,
+                        currency, amount, exchange_rate, krw_amount,
+                        created_at, updated_at
+                    )
+                    SELECT ?, e.trip_id, e.id,
+                           e.name, e.paid_date, e.payment_method, e.payer_trip_member_id,
+                           e.currency, e.amount, e.exchange_rate, e.krw_amount,
+                           now(), now()
+                    FROM expense e
+                    WHERE e.id = ?
+                    """.trimIndent(),
                     settlement("CANCELED"),
-                    trip,
                     released,
                 )
                 expense(other, me, settlement("DRAFT"))
