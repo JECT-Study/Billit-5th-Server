@@ -12,6 +12,7 @@ import com.ject.module.expense.domain.ExpenseRepository
 import com.ject.module.expense.domain.ExpenseShareAmount
 import com.ject.module.expense.domain.ExpenseShareTotalResult
 import com.ject.module.expense.domain.IncludedExpenseResult
+import com.ject.module.expense.domain.IncludedExpenseTotalResult
 import com.ject.module.expense.infra.persistence.jdsl.ExpenseJdslRepository
 import com.ject.module.expense.infra.persistence.jpa.ExpenseItemJpaRepository
 import com.ject.module.expense.infra.persistence.jpa.ExpenseItemMemberJpaRepository
@@ -128,6 +129,13 @@ class ExpenseRepositoryAdapter(
                     },
             )
         }
+    }
+
+    override fun findIncludedExpenseTotals(settlementIds: Collection<Long>): List<IncludedExpenseTotalResult> {
+        if (settlementIds.isEmpty()) {
+            return emptyList()
+        }
+        return expenseJpaRepository.findIncludedTotals(settlementIds)
     }
 
     override fun countExpenses(

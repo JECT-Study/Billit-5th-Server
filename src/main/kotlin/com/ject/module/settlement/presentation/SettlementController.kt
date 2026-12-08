@@ -2,11 +2,13 @@ package com.ject.module.settlement.presentation
 
 import com.ject.global.error.BusinessException
 import com.ject.global.error.CommonErrorCode
+import com.ject.global.pagination.PageResponse
 import com.ject.global.response.ApiResponse
 import com.ject.module.settlement.domain.SettlementMethod
 import com.ject.module.settlement.domain.SettlementStatus
 import com.ject.module.settlement.domain.StartSettlementPreparationCommand
 import com.ject.module.settlement.presentation.request.ConfirmSettlementRequest
+import com.ject.module.settlement.presentation.request.ListTripSettlementsRequest
 import com.ject.module.settlement.presentation.request.PreviewSettlementRequest
 import com.ject.module.settlement.presentation.request.StartSettlementPreparationRequest
 import com.ject.module.settlement.presentation.response.ReceiptConfirmationResponse
@@ -16,15 +18,18 @@ import com.ject.module.settlement.presentation.response.SettlementPreparationRes
 import com.ject.module.settlement.presentation.response.SettlementPreparationViewResponse
 import com.ject.module.settlement.presentation.response.SettlementPreviewResponse
 import com.ject.module.settlement.presentation.response.SettlementStatementResponse
+import com.ject.module.settlement.presentation.response.SettlementSummaryResponse
 import com.ject.module.settlement.usecase.CancelSettlementPreparationUseCase
 import com.ject.module.settlement.usecase.ConfirmSettlementUseCase
 import com.ject.module.settlement.usecase.ExtendSettlementPreparationLockUseCase
 import com.ject.module.settlement.usecase.GetSettlementDetailUseCase
 import com.ject.module.settlement.usecase.GetSettlementPreparationUseCase
 import com.ject.module.settlement.usecase.GetSettlementStatementUseCase
+import com.ject.module.settlement.usecase.ListTripSettlementsUseCase
 import com.ject.module.settlement.usecase.PreviewSettlementUseCase
 import com.ject.module.settlement.usecase.ReceiveTransferUseCase
 import com.ject.module.settlement.usecase.StartSettlementPreparationUseCase
+import jakarta.validation.Valid
 import jakarta.validation.constraints.Pattern
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
@@ -53,9 +58,54 @@ class SettlementController(
     private val previewSettlementUseCase: PreviewSettlementUseCase,
     private val confirmSettlementUseCase: ConfirmSettlementUseCase,
     private val receiveTransferUseCase: ReceiveTransferUseCase,
+    private val listTripSettlementsUseCase: ListTripSettlementsUseCase,
     private val getSettlementDetailUseCase: GetSettlementDetailUseCase,
     private val getSettlementStatementUseCase: GetSettlementStatementUseCase,
 ) {
+    /** 상태 필터는 발행한 정산의 상태만 받으므로 `DRAFT`는 400으로 거절합니다. */
+    @GetMapping
+    fun listTripSettlements(
+        @AuthenticationPrincipal accessToken: Jwt,
+        @PathVariable tripId: Long,
+        @Valid request: ListTripSettlementsRequest,
+    ): ResponseEntity<PageResponse<SettlementSummaryResponse>> {
+        if (request.status == SettlementStatus.DRAFT) {
+            throw BusinessException(CommonErrorCode.INVALID_REQUEST)
+        }
+        val result = listTripSettlementsUseCase.list(memberId(accessToken), tripId, request.status, request.page, request.size)
+
+        return ResponseEntity.ok(
+            PageResponse.from(
+                data =
+                    result.items.map { item ->
+                        SettlementSummaryResponse(
+                            settlementId = item.settlementId.toString(),
+                            tripId = item.tripId.toString(),
+                            status = item.status,
+                            settlementMethod = methodType(item.settlementMethod),
+                            expenseCount = item.expenseCount,
+                            createdAt = item.createdAt,
+                            totals =
+                                item.totals.map {
+                                    SettlementSummaryResponse.CurrencyTotal(
+                                        currency = it.currency,
+                                        amount = amount(it.amount),
+                                    )
+                                },
+                            mySendTotals =
+                                item.mySendTotals.map {
+                                    SettlementSummaryResponse.CurrencyTotal(currency = it.currency, amount = amount(it.amount))
+                                },
+                        )
+                    },
+                page = request.page,
+                size = request.size,
+                totalElements = result.totalElements,
+                hasNext = result.hasNext,
+            ),
+        )
+    }
+
     @GetMapping("/{settlementId}")
     fun getSettlement(
         @AuthenticationPrincipal accessToken: Jwt,

@@ -1054,6 +1054,73 @@ class SettlementControllerTest : IntegrationTestSupport() {
             }
         }
 
+        context("GET /api/v1/trips/{tripId}/settlements") {
+            test("발행한 정산을 조회하면 200과 문자열 ID, 소수점 2자리 금액의 총액과 내 송금 총액, 페이지 정보를 받는다") {
+                // given
+                val trip = createTrip()
+                val guestId = addTripMember(trip.tripId, null, "서연", "MEMBER", "GUEST")
+                val settlementId = insertPublishedSettlement(trip, "IN_PROGRESS", "BY_CURRENCY", PUBLISHED_AT)
+                // 서연이 10.00달러(14,000원)를 결제하고 관리자가 모두 부담
+                includeInSettlement(
+                    trip,
+                    settlementId,
+                    insertExpenseWithShares(trip, "USD", 1000, 14000, guestId, listOf(Share(trip.adminId, 1000, 14000))),
+                )
+                insertTransfer(trip, settlementId, trip.adminId, guestId, "USD", 1000)
+                insertPublishedSettlement(trip, "DRAFT", null, null)
+
+                // when
+                val response = getPath("/api/v1/trips/${trip.tripId}/settlements?page=0&size=20", accessToken(trip.adminMemberId))
+
+                // then
+                assertSoftly {
+                    response.statusCode() shouldBe 200
+                    body(response) shouldBe
+                        mapOf(
+                            "data" to
+                                listOf(
+                                    mapOf(
+                                        "settlementId" to settlementId.toString(),
+                                        "tripId" to trip.tripId.toString(),
+                                        "status" to "IN_PROGRESS",
+                                        "settlementMethod" to "BY_CURRENCY",
+                                        "expenseCount" to 1,
+                                        "createdAt" to PUBLISHED_AT.toString(),
+                                        "totals" to listOf(mapOf("currency" to "USD", "amount" to "10.00")),
+                                        "mySendTotals" to listOf(mapOf("currency" to "USD", "amount" to "10.00")),
+                                    ),
+                                ),
+                            "page" to mapOf("page" to 0, "size" to 20, "totalElements" to 1, "hasNext" to false),
+                        )
+                }
+            }
+
+            test("상태 필터가 DRAFT이거나 허용하지 않는 값이거나 페이지 조건을 벗어나면 400 COMMON_INVALID_REQUEST, Access Token이 없으면 401을 반환한다") {
+                // given
+                val trip = createTrip()
+                val path = "/api/v1/trips/${trip.tripId}/settlements"
+                val queries =
+                    mapOf(
+                        "발행 전 준비 상태" to "?status=DRAFT",
+                        "정의하지 않은 상태" to "?status=DONE",
+                        "음수 페이지" to "?page=-1",
+                        "0인 페이지 크기" to "?size=0",
+                        "100을 넘는 페이지 크기" to "?size=101",
+                    )
+
+                // when
+                val responses = queries.mapValues { getPath("$path${it.value}", accessToken(trip.adminMemberId)) }
+                val withoutAccessToken = send("GET", path, null, null)
+
+                // then
+                assertSoftly {
+                    responses.mapValues { (_, response) -> response.statusCode() to body(response)["code"] } shouldBe
+                        queries.mapValues { 400 to "COMMON_INVALID_REQUEST" }
+                    withoutAccessToken.statusCode() shouldBe 401
+                }
+            }
+        }
+
         context("POST /api/v1/trips/{tripId}/settlements/{settlementId}/transfers/{transferId}/receipt-confirmation") {
             test("수령인이 마지막 송금을 확인하면 200과 문자열 ID, 저장한 수령 확인 시각과 COMPLETED를 받는다") {
                 // given
