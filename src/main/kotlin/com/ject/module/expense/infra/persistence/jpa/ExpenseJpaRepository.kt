@@ -3,6 +3,7 @@ package com.ject.module.expense.infra.persistence.jpa
 import com.ject.module.expense.domain.Expense
 import com.ject.module.expense.domain.ExpenseCurrency
 import com.ject.module.expense.domain.ExpenseSettlementCounts
+import com.ject.module.expense.domain.IncludedExpenseTotalResult
 import com.ject.module.expense.domain.PaymentMethod
 import com.ject.module.expense.domain.RateSource
 import com.ject.module.expense.domain.SplitType
@@ -58,6 +59,19 @@ interface ExpenseJpaRepository : JpaRepository<Expense, Long> {
     fun findIncludedInSettlement(
         @Param("settlementId") settlementId: Long,
     ): List<Expense>
+
+    @Query(
+        """
+        SELECT new com.ject.module.expense.domain.IncludedExpenseTotalResult(se.settlementId, e.currency, COUNT(e), SUM(e.amount), SUM(e.krwAmount))
+        FROM Expense e
+        JOIN SettlementExpense se ON se.expenseId = e.id
+        WHERE se.settlementId IN :settlementIds
+        GROUP BY se.settlementId, e.currency
+        """,
+    )
+    fun findIncludedTotals(
+        @Param("settlementIds") settlementIds: Collection<Long>,
+    ): List<IncludedExpenseTotalResult>
 
     @Modifying(clearAutomatically = true)
     @Query(
