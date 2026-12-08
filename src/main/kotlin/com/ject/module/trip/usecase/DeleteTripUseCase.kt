@@ -29,8 +29,8 @@ class DeleteTripUseCase(
     /**
      * 1. 여행이 없거나 이미 삭제됐으면 404입니다. 삭제 응답을 받지 못해 다시 보낸 요청도 같습니다.
      * 2. 요청한 회원이 이 여행의 관리자가 아니면 403입니다.
-     * 3. 삭제되지 않은 지출이 있거나 발행된 정산(`IN_PROGRESS`·`COMPLETED`·`CANCELED`)이 있으면 409 `TRIP_RECORDS_EXIST`입니다.
-     *    논리 삭제한 `DRAFT`는 정산 기록으로 세지 않습니다.
+     * 3. 삭제되지 않은 지출이 있거나 진행 중이거나 완료한 정산(`IN_PROGRESS`, `COMPLETED`)이 있으면 409 `TRIP_RECORDS_EXIST`입니다.
+     *    발행 뒤 취소한 `CANCELED` 정산과 논리 삭제한 `DRAFT`는 정산 기록으로 세지 않으며, 취소한 정산의 행은 여행을 삭제해도 남깁니다.
      */
     @Transactional
     fun delete(
@@ -41,7 +41,7 @@ class DeleteTripUseCase(
         if (tripRepository.findTripMember(tripId, memberId)?.role != TripMemberRole.ADMIN) {
             throw BusinessException(CommonErrorCode.FORBIDDEN)
         }
-        if (expenseRepository.existsActiveExpense(tripId) || settlementRepository.existsPublishedSettlement(tripId)) {
+        if (expenseRepository.existsActiveExpense(tripId) || settlementRepository.existsActiveOrCompletedSettlement(tripId)) {
             throw BusinessException(TripErrorCode.RECORDS_EXIST)
         }
 

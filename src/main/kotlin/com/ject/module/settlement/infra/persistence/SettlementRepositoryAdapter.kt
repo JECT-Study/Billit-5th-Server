@@ -111,6 +111,6 @@ class SettlementRepositoryAdapter(
         ) { "완료할 정산중 정산이 없습니다: $settlementId" }
     }
 
-    override fun existsPublishedSettlement(tripId: Long): Boolean =
-        settlementJpaRepository.existsByTripIdAndStatusNot(tripId, SettlementStatus.DRAFT)
+    override fun existsActiveOrCompletedSettlement(tripId: Long): Boolean =
+        settlementJpaRepository.existsByTripIdAndStatusIn(tripId, listOf(SettlementStatus.IN_PROGRESS, SettlementStatus.COMPLETED))
 }

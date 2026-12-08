@@ -132,6 +132,6 @@ interface SettlementRepository {
         now: Instant,
     )
 
-    /** 여행에 발행된 정산(`IN_PROGRESS`·`COMPLETED`·`CANCELED`)이 있는지 확인합니다. `DRAFT`는 논리 삭제 여부와 관계없이 세지 않습니다. */
-    fun existsPublishedSettlement(tripId: Long): Boolean
+    /** 여행에 진행 중이거나 완료한 정산(`IN_PROGRESS`, `COMPLETED`)이 있는지 확인합니다. `CANCELED`와 `DRAFT`는 세지 않습니다. */
+    fun existsActiveOrCompletedSettlement(tripId: Long): Boolean
 }

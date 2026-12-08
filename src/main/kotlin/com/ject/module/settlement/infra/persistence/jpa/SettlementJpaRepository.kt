@@ -92,8 +92,8 @@ interface SettlementJpaRepository : JpaRepository<Settlement, Long> {
         @Param("inProgressStatus") inProgressStatus: SettlementStatus,
     ): Int
 
-    fun existsByTripIdAndStatusNot(
+    fun existsByTripIdAndStatusIn(
         tripId: Long,
-        status: SettlementStatus,
+        statuses: Collection<SettlementStatus>,
     ): Boolean
 }
