@@ -24,6 +24,10 @@ class GetSettlementDetailUseCaseTest : IntegrationTestSupport() {
         afterEach {
             tripIds.forEach { id ->
                 jdbc.update("DELETE FROM transfer WHERE trip_id = ?", id)
+                jdbc.update(
+                    "DELETE FROM settlement_expense_share WHERE settlement_expense_id IN (SELECT id FROM settlement_expense WHERE trip_id = ?)",
+                    id,
+                )
                 jdbc.update("DELETE FROM settlement_expense WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM expense_share_amount WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM expense WHERE trip_id = ?", id)
@@ -218,10 +222,20 @@ class GetSettlementDetailUseCaseTest : IntegrationTestSupport() {
             amount,
             krwAmount,
         )
+        // 확정할 때처럼 지출과 부담액을 스냅샷으로 복사합니다.
         jdbc.update(
-            "INSERT INTO settlement_expense (settlement_id, trip_id, expense_id, created_at, updated_at) VALUES (?, ?, ?, now(), now())",
+            "INSERT INTO settlement_expense (settlement_id, trip_id, expense_id, name, paid_date, payment_method, " +
+                "payer_trip_member_id, currency, amount, exchange_rate, krw_amount, created_at, updated_at) " +
+                "SELECT ?, trip_id, id, name, paid_date, payment_method, payer_trip_member_id, currency, amount, exchange_rate, " +
+                "krw_amount, now(), now() FROM expense WHERE id = ?",
             settlementId,
-            trip.tripId,
+            expenseId,
+        )
+        jdbc.update(
+            "INSERT INTO settlement_expense_share (settlement_expense_id, trip_member_id, amount, krw_amount) " +
+                "SELECT se.id, sa.trip_member_id, sa.amount, sa.krw_amount FROM settlement_expense se " +
+                "JOIN expense_share_amount sa ON sa.expense_id = se.expense_id WHERE se.settlement_id = ? AND se.expense_id = ?",
+            settlementId,
             expenseId,
         )
     }
