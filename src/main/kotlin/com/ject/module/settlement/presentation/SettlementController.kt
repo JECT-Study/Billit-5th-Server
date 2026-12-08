@@ -15,11 +15,13 @@ import com.ject.module.settlement.presentation.response.SettlementLockExpiryResp
 import com.ject.module.settlement.presentation.response.SettlementPreparationResponse
 import com.ject.module.settlement.presentation.response.SettlementPreparationViewResponse
 import com.ject.module.settlement.presentation.response.SettlementPreviewResponse
+import com.ject.module.settlement.presentation.response.SettlementStatementResponse
 import com.ject.module.settlement.usecase.CancelSettlementPreparationUseCase
 import com.ject.module.settlement.usecase.ConfirmSettlementUseCase
 import com.ject.module.settlement.usecase.ExtendSettlementPreparationLockUseCase
 import com.ject.module.settlement.usecase.GetSettlementDetailUseCase
 import com.ject.module.settlement.usecase.GetSettlementPreparationUseCase
+import com.ject.module.settlement.usecase.GetSettlementStatementUseCase
 import com.ject.module.settlement.usecase.PreviewSettlementUseCase
 import com.ject.module.settlement.usecase.ReceiveTransferUseCase
 import com.ject.module.settlement.usecase.StartSettlementPreparationUseCase
@@ -52,6 +54,7 @@ class SettlementController(
     private val confirmSettlementUseCase: ConfirmSettlementUseCase,
     private val receiveTransferUseCase: ReceiveTransferUseCase,
     private val getSettlementDetailUseCase: GetSettlementDetailUseCase,
+    private val getSettlementStatementUseCase: GetSettlementStatementUseCase,
 ) {
     @GetMapping("/{settlementId}")
     fun getSettlement(
@@ -85,6 +88,80 @@ class SettlementController(
                                 amount = amount(it.amount),
                                 receivedAt = it.receivedAt,
                                 isReceivable = it.isReceivable,
+                            )
+                        },
+                ),
+            ),
+        )
+    }
+
+    @GetMapping("/{settlementId}/statements/{tripMemberId}")
+    fun getSettlementStatement(
+        @AuthenticationPrincipal accessToken: Jwt,
+        @PathVariable tripId: Long,
+        @PathVariable settlementId: Long,
+        @PathVariable tripMemberId: Long,
+    ): ResponseEntity<ApiResponse<SettlementStatementResponse>> {
+        val statement = getSettlementStatementUseCase.get(memberId(accessToken), tripId, settlementId, tripMemberId)
+
+        return ResponseEntity.ok(
+            ApiResponse(
+                SettlementStatementResponse(
+                    settlementId = statement.settlementId.toString(),
+                    tripId = statement.tripId.toString(),
+                    tripName = statement.tripName,
+                    status = statement.status,
+                    settlementMethod = methodType(statement.settlementMethod),
+                    expenseCount = statement.expenseCount,
+                    createdAt = statement.createdAt,
+                    totals =
+                        statement.totals.map {
+                            SettlementDetailResponse.Total(currency = it.currency, amount = amount(it.amount))
+                        },
+                    tripMemberId = statement.tripMemberId.toString(),
+                    participants =
+                        statement.participants.map {
+                            SettlementStatementResponse.Participant(
+                                tripMemberId = it.tripMemberId.toString(),
+                                tripNickname = it.tripNickname,
+                                participantStatus = it.participantStatus,
+                            )
+                        },
+                    balances =
+                        statement.balances.map {
+                            SettlementStatementResponse.Balance(
+                                tripMemberId = statement.tripMemberId.toString(),
+                                currency = it.currency,
+                                paidAmount = amount(it.paidAmount),
+                                shareAmount = amount(it.shareAmount),
+                                balance = amount(it.balance),
+                            )
+                        },
+                    transfers =
+                        statement.transfers.map {
+                            SettlementDetailResponse.Transfer(
+                                transferId = it.transferId.toString(),
+                                senderTripMemberId = it.senderTripMemberId.toString(),
+                                receiverTripMemberId = it.receiverTripMemberId.toString(),
+                                currency = it.currency,
+                                amount = amount(it.amount),
+                                receivedAt = it.receivedAt,
+                                isReceivable = it.isReceivable,
+                            )
+                        },
+                    expenses =
+                        statement.expenses.map {
+                            SettlementStatementResponse.Expense(
+                                expenseId = it.expenseId.toString(),
+                                name = it.name,
+                                paidDate = it.paidDate,
+                                paymentMethod = it.paymentMethod,
+                                currency = it.currency,
+                                exchangeRate = amount(it.exchangeRate),
+                                amount = amount(it.amount),
+                                shareAmount = amount(it.shareAmount),
+                                amountKrw = amount(it.amountKrw),
+                                shareAmountKrw = amount(it.shareAmountKrw),
                             )
                         },
                 ),

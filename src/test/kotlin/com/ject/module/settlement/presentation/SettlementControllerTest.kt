@@ -1191,6 +1191,105 @@ class SettlementControllerTest : IntegrationTestSupport() {
                 }
             }
         }
+
+        context("GET /api/v1/trips/{tripId}/settlements/{settlementId}/statements/{tripMemberId}") {
+            test("참여자의 정산서를 조회하면 200과 여행 이름, 참여자 이름, 잔액, 송금 관계와 소수점 2자리 금액의 결제 상세를 받는다") {
+                // given
+                val trip = createTrip()
+                val guestId = addTripMember(trip.tripId, null, "서연", "MEMBER", "GUEST")
+                val settlementId = insertPublishedSettlement(trip, "IN_PROGRESS", "BY_CURRENCY", PUBLISHED_AT)
+                val expenseId = insertExpenseWithShares(trip, "USD", 1000, 14000, trip.adminId, listOf(Share(guestId, 1000, 14000)))
+                includeInSettlement(trip, settlementId, expenseId)
+                val transferId = insertTransfer(trip, settlementId, guestId, trip.adminId, "USD", 1000)
+
+                // when
+                val response =
+                    getPath("/api/v1/trips/${trip.tripId}/settlements/$settlementId/statements/$guestId", accessToken(trip.adminMemberId))
+
+                // then
+                assertSoftly {
+                    response.statusCode() shouldBe 200
+                    body(response) shouldBe
+                        mapOf(
+                            "data" to
+                                mapOf(
+                                    "settlementId" to settlementId.toString(),
+                                    "tripId" to trip.tripId.toString(),
+                                    "tripName" to "도쿄 여행",
+                                    "status" to "IN_PROGRESS",
+                                    "settlementMethod" to "BY_CURRENCY",
+                                    "expenseCount" to 1,
+                                    "createdAt" to PUBLISHED_AT.toString(),
+                                    "totals" to listOf(mapOf("currency" to "USD", "amount" to "10.00")),
+                                    "tripMemberId" to guestId.toString(),
+                                    "participants" to
+                                        listOf(
+                                            mapOf(
+                                                "tripMemberId" to trip.adminId.toString(),
+                                                "tripNickname" to "민지",
+                                                "participantStatus" to "MEMBER",
+                                            ),
+                                            mapOf(
+                                                "tripMemberId" to guestId.toString(),
+                                                "tripNickname" to "서연",
+                                                "participantStatus" to "GUEST",
+                                            ),
+                                        ),
+                                    "balances" to listOf(balance(guestId.toString(), "USD", "0.00", "10.00", "-10.00")),
+                                    "transfers" to
+                                        listOf(
+                                            mapOf(
+                                                "transferId" to transferId.toString(),
+                                                "senderTripMemberId" to guestId.toString(),
+                                                "receiverTripMemberId" to trip.adminId.toString(),
+                                                "currency" to "USD",
+                                                "amount" to "10.00",
+                                                "receivedAt" to null,
+                                                "isReceivable" to true,
+                                            ),
+                                        ),
+                                    "expenses" to
+                                        listOf(
+                                            mapOf(
+                                                "expenseId" to expenseId.toString(),
+                                                "name" to "식사",
+                                                "paidDate" to "2026-11-05",
+                                                "paymentMethod" to "CARD",
+                                                "currency" to "USD",
+                                                "exchangeRate" to "1.00",
+                                                "amount" to "10.00",
+                                                "shareAmount" to "10.00",
+                                                "amountKrw" to "14000.00",
+                                                "shareAmountKrw" to "14000.00",
+                                            ),
+                                        ),
+                                ),
+                        )
+                }
+            }
+
+            test("결제자나 부담자가 아닌 참여자의 정산서를 요청하면 404 COMMON_NOT_FOUND를 반환한다") {
+                // given
+                val trip = createTrip()
+                val guestId = addTripMember(trip.tripId, null, "서연", "MEMBER", "GUEST")
+                val settlementId = insertPublishedSettlement(trip, "IN_PROGRESS", "SINGLE_CURRENCY", PUBLISHED_AT)
+                includeInSettlement(
+                    trip,
+                    settlementId,
+                    insertExpenseWithShares(trip, "KRW", 12000, 12000, trip.adminId, listOf(Share(trip.adminId, 12000, 12000))),
+                )
+
+                // when
+                val response =
+                    getPath("/api/v1/trips/${trip.tripId}/settlements/$settlementId/statements/$guestId", accessToken(trip.adminMemberId))
+
+                // then
+                assertSoftly {
+                    response.statusCode() shouldBe 404
+                    body(response) shouldBe errorBody("COMMON_NOT_FOUND", "요청한 리소스를 찾을 수 없습니다.")
+                }
+            }
+        }
     }
 
     private fun receiptPath(

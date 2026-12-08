@@ -73,6 +73,8 @@ paths:
     $ref: './domains/settlement.yml#/paths/~1api~1v1~1trips~1{tripId}~1settlements~1{settlementId}~1previews'
   '/api/v1/trips/{tripId}/settlements/{settlementId}/confirm':
     $ref: './domains/settlement.yml#/paths/~1api~1v1~1trips~1{tripId}~1settlements~1{settlementId}~1confirm'
+  '/api/v1/trips/{tripId}/settlements/{settlementId}/statements/{tripMemberId}':
+    $ref: './domains/settlement.yml#/paths/~1api~1v1~1trips~1{tripId}~1settlements~1{settlementId}~1statements~1{tripMemberId}'
   '/api/v1/trips/{tripId}/settlements/{settlementId}/transfers/{transferId}/receipt-confirmation':
     $ref: './domains/settlement.yml#/paths/~1api~1v1~1trips~1{tripId}~1settlements~1{settlementId}~1transfers~1{transferId}~1receipt-confirmation'
 components:
