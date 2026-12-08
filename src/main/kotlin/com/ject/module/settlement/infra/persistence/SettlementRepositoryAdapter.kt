@@ -88,6 +88,28 @@ class SettlementRepositoryAdapter(
         ) { "발행할 준비 정산이 없습니다: $settlementId" }
     }
 
+    override fun findTransfer(transferId: Long): Transfer? = transferJpaRepository.findByIdOrNull(transferId)
+
+    override fun recordTransferReceipt(
+        transferId: Long,
+        now: Instant,
+    ) {
+        // 호출하는 쪽이 정산 행을 잠그고 확인했으므로 0건이면 확인과 쓰기가 어긋난 것입니다. 예외로 트랜잭션을 롤백합니다.
+        check(transferJpaRepository.recordReceipt(transferId, now) == 1) { "수령을 확인할 송금 관계가 없습니다: $transferId" }
+    }
+
+    override fun findUnreceivedReceiverIds(settlementId: Long): List<Long> = transferJpaRepository.findUnreceivedReceiverIds(settlementId)
+
+    override fun completeSettlement(
+        settlementId: Long,
+        now: Instant,
+    ) {
+        // 호출하는 쪽이 행을 잠그고 확인했으므로 0건이면 확인과 쓰기가 어긋난 것입니다. 예외로 수령 확인 기록까지 롤백합니다.
+        check(
+            settlementJpaRepository.complete(settlementId, now, SettlementStatus.COMPLETED, SettlementStatus.IN_PROGRESS) == 1,
+        ) { "완료할 정산중 정산이 없습니다: $settlementId" }
+    }
+
     override fun existsPublishedSettlement(tripId: Long): Boolean =
         settlementJpaRepository.existsByTripIdAndStatusNot(tripId, SettlementStatus.DRAFT)
 }
