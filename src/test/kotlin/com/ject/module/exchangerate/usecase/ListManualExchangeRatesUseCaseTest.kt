@@ -52,21 +52,21 @@ class ListManualExchangeRatesUseCaseTest : IntegrationTestSupport() {
             }
         }
 
-        test("최초 등록 시각의 역순으로 정렬하며 환전 날짜와 수정 시각은 순서에 영향을 주지 않는다") {
+        test("환전 날짜의 역순으로 정렬하며 등록 시각이 늦거나 수정한 기록도 환전 날짜가 이르면 뒤에 둔다") {
             // given
             val trip = createTrip()
-            val older = insertRate(trip, trip.memberId, "USD", "1358.73", "2026-11-09", "CASH", "2026-11-05T10:00:00Z")
-            val newer = insertRate(trip, trip.memberId, "USD", "1360.00", "2026-11-01", "CASH", "2026-11-05T11:00:00Z")
-            jdbc.update("UPDATE manual_exchange_rate SET updated_at = '2026-11-06T00:00:00Z' WHERE id = ?", older)
+            val laterExchanged = insertRate(trip, trip.memberId, "USD", "1358.73", "2026-11-09", "CASH", "2026-11-05T10:00:00Z")
+            val earlierExchanged = insertRate(trip, trip.memberId, "USD", "1360.00", "2026-11-01", "CASH", "2026-11-05T11:00:00Z")
+            jdbc.update("UPDATE manual_exchange_rate SET updated_at = '2026-11-06T00:00:00Z' WHERE id = ?", earlierExchanged)
 
             // when
             val result = listManualExchangeRatesUseCase.list(trip.memberMemberId, trip.tripId, null, null, page = 0, size = 20)
 
             // then
-            result.items.map { it.exchangeRateId } shouldBe listOf(newer, older)
+            result.items.map { it.exchangeRateId } shouldBe listOf(laterExchanged, earlierExchanged)
         }
 
-        test("등록 시각이 같으면 ID의 역순으로 정렬하고 페이지로 나눈다") {
+        test("환전 날짜와 등록 시각이 같으면 ID의 역순으로 정렬하고 페이지로 나눈다") {
             // given
             val trip = createTrip()
             val first = insertRate(trip, trip.memberId, "JPY", "9.10", "2026-11-05", "CASH", "2026-11-05T10:00:00Z")

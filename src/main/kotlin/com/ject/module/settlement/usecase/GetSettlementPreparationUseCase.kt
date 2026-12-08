@@ -15,7 +15,7 @@ import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 import java.util.UUID
 
-/** 정산 준비를 시작한 관리자가 그 준비의 대상 지출과 만료 시각을 조회합니다. 조회만 하며 잠금 토큰을 새로 발급하지 않습니다. */
+/** 정산 준비를 시작한 관리자가 그 준비의 대상 지출, 마지막 미리보기에서 고른 정산 방식과 만료 시각을 조회합니다. 조회만 하며 잠금 토큰을 새로 발급하지 않습니다. */
 @Service
 class GetSettlementPreparationUseCase(
     private val tripRepository: TripRepository,
@@ -56,6 +56,11 @@ class GetSettlementPreparationUseCase(
             throw BusinessException(SettlementErrorCode.PREPARATION_INVALID)
         }
 
-        return SettlementPreparationViewResult(settlementId, expenseRepository.findExpenseIdsBySettlementId(settlementId), expiresAt)
+        return SettlementPreparationViewResult(
+            settlementId = settlementId,
+            expenseIds = expenseRepository.findExpenseIdsBySettlementId(settlementId),
+            settlementMethod = settlement.settlementMethod,
+            expiresAt = expiresAt,
+        )
     }
 }

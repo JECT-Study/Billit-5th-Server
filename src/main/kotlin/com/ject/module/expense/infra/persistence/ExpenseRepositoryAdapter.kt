@@ -3,6 +3,7 @@ package com.ject.module.expense.infra.persistence
 import com.ject.global.persistence.violatedUniqueConstraint
 import com.ject.module.expense.domain.CreateExpenseCommand
 import com.ject.module.expense.domain.Expense
+import com.ject.module.expense.domain.ExpenseAmountResult
 import com.ject.module.expense.domain.ExpenseCalculation
 import com.ject.module.expense.domain.ExpenseIdempotencyKeyDuplicatedException
 import com.ject.module.expense.domain.ExpenseItem
@@ -11,6 +12,7 @@ import com.ject.module.expense.domain.ExpenseRepository
 import com.ject.module.expense.domain.ExpenseSettlementCounts
 import com.ject.module.expense.domain.ExpenseShareAmount
 import com.ject.module.expense.domain.ExpenseShareTotalResult
+import com.ject.module.expense.domain.IncludedExpenseResult
 import com.ject.module.expense.infra.persistence.jdsl.ExpenseJdslRepository
 import com.ject.module.expense.infra.persistence.jpa.ExpenseItemJpaRepository
 import com.ject.module.expense.infra.persistence.jpa.ExpenseItemMemberJpaRepository
@@ -93,6 +95,46 @@ class ExpenseRepositoryAdapter(
     ): List<Long> = expenseJdslRepository.findUnsettledExpenseIds(tripId, fromDate, toDate, now)
 
     override fun findExpenseIdsBySettlementId(settlementId: Long): List<Long> = expenseJpaRepository.findIdsBySettlementId(settlementId)
+
+    override fun findExpenseAmountsBySettlementId(settlementId: Long): List<ExpenseAmountResult> {
+        val sharesByExpenseId = expenseShareAmountJpaRepository.findBySettlementId(settlementId).groupBy { it.expenseId }
+
+        return expenseJpaRepository.findBySettlementIdOrderById(settlementId).map { expense ->
+            ExpenseAmountResult(
+                expenseId = checkNotNull(expense.id),
+                currency = expense.currency,
+                amount = expense.amount,
+                krwAmount = expense.krwAmount,
+                payerTripMemberId = expense.payerTripMemberId,
+                shares =
+                    sharesByExpenseId[expense.id].orEmpty().map {
+                        ExpenseAmountResult.Share(tripMemberId = it.tripMemberId, amount = it.amount, krwAmount = it.krwAmount)
+                    },
+            )
+        }
+    }
+
+    override fun findIncludedExpenses(settlementId: Long): List<IncludedExpenseResult> {
+        val sharesByExpenseId = expenseShareAmountJpaRepository.findIncludedInSettlement(settlementId).groupBy { it.expenseId }
+
+        return expenseJpaRepository.findIncludedInSettlement(settlementId).map { expense ->
+            IncludedExpenseResult(
+                expenseId = checkNotNull(expense.id),
+                name = expense.name,
+                paidDate = expense.paidDate,
+                paymentMethod = expense.paymentMethod,
+                currency = expense.currency,
+                exchangeRate = expense.exchangeRate,
+                amount = expense.amount,
+                krwAmount = expense.krwAmount,
+                payerTripMemberId = expense.payerTripMemberId,
+                shares =
+                    sharesByExpenseId[expense.id].orEmpty().map {
+                        IncludedExpenseResult.Share(tripMemberId = it.tripMemberId, amount = it.amount, krwAmount = it.krwAmount)
+                    },
+            )
+        }
+    }
 
     override fun countExpenses(
         tripId: Long,

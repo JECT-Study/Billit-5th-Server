@@ -48,7 +48,7 @@ class CreateTripUseCaseTest : IntegrationTestSupport() {
             memberIds.clear()
         }
 
-        test("같은 Idempotency-Key의 요청이 동시에 와도 여행과 생성자 참여 정보는 한 번만 만들고 모든 요청이 같은 여행을 받는다") {
+        test("같은 Idempotency-Key의 요청이 동시에 와도 여행과 관리자 참여 정보는 한 번만 만들고 모든 요청이 같은 여행을 받는다") {
             // given
             val memberId = createMember()
             val idempotencyKey = newIdempotencyKey()
@@ -85,7 +85,7 @@ class CreateTripUseCaseTest : IntegrationTestSupport() {
             }
         }
 
-        test("생성자 참여 정보 저장이 실패하면 여행과 고유키도 저장하지 않고, 같은 키로 다시 요청하면 여행을 만든다") {
+        test("관리자 참여 정보 저장이 실패하면 여행과 고유키도 저장하지 않고, 같은 키로 다시 요청하면 여행을 만든다") {
             // given
             val memberId = createMember()
             val idempotencyKey = newIdempotencyKey()

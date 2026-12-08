@@ -39,7 +39,7 @@ interface ExpenseRepository {
     fun findShareAmounts(expenseId: Long): List<ExpenseShareAmount>
 
     /**
-     * [tripMemberIds]의 여행 참여자마다 원화 부담액을 더한 합계를 조회합니다. 다른 업무가 참여자의 누적 부담액을 보여 줄 때 씁니다.
+     * [tripMemberIds]의 여행 참여자마다 원화 부담액을 더한 합계를 조회합니다. 다른 업무가 참여자의 누적액을 보여 줄 때 씁니다.
      *
      * - 삭제된 지출의 부담액은 더하지 않습니다. 결제 날짜와 정산 여부로는 제한하지 않습니다.
      * - 삭제되지 않은 지출의 부담액 행이 없는 참여자는 결과에서 빠지며 순서는 보장하지 않습니다. 빈 묶음을 넘기면 빈 목록을 반환합니다. 호출하는 쪽은 결과에 없는 참여자의 합계를 0원으로 봅니다.
@@ -75,6 +75,25 @@ interface ExpenseRepository {
         tripId: Long,
         tripMemberId: Long,
     ): ExpenseSettlementCounts
+
+    /**
+     * [settlementId]의 정산이 점유한 지출의 결제자, 결제액과 참여자별 부담액을 지출 ID 오름차순으로 조회합니다. 정산 업무가 미리보기와 확정의 계산에 씁니다.
+     *
+     * - 대상은 [findExpenseIdsBySettlementId]와 같습니다. 정산이 점유한 지출은 삭제할 수 없으므로 삭제 여부로 거르지 않습니다.
+     * - 지출 수와 관계없이 지출 조회 한 번과 부담액 조회 한 번으로 읽습니다. 행을 잠그지 않습니다.
+     * - 두 조회가 같은 지출을 보려면, 호출하는 쪽이 같은 트랜잭션에서 그 정산 행을 잠가 점유가 풀리지 않게 한 뒤에 부릅니다.
+     *   정산이 점유한 지출은 수정하거나 삭제할 수 없어 그동안 금액과 부담액이 바뀌지 않습니다.
+     */
+    fun findExpenseAmountsBySettlementId(settlementId: Long): List<ExpenseAmountResult>
+
+    /**
+     * [settlementId]의 정산에 포함한 지출(`settlement_expense`)과 참여자별 부담액을 결제 날짜 오름차순, 같으면 지출 ID 오름차순으로 조회합니다. 정산 업무가 정산서를 만들 때 씁니다.
+     *
+     * - 지출의 점유(`settlement_id`)가 아니라 포함 지출 연결로 찾으므로, 정산을 취소해 점유가 풀린 뒤에도 같은 지출을 찾습니다.
+     * - 발행 당시의 기록이므로 삭제 여부로 거르지 않습니다.
+     * - 지출 조회 한 번과 부담액 조회 한 번으로 읽고 행을 잠그지 않습니다. 두 조회가 같은 시점을 보려면 호출하는 쪽이 `REPEATABLE READ` 트랜잭션에서 부릅니다.
+     */
+    fun findIncludedExpenses(settlementId: Long): List<IncludedExpenseResult>
 
     /** 여행에 삭제되지 않은 지출이 하나라도 있는지 조회합니다. */
     fun existsActiveExpense(tripId: Long): Boolean

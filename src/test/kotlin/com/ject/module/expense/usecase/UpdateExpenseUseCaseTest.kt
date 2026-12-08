@@ -311,8 +311,18 @@ class UpdateExpenseUseCaseTest : IntegrationTestSupport() {
                     "품목 금액 합계가 할인 전 총액과 다름" to byItem(trip.recorderId, "9000.00", listOf(pizza)),
                     "부담자가 겹침" to equal(trip.recorderId, "9000.00", listOf(trip.recorderId, trip.recorderId)),
                     "전체 1/N에 품목을 보냄" to equal(trip.recorderId, "8000.00", listOf(trip.recorderId)).copy(items = listOf(pizza)),
+                    "전체 1/N에 0이 아닌 전체 할인을 보냄" to
+                        equal(trip.recorderId, "9000.00", listOf(trip.recorderId)).copy(discountAmount = BigDecimal("1000.00")),
+                    // 품목 금액 합계는 할인 전 총액 10,000,000,000원과 같습니다.
                     "정수부 11자리 할인 전 총액" to
-                        equal(trip.recorderId, "9999999999.00", listOf(trip.recorderId)).copy(discountAmount = BigDecimal("1.00")),
+                        byItem(
+                            trip.recorderId,
+                            "9999999999.00",
+                            listOf(
+                                CreateExpenseCommand.Item(null, BigDecimal("9999999999.00"), BigDecimal("0.00"), listOf(trip.recorderId)),
+                                CreateExpenseCommand.Item(null, BigDecimal("1.00"), BigDecimal("0.00"), listOf(trip.recorderId)),
+                            ),
+                        ).copy(discountAmount = BigDecimal("1.00")),
                 )
 
             // when
@@ -339,11 +349,77 @@ class UpdateExpenseUseCaseTest : IntegrationTestSupport() {
                         "품목 금액 합계가 할인 전 총액과 다름" to ExpenseErrorCode.AMOUNT_MISMATCH,
                         "부담자가 겹침" to ExpenseErrorCode.INVALID_SHARES,
                         "전체 1/N에 품목을 보냄" to CommonErrorCode.INVALID_REQUEST,
+                        "전체 1/N에 0이 아닌 전체 할인을 보냄" to CommonErrorCode.INVALID_REQUEST,
                         "정수부 11자리 할인 전 총액" to CommonErrorCode.INVALID_REQUEST,
                     )
                 afterFailures shouldBe before
                 corrected.amount shouldBe BigDecimal("9000")
                 findShareAmounts(expenseId) shouldBe listOf(listOf(trip.recorderId, 9000L, 9000L))
+            }
+        }
+
+        test("전체 할인이 저장된 기존 전체 1/N 지출은 전체 할인을 0으로 보내야 수정되고, 수정하면 전체 할인은 0, 할인 전 총액은 결제 총금액이 된다") {
+            // given
+            val trip = createTrip()
+            val token = UUID.randomUUID()
+            val expenseId = insertEqualExpense(trip, lock = Lock(trip.recorderId, token, Instant.now().plusSeconds(60)))
+            // 전체 1/N 지출이 전체 할인을 받던 때에 결제 총금액 12,000원, 전체 할인 2,000원으로 저장한 지출입니다.
+            jdbc.update("UPDATE expense SET original_amount = 14000, discount_amount = 2000 WHERE id = ?", expenseId)
+            val before = snapshot(expenseId)
+            val command = equal(trip.payerId, "12000.00", listOf(trip.recorderId, trip.payerId))
+
+            // when
+            // 지출 상세의 전체 할인 2,000원을 그대로 다시 보낸 요청은 거절하고, 전체 할인을 0으로 보낸 요청은 반영합니다.
+            val failure =
+                shouldThrow<BusinessException> {
+                    updateExpenseUseCase.update(
+                        trip.recorderMemberId,
+                        trip.tripId,
+                        expenseId,
+                        token,
+                        command.copy(discountAmount = BigDecimal("2000.00")),
+                    )
+                }
+            val afterFailure = snapshot(expenseId)
+            val result = updateExpenseUseCase.update(trip.recorderMemberId, trip.tripId, expenseId, token, command)
+
+            // then
+            val expense = findExpense(expenseId)
+            assertSoftly {
+                failure.errorCode shouldBe CommonErrorCode.INVALID_REQUEST
+                afterFailure shouldBe before
+                expense["original_amount"] shouldBe 12000L
+                expense["discount_amount"] shouldBe 0L
+                expense["amount"] shouldBe 12000L
+                expense["edit_lock_token"] shouldBe null
+                result.originalAmount shouldBe BigDecimal("12000")
+                result.discountAmount shouldBe BigDecimal("0")
+            }
+        }
+
+        test("전체 1/N 지출에 0이 아닌 전체 할인을 보내면 수정 잠금이 없거나 정산이 점유한 지출도 409보다 먼저 400 COMMON_INVALID_REQUEST로 거절한다") {
+            // given
+            val trip = createTrip()
+            val attempts =
+                mapOf(
+                    "수정 잠금이 없는 지출" to insertEqualExpense(trip),
+                    "정산이 점유한 지출" to insertEqualExpense(trip, settlementId = insertSettlement(trip.tripId)),
+                )
+            val before = attempts.mapValues { snapshot(it.value) }
+            val command = equal(trip.recorderId, "9000.00", listOf(trip.recorderId)).copy(discountAmount = BigDecimal("1000.00"))
+
+            // when
+            val failures =
+                attempts.mapValues { (_, expenseId) ->
+                    shouldThrow<BusinessException> {
+                        updateExpenseUseCase.update(trip.recorderMemberId, trip.tripId, expenseId, UUID.randomUUID(), command)
+                    }.errorCode
+                }
+
+            // then
+            assertSoftly {
+                failures shouldBe attempts.mapValues { CommonErrorCode.INVALID_REQUEST }
+                attempts.mapValues { snapshot(it.value) } shouldBe before
             }
         }
 

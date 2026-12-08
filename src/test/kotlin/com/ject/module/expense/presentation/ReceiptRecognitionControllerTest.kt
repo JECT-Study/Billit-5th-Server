@@ -118,17 +118,17 @@ class ReceiptRecognitionControllerTest : IntegrationTestSupport() {
             }
         }
 
-        test("전체 1/N 인식은 품목을 비우고 품목의 상품 할인을 전체 할인에 더하며, 결제 총금액은 읽은 값 그대로 받는다") {
+        test("같은 영수증이어도 전체 1/N 인식은 품목을 비우고 할인을 null로 받고, 품목별 인식은 읽은 전체 할인과 품목을 그대로 받는다") {
             // given
             val trip = createTrip()
-            // 품목 금액 11,000원에서 상품 할인 150원을 뺀 10,850원이 영수증의 결제 총금액입니다. 전체 할인은 적혀 있지 않습니다.
+            // 품목 금액 11,000원에서 상품 할인 150원과 전체 할인 200원을 뺀 10,650원이 영수증의 결제 총금액입니다.
             doReturn(
                 ReceiptRecognitionResult(
                     name = "Cafe",
                     paidDate = null,
                     currency = ExpenseCurrency.KRW,
-                    amount = BigDecimal("10850"),
-                    discountAmount = null,
+                    amount = BigDecimal("10650"),
+                    discountAmount = BigDecimal("200"),
                     items =
                         listOf(
                             ReceiptRecognitionResult.Item("Coffee", BigDecimal("5000"), BigDecimal("50")),
@@ -138,35 +138,49 @@ class ReceiptRecognitionControllerTest : IntegrationTestSupport() {
             ).`when`(receiptRecognitionPort).recognize(anyImage(), anyString())
 
             // when
-            val response = recognize(trip.tripId, accessToken(trip.memberMemberId), PNG, "image/png", """{"splitType":"EQUAL"}""")
+            val equal = recognize(trip.tripId, accessToken(trip.memberMemberId), PNG, "image/png", """{"splitType":"EQUAL"}""")
+            val byItem = recognize(trip.tripId, accessToken(trip.memberMemberId), PNG, "image/png", """{"splitType":"BY_ITEM"}""")
 
             // then
             assertSoftly {
-                response.statusCode() shouldBe 200
-                body(response)["data"] shouldBe
+                equal.statusCode() shouldBe 200
+                body(equal)["data"] shouldBe
                     mapOf(
                         "name" to "Cafe",
                         "paidDate" to null,
                         "currency" to "KRW",
-                        "amount" to "10850.00",
-                        "discountAmount" to "150.00",
+                        "amount" to "10650.00",
+                        "discountAmount" to null,
                         "items" to emptyList<Any>(),
+                    )
+                byItem.statusCode() shouldBe 200
+                body(byItem)["data"] shouldBe
+                    mapOf(
+                        "name" to "Cafe",
+                        "paidDate" to null,
+                        "currency" to "KRW",
+                        "amount" to "10650.00",
+                        "discountAmount" to "200.00",
+                        "items" to
+                            listOf(
+                                mapOf("name" to "Coffee", "amount" to "5000.00", "discountAmount" to "50.00"),
+                                mapOf("name" to "Cake", "amount" to "6000.00", "discountAmount" to "100.00"),
+                            ),
                     )
             }
         }
 
-        test("전체 1/N 인식은 받을 수 없는 결제 총금액과 정수부가 10자리를 넘는 할인 합계를 null로 받는다") {
+        test("전체 1/N 인식은 받을 수 없는 결제 총금액을 null로 받는다") {
             // given
             val trip = createTrip()
-            // 전체 할인 9,999,999,999원과 상품 할인 1원은 각각 받을 수 있지만, 더하면 정수부가 11자리입니다.
             doReturn(
                 ReceiptRecognitionResult(
                     name = "Cafe",
                     paidDate = null,
                     currency = ExpenseCurrency.KRW,
                     amount = BigDecimal("10000000000"),
-                    discountAmount = BigDecimal("9999999999"),
-                    items = listOf(ReceiptRecognitionResult.Item("Coffee", BigDecimal("5000"), BigDecimal("1"))),
+                    discountAmount = null,
+                    items = emptyList(),
                 ),
             ).`when`(receiptRecognitionPort).recognize(anyImage(), anyString())
 
@@ -185,6 +199,25 @@ class ReceiptRecognitionControllerTest : IntegrationTestSupport() {
                         "discountAmount" to null,
                         "items" to emptyList<Any>(),
                     )
+            }
+        }
+
+        test("품목별 인식은 정수부가 10자리를 넘는 전체 할인을 null로, 정수부 10자리 전체 할인은 그대로 받는다") {
+            // given
+            val trip = createTrip()
+            doReturn(
+                ReceiptRecognitionResult("Cafe", null, ExpenseCurrency.KRW, BigDecimal("5000"), BigDecimal("10000000000"), emptyList()),
+                ReceiptRecognitionResult("Cafe", null, ExpenseCurrency.KRW, BigDecimal("5000"), BigDecimal("9999999999"), emptyList()),
+            ).`when`(receiptRecognitionPort).recognize(anyImage(), anyString())
+
+            // when
+            val overLimit = recognize(trip.tripId, accessToken(trip.memberMemberId), PNG, "image/png", """{"splitType":"BY_ITEM"}""")
+            val atLimit = recognize(trip.tripId, accessToken(trip.memberMemberId), PNG, "image/png", """{"splitType":"BY_ITEM"}""")
+
+            // then
+            assertSoftly {
+                (body(overLimit)["data"] as Map<*, *>)["discountAmount"] shouldBe null
+                (body(atLimit)["data"] as Map<*, *>)["discountAmount"] shouldBe "9999999999.00"
             }
         }
 

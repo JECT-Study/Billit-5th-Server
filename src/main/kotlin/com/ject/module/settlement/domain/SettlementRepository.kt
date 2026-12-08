@@ -35,6 +35,20 @@ interface SettlementRepository {
     )
 
     /**
+     * 발행 전 준비(`DRAFT`)의 정산 방식을 [settlementMethod]로, 정산 통화를 [settlementCurrency]로 바꾸고 수정 시각을 [now]로 기록합니다.
+     *
+     * 호출하는 쪽이 같은 트랜잭션에서 [findSettlementForUpdate]로 행을 잠그고 방식을 고를 수 있는 준비인지 확인한 뒤에만 부릅니다.
+     * 삭제되지 않은 `DRAFT`만 바꾸며, 바꾼 행이 없으면 예외를 던져 트랜잭션을 롤백하게 합니다.
+     * 준비 잠금의 만료 시각은 바꾸지 않습니다. 실행 뒤 영속성 컨텍스트를 비우므로 이후 조회는 DB 값을 읽습니다.
+     */
+    fun changeSettlementMethod(
+        settlementId: Long,
+        settlementMethod: SettlementMethod,
+        settlementCurrency: String?,
+        now: Instant,
+    )
+
+    /**
      * 발행 전 준비(`DRAFT`)를 논리 삭제하며 삭제 시각과 수정 시각을 [now]로 기록합니다. 행을 지우거나 `CANCELED`로 바꾸지 않습니다.
      *
      * 호출하는 쪽이 같은 트랜잭션에서 [findSettlementForUpdate]로 행을 잠그고 지울 수 있는 준비인지 확인한 뒤에만 부릅니다.
@@ -42,6 +56,74 @@ interface SettlementRepository {
      * 실행 뒤 영속성 컨텍스트를 비우므로 이후 조회는 DB 값을 읽습니다.
      */
     fun deletePreparation(
+        settlementId: Long,
+        now: Instant,
+    )
+
+    /**
+     * 발행하는 정산에 포함한 지출의 연결을 [expenseIds]마다 한 행씩 저장하며 생성 시각과 수정 시각을 [now]로 기록합니다.
+     *
+     * 호출하는 쪽이 같은 트랜잭션에서 [findSettlementForUpdate]로 행을 잠그고 발행할 수 있는 준비인지,
+     * [expenseIds]가 그 정산이 점유한 [tripId]의 지출인지 확인한 뒤에만 부릅니다.
+     * 지출 수와 관계없이 INSERT 한 번으로 저장하고 지출 ID 오름차순으로 넣습니다.
+     * 같은 정산에 같은 지출을 두 번 넣으면 `uq_settlement_expense_settlement_id_expense_id` 위반이며, DB 오류는 그대로 던져 트랜잭션을 롤백하게 합니다.
+     * 실행 뒤 영속성 컨텍스트를 비우므로 이후 조회는 DB 값을 읽습니다.
+     */
+    fun saveSettlementExpenses(
+        settlementId: Long,
+        tripId: Long,
+        expenseIds: Collection<Long>,
+        now: Instant,
+    )
+
+    /**
+     * 발행하는 정산의 송금 관계를 저장하고, 저장한 순서대로 송금 ID를 반환합니다. 빈 목록이면 아무것도 저장하지 않습니다.
+     *
+     * 호출하는 쪽이 같은 트랜잭션에서 [findSettlementForUpdate]로 행을 잠그고 발행할 수 있는 준비인지 확인한 뒤에만 부릅니다.
+     * 금액이 0인 송금 관계는 넘기지 않습니다. DB 오류는 그대로 던져 트랜잭션을 롤백하게 합니다.
+     */
+    fun saveTransfers(transfers: List<Transfer>): List<Long>
+
+    /**
+     * 발행 전 준비(`DRAFT`)를 [status]로 발행하며 발행 시각(`created_at`)과 수정 시각을 [now]로 기록하고 준비 잠금의 만료 시각을 비웁니다.
+     *
+     * 호출하는 쪽이 같은 트랜잭션에서 [findSettlementForUpdate]로 행을 잠그고 발행할 수 있는 준비인지 확인한 뒤에만 부릅니다.
+     * [status]는 송금 관계가 있으면 `IN_PROGRESS`, 없으면 `COMPLETED`이며, 다른 상태를 넘기면 [IllegalArgumentException]을 던집니다.
+     * 삭제되지 않은 `DRAFT`만 발행하며, 바꾼 행이 없으면 [IllegalStateException]을 던져 포함 지출 연결과 송금 관계 저장까지 롤백하게 합니다.
+     * 정산 방식, 정산 통화, 준비를 시작한 관리자와 잠금 토큰은 바꾸지 않습니다. 실행 뒤 영속성 컨텍스트를 비우므로 이후 조회는 DB 값을 읽습니다.
+     */
+    fun publishSettlement(
+        settlementId: Long,
+        status: SettlementStatus,
+        now: Instant,
+    )
+
+    /** 송금 관계를 조회합니다. 없으면 `null`입니다. 행을 잠그지 않으므로 수령 확인 여부는 정산 행을 잠근 뒤 읽어야 최신입니다. */
+    fun findTransfer(transferId: Long): Transfer?
+
+    /**
+     * 아직 수령을 확인하지 않은 송금 관계에 수령 확인 시각과 수정 시각을 [now]로 기록합니다.
+     *
+     * 호출하는 쪽이 같은 트랜잭션에서 [findSettlementForUpdate]로 송금 관계의 정산 행을 잠그고 수령을 확인할 수 있는 송금인지 확인한 뒤에만 부릅니다.
+     * 수령 확인 시각이 비어 있는 행만 바꾸며, 바꾼 행이 없으면 [IllegalStateException]을 던져 트랜잭션을 롤백하게 합니다.
+     * 실행 뒤 영속성 컨텍스트를 비우므로 이후 조회는 DB 값을 읽습니다.
+     */
+    fun recordTransferReceipt(
+        transferId: Long,
+        now: Instant,
+    )
+
+    /** [settlementId]에서 수령을 확인하지 않은 송금 관계의 수령인 여행 참여자 ID입니다. 한 수령인이 여러 번 나올 수 있고 순서는 보장하지 않습니다. */
+    fun findUnreceivedReceiverIds(settlementId: Long): List<Long>
+
+    /**
+     * 정산중(`IN_PROGRESS`)인 정산을 `COMPLETED`로 바꾸고 수정 시각을 [now]로 기록합니다.
+     *
+     * 호출하는 쪽이 같은 트랜잭션에서 [findSettlementForUpdate]로 행을 잠그고 확인할 수 있는 송금이 모두 확인됐는지 판단한 뒤에만 부릅니다.
+     * 삭제되지 않은 `IN_PROGRESS`만 바꾸며, 바꾼 행이 없으면 [IllegalStateException]을 던져 수령 확인 기록까지 롤백하게 합니다.
+     * 실행 뒤 영속성 컨텍스트를 비우므로 이후 조회는 DB 값을 읽습니다.
+     */
+    fun completeSettlement(
         settlementId: Long,
         now: Instant,
     )
