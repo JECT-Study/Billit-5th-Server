@@ -70,6 +70,12 @@ interface ExpenseRepository {
     /** [settlementId]의 정산이 점유한 지출의 ID를 오름차순으로 조회합니다. */
     fun findExpenseIdsBySettlementId(settlementId: Long): List<Long>
 
+    /** 결제 또는 부담한 지출 중 미확정 지출 수와, 그 지출을 포함해 진행 중인 서로 다른 정산 수를 조회합니다. */
+    fun findMemberSettlementCounts(
+        tripId: Long,
+        tripMemberId: Long,
+    ): ExpenseSettlementCounts
+
     /**
      * [settlementId]의 정산이 점유한 지출의 결제자, 결제액과 참여자별 부담액을 지출 ID 오름차순으로 조회합니다. 정산 업무가 미리보기와 확정의 계산에 씁니다.
      *

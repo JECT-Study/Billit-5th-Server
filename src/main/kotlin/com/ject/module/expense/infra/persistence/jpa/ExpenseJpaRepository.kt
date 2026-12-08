@@ -2,6 +2,7 @@ package com.ject.module.expense.infra.persistence.jpa
 
 import com.ject.module.expense.domain.Expense
 import com.ject.module.expense.domain.ExpenseCurrency
+import com.ject.module.expense.domain.ExpenseSettlementCounts
 import com.ject.module.expense.domain.PaymentMethod
 import com.ject.module.expense.domain.RateSource
 import com.ject.module.expense.domain.SplitType
@@ -15,6 +16,24 @@ import java.time.LocalDate
 import java.util.UUID
 
 interface ExpenseJpaRepository : JpaRepository<Expense, Long> {
+    @Query(
+        """
+        SELECT COUNT(*) FILTER (WHERE s.id IS NULL OR s.status IN ('DRAFT', 'CANCELED')) AS unsettled_expense_count,
+               COUNT(DISTINCT s.id) FILTER (WHERE s.status = 'IN_PROGRESS') AS in_progress_settlement_count
+        FROM expense e
+        LEFT JOIN settlement s ON s.id = e.settlement_id AND s.trip_id = e.trip_id AND s.deleted_at IS NULL
+        WHERE e.trip_id = :tripId AND e.deleted_at IS NULL
+          AND (e.payer_trip_member_id = :tripMemberId OR EXISTS (
+              SELECT 1 FROM expense_share_amount a WHERE a.expense_id = e.id AND a.trip_member_id = :tripMemberId
+          ))
+        """,
+        nativeQuery = true,
+    )
+    fun findMemberSettlementCounts(
+        @Param("tripId") tripId: Long,
+        @Param("tripMemberId") tripMemberId: Long,
+    ): ExpenseSettlementCounts
+
     fun findByIdempotencyKey(idempotencyKey: UUID): Expense?
 
     fun existsByTripIdAndDeletedAtIsNull(tripId: Long): Boolean

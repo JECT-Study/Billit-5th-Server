@@ -36,8 +36,11 @@ class TripControllerTest : IntegrationTestSupport() {
     init {
         afterEach {
             tripIds.forEach { id ->
+                jdbc.update("DELETE FROM transfer WHERE trip_id = ?", id)
+                jdbc.update("DELETE FROM settlement_expense WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM expense_share_amount WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM expense WHERE trip_id = ?", id)
+                jdbc.update("DELETE FROM settlement WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM trip_member WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM trip WHERE id = ?", id)
             }
@@ -815,6 +818,112 @@ class TripControllerTest : IntegrationTestSupport() {
                     response.statusCode() shouldBe 403
                     findTripRow(tripId)["status"] shouldBe "UNCONFIRMED"
                 }
+            }
+        }
+
+        context("GET /api/v1/trips/{tripId}/leave-preview") {
+            test("준비 지출은 미정산으로 세고 본인의 수령 확인이 끝난 정산도 정산 전체가 진행 중이면 한 번만 센다") {
+                val memberId = createMember("ACTIVE")
+                val trip = createTrip("CONFIRMED", "2026-11-05", "2026-11-07", null)
+                val me = addTripMember(trip, memberId, "민지", "MEMBER", "MEMBER")
+                val admin = addTripMember(trip, createMember("ACTIVE"), "지훈", "ADMIN", "MEMBER")
+                val other = addTripMember(trip, createMember("ACTIVE"), "서연", "MEMBER", "MEMBER")
+
+                fun settlement(status: String): Long =
+                    checkNotNull(
+                        jdbc.queryForObject(
+                            "INSERT INTO settlement (trip_id, status, updated_at) VALUES (?, ?::settlement_status, now()) RETURNING id",
+                            Long::class.java,
+                            trip,
+                            status,
+                        ),
+                    )
+
+                fun expense(
+                    payer: Long,
+                    sharer: Long,
+                    settlementId: Long? = null,
+                ): Long {
+                    val id = insertUsdExpense(trip, payer, 100, "1000", 1000)
+                    insertShareAmount(trip, id, sharer, 100, 1000)
+                    jdbc.update("UPDATE expense SET settlement_id = ? WHERE id = ?", settlementId, id)
+                    return id
+                }
+
+                // 취소 이력은 남아도 지출 점유가 해제되면 다시 미정산입니다.
+                val released = expense(me, me)
+                jdbc.update(
+                    """
+                    INSERT INTO settlement_expense (
+                        settlement_id, trip_id, expense_id,
+                        name, paid_date, payment_method, payer_trip_member_id,
+                        currency, amount, exchange_rate, krw_amount,
+                        created_at, updated_at
+                    )
+                    SELECT ?, e.trip_id, e.id,
+                           e.name, e.paid_date, e.payment_method, e.payer_trip_member_id,
+                           e.currency, e.amount, e.exchange_rate, e.krw_amount,
+                           now(), now()
+                    FROM expense e
+                    WHERE e.id = ?
+                    """.trimIndent(),
+                    settlement("CANCELED"),
+                    released,
+                )
+                expense(other, me, settlement("DRAFT"))
+                expense(other, admin)
+                val deleted = expense(me, other)
+                jdbc.update("UPDATE expense SET deleted_at = now() WHERE id = ?", deleted)
+                val active = settlement("IN_PROGRESS")
+                expense(me, other, active)
+                expense(admin, me, active)
+                expense(me, admin, settlement("COMPLETED"))
+                expense(other, admin, settlement("IN_PROGRESS"))
+                jdbc.update(
+                    "INSERT INTO transfer (trip_id, settlement_id, sender_trip_member_id, receiver_trip_member_id, " +
+                        "currency, amount, received_at, created_at, updated_at) VALUES " +
+                        "(?, ?, ?, ?, 'USD', 100, now(), now(), now()), (?, ?, ?, ?, 'USD', 100, null, now(), now())",
+                    trip,
+                    active,
+                    me,
+                    other,
+                    trip,
+                    active,
+                    admin,
+                    other,
+                )
+
+                val response = get("/api/v1/trips/$trip/leave-preview", accessToken(memberId))
+
+                response.statusCode() shouldBe 200
+                body(response) shouldBe mapOf("data" to mapOf("unsettledExpenseCount" to 2, "inProgressSettlementCount" to 1))
+            }
+
+            test("본인 기록이 없으면 두 건수는 0이고 관리자와 나간 회원과 외부 회원은 조회할 수 없다") {
+                val trip = createTrip("UNCONFIRMED", "2026-11-05", "2026-11-07", null)
+                val member = createMember("ACTIVE")
+                val admin = createMember("ACTIVE")
+                val left = createMember("ACTIVE")
+                addTripMember(trip, member, "서연", "MEMBER", "MEMBER")
+                addTripMember(trip, admin, "민지", "ADMIN", "MEMBER")
+                addTripMember(trip, left, "지훈", "MEMBER", "LEFT")
+                val path = "/api/v1/trips/$trip/leave-preview"
+
+                val otherTrip = createTrip("CONFIRMED", "2026-11-05", "2026-11-07", null)
+                val elsewhere = addTripMember(otherTrip, member, "서연", "MEMBER", "MEMBER")
+                insertUsdExpense(otherTrip, elsewhere, 100, "1000", 1000)
+                val empty = get(path, accessToken(member))
+                empty.statusCode() shouldBe 200
+                body(empty) shouldBe mapOf("data" to mapOf("unsettledExpenseCount" to 0, "inProgressSettlementCount" to 0))
+                for (id in listOf(admin, left, createMember("ACTIVE"))) {
+                    val denied = get(path, accessToken(id))
+                    denied.statusCode() shouldBe 403
+                    body(denied)["code"] shouldBe "COMMON_FORBIDDEN"
+                }
+                get(path, null).statusCode() shouldBe 401
+                get("/api/v1/trips/wrong/leave-preview", accessToken(member)).statusCode() shouldBe 400
+                jdbc.update("UPDATE trip SET deleted_at = now() WHERE id = ?", trip)
+                get(path, accessToken(member)).statusCode() shouldBe 404
             }
         }
 

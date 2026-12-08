@@ -14,12 +14,14 @@ import com.ject.module.trip.presentation.request.UpdateTripRequest
 import com.ject.module.trip.presentation.response.ParticipantResponse
 import com.ject.module.trip.presentation.response.TripConfirmationResponse
 import com.ject.module.trip.presentation.response.TripDetailResponse
+import com.ject.module.trip.presentation.response.TripLeavePreviewResponse
 import com.ject.module.trip.presentation.response.TripListItemResponse
 import com.ject.module.trip.presentation.response.TripSummaryResponse
 import com.ject.module.trip.usecase.ConfirmTripUseCase
 import com.ject.module.trip.usecase.CreateTripUseCase
 import com.ject.module.trip.usecase.DeleteTripUseCase
 import com.ject.module.trip.usecase.GetTripDetailUseCase
+import com.ject.module.trip.usecase.GetTripLeavePreviewUseCase
 import com.ject.module.trip.usecase.LeaveTripUseCase
 import com.ject.module.trip.usecase.ListTripsUseCase
 import com.ject.module.trip.usecase.UpdateTripUseCase
@@ -52,6 +54,7 @@ class TripController(
     private val getTripDetailUseCase: GetTripDetailUseCase,
     private val updateTripUseCase: UpdateTripUseCase,
     private val confirmTripUseCase: ConfirmTripUseCase,
+    private val getTripLeavePreviewUseCase: GetTripLeavePreviewUseCase,
     private val leaveTripUseCase: LeaveTripUseCase,
     private val deleteTripUseCase: DeleteTripUseCase,
 ) {
@@ -202,6 +205,15 @@ class TripController(
         return ResponseEntity.ok(
             ApiResponse(TripConfirmationResponse(tripId = confirmation.tripId.toString(), status = confirmation.status)),
         )
+    }
+
+    @GetMapping("/{tripId}/leave-preview")
+    fun getTripLeavePreview(
+        @AuthenticationPrincipal accessToken: Jwt,
+        @PathVariable tripId: Long,
+    ): ResponseEntity<ApiResponse<TripLeavePreviewResponse>> {
+        val preview = getTripLeavePreviewUseCase.get(memberId(accessToken), tripId)
+        return ResponseEntity.ok(ApiResponse(TripLeavePreviewResponse(preview.unsettledExpenseCount, preview.inProgressSettlementCount)))
     }
 
     @PostMapping("/{tripId}/leave")

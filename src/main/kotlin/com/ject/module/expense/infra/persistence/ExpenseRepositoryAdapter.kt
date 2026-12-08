@@ -9,6 +9,7 @@ import com.ject.module.expense.domain.ExpenseIdempotencyKeyDuplicatedException
 import com.ject.module.expense.domain.ExpenseItem
 import com.ject.module.expense.domain.ExpenseItemMember
 import com.ject.module.expense.domain.ExpenseRepository
+import com.ject.module.expense.domain.ExpenseSettlementCounts
 import com.ject.module.expense.domain.ExpenseShareAmount
 import com.ject.module.expense.domain.ExpenseShareTotalResult
 import com.ject.module.expense.infra.persistence.jdsl.ExpenseJdslRepository
@@ -64,6 +65,11 @@ class ExpenseRepositoryAdapter(
 
     override fun findShareAmounts(expenseId: Long): List<ExpenseShareAmount> =
         expenseShareAmountJpaRepository.findByExpenseIdOrderByTripMemberId(expenseId)
+
+    override fun findMemberSettlementCounts(
+        tripId: Long,
+        tripMemberId: Long,
+    ): ExpenseSettlementCounts = expenseJpaRepository.findMemberSettlementCounts(tripId, tripMemberId)
 
     override fun findShareTotals(tripMemberIds: Collection<Long>): List<ExpenseShareTotalResult> {
         if (tripMemberIds.isEmpty()) {
