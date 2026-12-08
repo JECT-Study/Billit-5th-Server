@@ -11,12 +11,15 @@ import com.ject.module.settlement.domain.Transfer
 import com.ject.module.settlement.infra.persistence.jdsl.SettlementJdslRepository
 import com.ject.module.settlement.infra.persistence.jpa.SettlementExpenseJpaRepository
 import com.ject.module.settlement.infra.persistence.jpa.SettlementExpenseShareJpaRepository
+import com.ject.module.settlement.infra.persistence.jpa.SettlementJpaRepository
 import com.ject.module.settlement.infra.persistence.jpa.TransferJpaRepository
+import org.springframework.data.domain.PageRequest
 import org.springframework.stereotype.Repository
 
 @Repository
 class SettlementStatementRepositoryAdapter(
     private val settlementJdslRepository: SettlementJdslRepository,
+    private val settlementJpaRepository: SettlementJpaRepository,
     private val transferJpaRepository: TransferJpaRepository,
     private val settlementExpenseJpaRepository: SettlementExpenseJpaRepository,
     private val settlementExpenseShareJpaRepository: SettlementExpenseShareJpaRepository,
@@ -74,4 +77,29 @@ class SettlementStatementRepositoryAdapter(
         }
         return settlementExpenseJpaRepository.findTotals(settlementIds)
     }
+
+    override fun findSettlementsIncluding(
+        tripMemberIds: Collection<Long>,
+        status: SettlementStatus?,
+        offset: Int,
+        limit: Int,
+    ): List<Settlement> {
+        if (tripMemberIds.isEmpty()) {
+            return emptyList()
+        }
+        return settlementJpaRepository.findIncluding(tripMemberIds, publishedStatuses(status), PageRequest.of(offset / limit, limit))
+    }
+
+    override fun countSettlementsIncluding(
+        tripMemberIds: Collection<Long>,
+        status: SettlementStatus?,
+    ): Long {
+        if (tripMemberIds.isEmpty()) {
+            return 0
+        }
+        return settlementJpaRepository.countIncluding(tripMemberIds, publishedStatuses(status))
+    }
+
+    private fun publishedStatuses(status: SettlementStatus?): List<SettlementStatus> =
+        SettlementStatus.entries.filter { it != SettlementStatus.DRAFT && (status == null || it == status) }
 }

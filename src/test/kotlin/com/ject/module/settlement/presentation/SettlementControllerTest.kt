@@ -1125,6 +1125,54 @@ class SettlementControllerTest : IntegrationTestSupport() {
             }
         }
 
+        context("GET /api/v1/me/settlement-statements") {
+            test("본인의 정산 목록과 상세를 200으로 받고, DRAFT 필터는 400, Access Token이 없으면 401이다") {
+                // given
+                val trip = createTrip()
+                val guestId = addTripMember(trip.tripId, null, "서연", "MEMBER", "GUEST")
+                val settlementId = insertPublishedSettlement(trip, "IN_PROGRESS", "SINGLE_CURRENCY", PUBLISHED_AT)
+                includeInSettlement(
+                    trip,
+                    settlementId,
+                    insertExpenseWithShares(trip, "KRW", 12000, 12000, trip.adminId, listOf(Share(guestId, 12000, 12000))),
+                )
+                val token = accessToken(trip.adminMemberId)
+                val path = "/api/v1/me/settlement-statements"
+
+                // when
+                val list = getPath(path, token)
+                val detail = getPath("$path/$settlementId", token)
+                val draft = getPath("$path?status=DRAFT", token)
+                val unauthorized = send("GET", path, null, null)
+
+                // then
+                assertSoftly {
+                    list.statusCode() shouldBe 200
+                    body(list)["data"] shouldBe
+                        listOf(
+                            mapOf(
+                                "settlementId" to settlementId.toString(),
+                                "tripId" to trip.tripId.toString(),
+                                "tripName" to "도쿄 여행",
+                                "tripStartDate" to "2026-11-05",
+                                "tripEndDate" to "2026-11-07",
+                                "status" to "IN_PROGRESS",
+                                "settlementMethod" to "KRW_UNIFIED",
+                                "expenseCount" to 1,
+                                "createdAt" to PUBLISHED_AT.toString(),
+                                "totals" to listOf(mapOf("currency" to "KRW", "amount" to "12000.00")),
+                                "tripMemberId" to trip.adminId.toString(),
+                                "mySendTotals" to emptyList<Any>(),
+                            ),
+                        )
+                    detail.statusCode() shouldBe 200
+                    (body(detail)["data"] as Map<*, *>)["tripMemberId"] shouldBe trip.adminId.toString()
+                    draft.statusCode() shouldBe 400
+                    unauthorized.statusCode() shouldBe 401
+                }
+            }
+        }
+
         context("POST /api/v1/trips/{tripId}/settlements/{settlementId}/cancel") {
             test("관리자가 취소하면 200과 CANCELED를 받고, 다시 취소하면 409 SETTLEMENT_CANCELLATION_NOT_ALLOWED를 받는다") {
                 // given

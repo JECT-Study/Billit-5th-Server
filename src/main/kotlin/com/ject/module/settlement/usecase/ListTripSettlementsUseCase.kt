@@ -2,23 +2,22 @@ package com.ject.module.settlement.usecase
 
 import com.ject.global.error.BusinessException
 import com.ject.global.error.CommonErrorCode
-import com.ject.module.expense.domain.ExpenseCurrency
 import com.ject.module.settlement.domain.SettlementListResult
-import com.ject.module.settlement.domain.SettlementMethod
 import com.ject.module.settlement.domain.SettlementStatementRepository
 import com.ject.module.settlement.domain.SettlementStatus
+import com.ject.module.settlement.implement.SettlementSummaryReader
 import com.ject.module.trip.domain.TripMemberStatus
 import com.ject.module.trip.domain.TripRepository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Transactional
-import java.math.BigDecimal
 
 /** 여행에서 발행한 정산을 페이지 단위로 조회합니다. 발행 전 준비(`DRAFT`)와 논리 삭제한 정산은 포함하지 않습니다. */
 @Service
 class ListTripSettlementsUseCase(
     private val tripRepository: TripRepository,
     private val settlementStatementRepository: SettlementStatementRepository,
+    private val settlementSummaryReader: SettlementSummaryReader,
 ) {
     /**
      * 1. 여행이 없거나 삭제됐으면 404, 요청한 회원이 이 여행에 참여 중(`MEMBER`)이 아니면 403입니다.
@@ -50,49 +49,10 @@ class ListTripSettlementsUseCase(
             } else {
                 settlementStatementRepository.findPublishedSettlements(tripId, status, offset.toInt(), size)
             }
-        val settlementIds = settlements.map { checkNotNull(it.id) }
-        val expenseTotals = settlementStatementRepository.findIncludedExpenseTotals(settlementIds).groupBy { it.settlementId }
-        val sendTotals = settlementStatementRepository.findSendTotals(settlementIds, listOf(me.tripMemberId)).groupBy { it.settlementId }
-
         return SettlementListResult(
-            items =
-                settlements.map { settlement ->
-                    val settlementId = checkNotNull(settlement.id)
-                    val settlementMethod = checkNotNull(settlement.settlementMethod)
-                    val currencyTotals = expenseTotals[settlementId].orEmpty()
-                    val totals =
-                        when (settlementMethod) {
-                            SettlementMethod.SINGLE_CURRENCY -> {
-                                listOf(amount(ExpenseCurrency.KRW, currencyTotals.sumOf { it.krwAmount }))
-                            }
-
-                            SettlementMethod.BY_CURRENCY -> {
-                                currencyTotals.map { amount(ExpenseCurrency.valueOf(it.currency), it.amount) }.sortedBy { it.currency }
-                            }
-                        }
-                    SettlementListResult.Item(
-                        settlementId = settlementId,
-                        tripId = settlement.tripId,
-                        status = settlement.status,
-                        settlementMethod = settlementMethod,
-                        expenseCount = currencyTotals.sumOf { it.expenseCount }.toInt(),
-                        createdAt = checkNotNull(settlement.createdAt),
-                        totals = totals,
-                        mySendTotals =
-                            sendTotals[settlementId]
-                                .orEmpty()
-                                .map { amount(ExpenseCurrency.valueOf(it.currency), it.amount) }
-                                .sortedBy { it.currency },
-                    )
-                },
+            items = settlementSummaryReader.read(settlements, listOf(me.tripMemberId)),
             totalElements = totalElements,
             hasNext = offset + size < totalElements,
         )
     }
-
-    private fun amount(
-        currency: ExpenseCurrency,
-        amount: Long,
-    ): SettlementListResult.CurrencyAmount =
-        SettlementListResult.CurrencyAmount(currency = currency, amount = BigDecimal.valueOf(amount, currency.fractionDigits))
 }
