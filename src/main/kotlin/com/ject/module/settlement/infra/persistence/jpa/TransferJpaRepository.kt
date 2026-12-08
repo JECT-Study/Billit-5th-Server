@@ -20,4 +20,6 @@ interface TransferJpaRepository : JpaRepository<Transfer, Long> {
     fun findUnreceivedReceiverIds(
         @Param("settlementId") settlementId: Long,
     ): List<Long>
+
+    fun findBySettlementIdOrderById(settlementId: Long): List<Transfer>
 }

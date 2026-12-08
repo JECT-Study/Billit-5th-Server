@@ -1043,6 +1043,114 @@ paths:
                     code: SETTLEMENT_RECEIPT_NOT_ALLOWED
                     message: 수령을 확인할 수 없는 송금입니다.
                     errors: null
+  "/api/v1/trips/{tripId}/settlements/{settlementId}":
+    parameters:
+    - "$ref": "./trip.yml#/components/parameters/TripId"
+    - "$ref": "./settlement.yml#/components/parameters/SettlementId"
+    get:
+      tags:
+      - Settlement
+      operationId: getSettlement
+      summary: 발행 정산 상세
+      description: |
+        발행한 정산의 요약과 송금 관계를 조회합니다. 정산 확정 응답과 같은 형식입니다.
+
+        ### 요청 권한
+        이 여행에 참여 중인 로그인 참여자만 요청할 수 있습니다.
+
+        ### 처리 조건
+        발행 후 취소한 정산도 조회할 수 있습니다. 총액과 정산서 조회 대상은 정산에 포함한 지출로 다시 계산하며, 지출에 저장된 금액으로 계산하고 새 환율을 적용하지 않습니다.
+        탈퇴 전에 확인한 수령 상태는 그대로 반환하며, 조회해도 수령 확인 상태를 바꾸지 않습니다.
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: 발행 정산 상세 조회 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                additionalProperties: false
+                properties:
+                  data:
+                    "$ref": "./settlement.yml#/components/schemas/SettlementDetail"
+              examples:
+                success:
+                  summary: 수령 확인을 기다리는 정산
+                  value:
+                    data:
+                      settlementId: '900'
+                      tripId: '10'
+                      status: IN_PROGRESS
+                      settlementMethod: KRW_UNIFIED
+                      expenseCount: 1
+                      createdAt: '2026-11-05T03:04:00Z'
+                      totals:
+                      - currency: KRW
+                        amount: '12000.00'
+                      tripMemberIds:
+                      - '201'
+                      - '202'
+                      transfers:
+                      - transferId: '700'
+                        senderTripMemberId: '202'
+                        receiverTripMemberId: '201'
+                        currency: KRW
+                        amount: '6000.00'
+                        receivedAt: '2026-11-06T09:00:00Z'
+                        isReceivable: true
+        '400':
+          description: |
+            tripId나 settlementId가 숫자 ID가 아닙니다.
+
+            **오류 코드:** `COMMON_INVALID_REQUEST`
+          content:
+            application/json:
+              schema:
+                "$ref": "../common/components.yml#/schemas/ErrorResponse"
+              examples:
+                COMMON_INVALID_REQUEST:
+                  summary: 경로의 ID가 숫자가 아님
+                  value:
+                    code: COMMON_INVALID_REQUEST
+                    message: 요청이 올바르지 않습니다.
+                    errors: null
+        '401':
+          "$ref": "../common/components.yml#/responses/Unauthorized"
+        '403':
+          description: |
+            요청한 회원이 이 여행에 참여하지 않았거나 여행을 나갔습니다.
+
+            **오류 코드:** `COMMON_FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                "$ref": "../common/components.yml#/schemas/ErrorResponse"
+              examples:
+                COMMON_FORBIDDEN:
+                  summary: 참여 중인 여행이 아님
+                  value:
+                    code: COMMON_FORBIDDEN
+                    message: 요청을 수행할 권한이 없습니다.
+                    errors: null
+        '404':
+          description: |
+            tripId에 해당하는 여행이 없거나 삭제됐거나, settlementId에 해당하는 정산이 없거나, 이 여행의 정산이 아니거나, 삭제됐거나, 발행 전 준비(DRAFT)입니다.
+
+            **오류 코드:** `COMMON_NOT_FOUND`
+          content:
+            application/json:
+              schema:
+                "$ref": "../common/components.yml#/schemas/ErrorResponse"
+              examples:
+                COMMON_NOT_FOUND:
+                  summary: 여행이나 발행한 정산이 없음
+                  value:
+                    code: COMMON_NOT_FOUND
+                    message: 요청한 리소스를 찾을 수 없습니다.
+                    errors: null
 components:
   parameters:
     SettlementId:
@@ -1477,11 +1585,9 @@ components:
           - "$ref": "../common/components.yml#/schemas/ResourceId"
           description: 정산이 속한 여행 ID입니다.
         status:
-          type: string
-          enum:
-          - IN_PROGRESS
-          - COMPLETED
-          description: 정산 상태입니다. 송금 관계가 하나라도 있으면 수령 확인을 기다리는 IN_PROGRESS, 하나도 없으면 COMPLETED입니다. transfers에서 뺀 송금 관계도 셉니다.
+          allOf:
+          - "$ref": "./settlement.yml#/components/schemas/PublishedSettlementStatus"
+          description: 정산 상태입니다. 정산 확정 응답은 송금 관계가 하나라도 있으면 수령 확인을 기다리는 IN_PROGRESS, 하나도 없으면 COMPLETED이며, transfers에서 뺀 송금 관계도 셉니다. 발행 정산 상세는 발행 후 취소한 정산이면 CANCELED입니다.
         settlementMethod:
           type: string
           enum:
@@ -1511,7 +1617,7 @@ components:
             "$ref": "../common/components.yml#/schemas/ResourceId"
         transfers:
           type: array
-          description: 발행한 송금 관계입니다. KRW, JPY, USD, EUR, CNY 순입니다. 금액이 0인 송금 관계는 담지 않습니다. 송금인과 수령인이 모두 탈퇴한 송금 관계도 담지 않습니다. 담을 송금 관계가 없으면 빈 배열입니다.
+          description: 발행한 송금 관계입니다. KRW, JPY, USD, EUR, CNY 순이고, 같은 통화 안에서는 정산을 확정할 때 계산한 순서입니다. 금액이 0인 송금 관계는 담지 않습니다. 송금인과 수령인이 모두 탈퇴한 송금 관계도 담지 않습니다. 담을 송금 관계가 없으면 빈 배열입니다.
           items:
             "$ref": "./settlement.yml#/components/schemas/Transfer"
     CurrencyTotal:
@@ -1567,7 +1673,7 @@ components:
           type: string
           format: date-time
           nullable: true
-          description: 수령을 확인한 시각(UTC)입니다. 아직 확인하지 않았으면 null이며, 방금 발행한 정산은 모두 null입니다.
+          description: 수령을 확인한 시각(UTC)입니다. 아직 확인하지 않았으면 null이며, 정산 확정 응답에서는 모두 null입니다. 수령인이 탈퇴하기 전에 확인한 시각도 그대로 반환합니다.
         isReceivable:
           type: boolean
           description: 이 송금 관계의 수령을 확인할 수 있는지입니다. 수령인이 여행을 나갔거나 탈퇴했으면 false입니다. 요청한 회원이 수령을 확인할 권한이 있다는 뜻은 아닙니다.
@@ -1598,3 +1704,10 @@ components:
           - IN_PROGRESS
           - COMPLETED
           description: 수령 확인 뒤의 정산 상태입니다. 수령을 확인할 수 있는 송금 관계가 남아 있으면 IN_PROGRESS, 모두 확인했으면 COMPLETED입니다.
+    PublishedSettlementStatus:
+      type: string
+      enum:
+      - IN_PROGRESS
+      - COMPLETED
+      - CANCELED
+      description: 발행한 정산의 상태입니다. IN_PROGRESS는 수령 확인을 기다리는 정산, COMPLETED는 정산 완료, CANCELED는 발행 후 취소한 정산입니다.

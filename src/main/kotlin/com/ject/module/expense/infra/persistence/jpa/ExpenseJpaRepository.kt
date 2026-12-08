@@ -26,6 +26,20 @@ interface ExpenseJpaRepository : JpaRepository<Expense, Long> {
 
     fun findBySettlementIdOrderById(settlementId: Long): List<Expense>
 
+    /** 지출의 점유가 아니라 포함 지출 연결로 찾으므로 정산을 취소해 점유가 풀린 지출도 찾습니다. */
+    @Query(
+        """
+        SELECT e
+        FROM Expense e
+        JOIN SettlementExpense se ON se.expenseId = e.id
+        WHERE se.settlementId = :settlementId
+        ORDER BY e.paidDate, e.id
+        """,
+    )
+    fun findIncludedInSettlement(
+        @Param("settlementId") settlementId: Long,
+    ): List<Expense>
+
     @Modifying(clearAutomatically = true)
     @Query(
         """
