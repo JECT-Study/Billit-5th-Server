@@ -18,12 +18,12 @@ PostgreSQL 테이블, 컬럼, enum, 제약과 인덱스 이름에 적용합니�
 | 여행 | `trip` | 여행별 참여자와 지출을 관리합니다. |
 | 여행 참여자 | `trip_member` | 로그인 참여자와 비로그인 참여자를 표현합니다. 빈자리는 행으로 만들지 않습니다. |
 | 지출 | `expense` | 결제한 지출을 기록합니다. |
-| 지출 항목 | `expense_item` | 지출 안의 개별 항목입니다. |
-| 항목별 부담 참여자 연결 | `expense_item_member` | 항목과 `trip_member`를 연결합니다. |
-| 개인 저장 환율 | `manual_exchange_rate` | 지출에 복사된 적용 환율과 구분합니다. |
+| 품목 | `expense_item` | 지출 안의 개별 품목입니다. |
+| 품목별 부담자 연결 | `expense_item_member` | 품목과 `trip_member`를 연결합니다. |
+| 개인 환율 기록 | `manual_exchange_rate` | 지출에 복사된 적용 환율과 구분합니다. |
 | 정산 | `settlement` | 정산 준비와 발행 결과를 관리합니다. |
 | 정산 대상 지출 연결 | `settlement_expense` | 정산과 지출을 연결합니다. |
-| 송금 경로 | `transfer` | 정산 결과의 송금인과 수령인을 연결합니다. |
+| 송금 관계 | `transfer` | 정산 결과의 송금인과 수령인을 연결합니다. |
 | 회원별 불편 사항 응답 | `member_pain_point` | 서비스 회원의 설문 응답을 기록합니다. |
 | 탈퇴 사유 | `withdrawal_reason` | 탈퇴 사유 기록을 표현합니다. |
 

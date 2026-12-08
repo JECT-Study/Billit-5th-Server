@@ -15,7 +15,7 @@ import java.time.LocalDate
 /**
  * 요청한 회원이 참여 중인 여행을 페이지 단위로 조회합니다. 나간 여행과 삭제된 여행은 포함하지 않습니다.
  *
- * 요청한 회원의 누적 부담액은 지출 업무의 Repository에서 값으로 받습니다.
+ * 요청한 회원의 누적액은 지출 업무의 Repository에서 값으로 받습니다.
  */
 @Service
 class ListTripsUseCase(
@@ -24,8 +24,8 @@ class ListTripsUseCase(
 ) {
     /**
      * [today]는 사용자 기기의 현지 날짜이며, [filter]와 일정 상태는 이 날짜로 나눕니다.
-     * 페이지는 필터를 적용한 결과에 나눕니다. 누적 부담액은 여행마다 요청한 회원이 그 여행에서 부담한 원화 금액을 더하며, 삭제된 지출은 더하지 않습니다.
-     * 전체 건수, 페이지 항목과 누적 부담액이 같은 시점의 데이터를 보도록 세 조회를 `REPEATABLE READ` 읽기 전용 트랜잭션 하나로 묶습니다.
+     * 페이지는 필터를 적용한 결과에 나눕니다. 누적액은 여행마다 요청한 회원이 그 여행에서 부담한 원화 금액을 더하며, 삭제된 지출은 더하지 않습니다.
+     * 전체 건수, 페이지 항목과 누적액이 같은 시점의 데이터를 보도록 세 조회를 `REPEATABLE READ` 읽기 전용 트랜잭션 하나로 묶습니다.
      */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     fun list(

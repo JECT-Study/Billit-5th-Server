@@ -56,7 +56,7 @@ class TripControllerTest : IntegrationTestSupport() {
         }
 
         context("POST /api/v1/trips") {
-            test("가입을 마친 회원이 여행을 만들면 201과 Location, 확정 전 여행 정보를 받고 생성자가 관리자이자 첫 참여자로 등록된다") {
+            test("가입을 마친 회원이 여행을 만들면 201과 Location, 확정 전 여행 정보를 받고 요청한 회원이 관리자이자 첫 참여자로 등록된다") {
                 // given
                 val memberId = createMember("ACTIVE")
                 val idempotencyKey = newIdempotencyKey()
@@ -453,7 +453,7 @@ class TripControllerTest : IntegrationTestSupport() {
                 }
             }
 
-            test("지출이 있는 여행은 내 누적 부담액을 소수점 이하 2자리 원화 금액 문자열로 반환한다") {
+            test("지출이 있는 여행은 내 누적액을 소수점 이하 2자리 원화 금액 문자열로 반환한다") {
                 // given
                 val memberId = createMember("ACTIVE")
                 val tripId = createTrip(status = "CONFIRMED", startDate = "2026-11-05", endDate = "2026-11-07", customCountryName = null)
@@ -578,7 +578,7 @@ class TripControllerTest : IntegrationTestSupport() {
                 }
             }
 
-            test("지출이 있는 여행은 참여자별 누적 부담액을 소수점 이하 2자리 원화 금액 문자열로 반환한다") {
+            test("지출이 있는 여행은 참여자별 누적액을 소수점 이하 2자리 원화 금액 문자열로 반환한다") {
                 // given
                 val adminId = createMember("ACTIVE")
                 val tripId = createTrip(status = "CONFIRMED", startDate = "2026-11-05", endDate = "2026-11-07", customCountryName = null)
@@ -819,7 +819,7 @@ class TripControllerTest : IntegrationTestSupport() {
         }
 
         context("POST /api/v1/trips/{tripId}/leave") {
-            test("일반 참여자가 나가면 204를 받고 나간 회원으로 남으며 내 여행 목록에서 빠진다") {
+            test("관리자가 아닌 로그인 참여자가 나가면 204를 받고 나간 회원으로 남으며 내 여행 목록에서 빠진다") {
                 // given
                 val memberId = createMember("ACTIVE")
                 val tripId = createTrip(status = "CONFIRMED", startDate = "2026-11-05", endDate = "2026-11-07", customCountryName = null)
