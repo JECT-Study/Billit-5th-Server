@@ -108,6 +108,8 @@ app:
   trip:
     invitation:
       base-url: ${TRIP_INVITATION_BASE_URL:http://localhost:3000/invitations}
+    confirmation:
+      lock-timeout: ${TRIP_CONFIRMATION_LOCK_TIMEOUT:2s}
   expense:
     receipt-recognition:
       provider: ${RECEIPT_RECOGNITION_PROVIDER:gemini}

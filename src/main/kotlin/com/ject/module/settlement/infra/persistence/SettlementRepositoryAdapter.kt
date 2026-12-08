@@ -111,6 +111,19 @@ class SettlementRepositoryAdapter(
         ) { "완료할 정산중 정산이 없습니다: $settlementId" }
     }
 
+    override fun existsReceivedTransfer(settlementId: Long): Boolean =
+        transferJpaRepository.existsBySettlementIdAndReceivedAtIsNotNull(settlementId)
+
+    override fun cancelSettlement(
+        settlementId: Long,
+        now: Instant,
+    ) {
+        // 호출하는 쪽이 행을 잠그고 확인했으므로 0건이면 확인과 쓰기가 어긋난 것입니다. 예외로 지출 점유 해제까지 롤백합니다.
+        check(
+            settlementJpaRepository.cancel(settlementId, now, SettlementStatus.CANCELED, SettlementStatus.IN_PROGRESS) == 1,
+        ) { "취소할 정산중 정산이 없습니다: $settlementId" }
+    }
+
     override fun existsActiveOrCompletedSettlement(tripId: Long): Boolean =
         settlementJpaRepository.existsByTripIdAndStatusIn(tripId, listOf(SettlementStatus.IN_PROGRESS, SettlementStatus.COMPLETED))
 }

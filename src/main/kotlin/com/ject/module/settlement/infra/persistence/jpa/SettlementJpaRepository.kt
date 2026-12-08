@@ -4,6 +4,7 @@ import com.ject.module.settlement.domain.Settlement
 import com.ject.module.settlement.domain.SettlementMethod
 import com.ject.module.settlement.domain.SettlementStatus
 import jakarta.persistence.LockModeType
+import org.springframework.data.domain.Pageable
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Lock
 import org.springframework.data.jpa.repository.Modifying
@@ -91,6 +92,67 @@ interface SettlementJpaRepository : JpaRepository<Settlement, Long> {
         @Param("status") status: SettlementStatus,
         @Param("inProgressStatus") inProgressStatus: SettlementStatus,
     ): Int
+
+    /** 벌크 UPDATE는 Auditing을 거치지 않으므로 수정 시각도 이 쿼리에서 바꿉니다. */
+    @Modifying(clearAutomatically = true)
+    @Query(
+        "UPDATE Settlement s SET s.status = :status, s.canceledAt = :now, s.updatedAt = :now " +
+            "WHERE s.id = :id AND s.deletedAt IS NULL AND s.status = :inProgressStatus",
+    )
+    fun cancel(
+        @Param("id") id: Long,
+        @Param("now") now: Instant,
+        @Param("status") status: SettlementStatus,
+        @Param("inProgressStatus") inProgressStatus: SettlementStatus,
+    ): Int
+
+    @Query(
+        """
+        SELECT s
+        FROM Settlement s
+        WHERE s.deletedAt IS NULL AND s.status IN :statuses
+          AND EXISTS (
+              SELECT se.id FROM SettlementExpense se
+              WHERE se.settlementId = s.id
+                AND (
+                    se.payerTripMemberId IN :tripMemberIds
+                    OR EXISTS (
+                        SELECT sh.id FROM SettlementExpenseShare sh
+                        WHERE sh.settlementExpenseId = se.id AND sh.tripMemberId IN :tripMemberIds
+                    )
+                )
+          )
+        ORDER BY s.createdAt DESC, s.id DESC
+        """,
+    )
+    fun findIncluding(
+        @Param("tripMemberIds") tripMemberIds: Collection<Long>,
+        @Param("statuses") statuses: Collection<SettlementStatus>,
+        pageable: Pageable,
+    ): List<Settlement>
+
+    @Query(
+        """
+        SELECT COUNT(s)
+        FROM Settlement s
+        WHERE s.deletedAt IS NULL AND s.status IN :statuses
+          AND EXISTS (
+              SELECT se.id FROM SettlementExpense se
+              WHERE se.settlementId = s.id
+                AND (
+                    se.payerTripMemberId IN :tripMemberIds
+                    OR EXISTS (
+                        SELECT sh.id FROM SettlementExpenseShare sh
+                        WHERE sh.settlementExpenseId = se.id AND sh.tripMemberId IN :tripMemberIds
+                    )
+                )
+          )
+        """,
+    )
+    fun countIncluding(
+        @Param("tripMemberIds") tripMemberIds: Collection<Long>,
+        @Param("statuses") statuses: Collection<SettlementStatus>,
+    ): Long
 
     fun existsByTripIdAndStatusIn(
         tripId: Long,

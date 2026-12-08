@@ -50,4 +50,23 @@ interface SettlementStatementRepository {
      * 순서는 보장하지 않으며, [settlementIds]가 빈 목록이면 조회하지 않습니다.
      */
     fun findIncludedExpenseTotals(settlementIds: Collection<Long>): List<IncludedExpenseTotalResult>
+
+    /**
+     * [tripMemberIds] 중 하나가 포함 지출의 결제자이거나 부담자인 발행한 정산을 발행 시각의 역순, 같으면 정산 ID의 역순으로 [offset]부터 [limit]개 조회합니다.
+     *
+     * 여행의 삭제 여부와 참여 상태로 거르지 않습니다. [status]가 있으면 그 상태의 정산만 조회하며 `DRAFT`를 넘기면 결과가 없습니다.
+     * [offset]은 [limit]의 배수여야 합니다. [tripMemberIds]가 빈 목록이면 조회하지 않습니다.
+     */
+    fun findSettlementsIncluding(
+        tripMemberIds: Collection<Long>,
+        status: SettlementStatus?,
+        offset: Int,
+        limit: Int,
+    ): List<Settlement>
+
+    /** [findSettlementsIncluding]과 같은 조건에 맞는 전체 정산 수를 조회합니다. */
+    fun countSettlementsIncluding(
+        tripMemberIds: Collection<Long>,
+        status: SettlementStatus?,
+    ): Long
 }

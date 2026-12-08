@@ -224,6 +224,73 @@ class DeleteExpenseUseCaseTest : IntegrationTestSupport() {
             }
         }
 
+        test("만료된 정산 준비가 점유한 지출이면 그 준비의 점유를 풀고 논리 삭제한 뒤 지출을 삭제한다") {
+            // given
+            val trip = createTrip()
+            val settlementId = insertPreparation(trip, Instant.now().minusSeconds(1))
+            val expenseId = insertExpense(trip, settlementId = settlementId)
+            val otherExpenseId = insertExpense(trip, settlementId = settlementId)
+
+            // when
+            deleteExpenseUseCase.delete(trip.recorderMemberId, trip.tripId, expenseId)
+
+            // then
+            assertSoftly {
+                findExpenseRow(expenseId)["deleted_at"].shouldNotBeNull()
+                findSettlementId(expenseId) shouldBe null
+                findSettlementId(otherExpenseId) shouldBe null
+                findPreparationDeletedAt(settlementId).shouldNotBeNull()
+            }
+        }
+
+        test("만료되지 않은 정산 준비나 발행된 정산이 점유한 지출이면 정리하지 않고 409 EXPENSE_SETTLEMENT_LOCKED로 거절한다") {
+            // given
+            val trip = createTrip()
+            val cases =
+                mapOf(
+                    "만료되지 않은 준비" to insertPreparation(trip, Instant.now().plusSeconds(60)),
+                    "만료 시각이 지난 발행 정산" to insertPreparation(trip, Instant.now().minusSeconds(1), status = "IN_PROGRESS"),
+                )
+            val expenseIds = cases.mapValues { (_, settlementId) -> insertExpense(trip, settlementId = settlementId) }
+
+            // when
+            val failures =
+                expenseIds.mapValues { (_, expenseId) ->
+                    shouldThrow<BusinessException> { deleteExpenseUseCase.delete(trip.recorderMemberId, trip.tripId, expenseId) }.errorCode
+                }
+
+            // then
+            assertSoftly {
+                failures shouldBe cases.mapValues { ExpenseErrorCode.SETTLEMENT_LOCKED }
+                expenseIds.mapValues { (_, id) -> findExpenseRow(id)["deleted_at"] } shouldBe cases.mapValues { null }
+                expenseIds.mapValues { (_, id) -> findSettlementId(id) } shouldBe cases
+                cases.values.map { findPreparationDeletedAt(it) } shouldBe listOf(null, null)
+            }
+        }
+
+        test("만료된 정산 준비를 정리해도 만료되지 않은 수정 잠금이 남은 지출이면 409 EXPENSE_EDIT_LOCKED로 거절하고 지출과 준비를 그대로 둔다") {
+            // given
+            val trip = createTrip()
+            val settlementId = insertPreparation(trip, Instant.now().minusSeconds(1))
+            val expenseId =
+                insertExpense(
+                    trip,
+                    lock = Lock(trip.recorderId, UUID.randomUUID(), Instant.now().plusSeconds(60)),
+                    settlementId = settlementId,
+                )
+
+            // when
+            val failure = shouldThrow<BusinessException> { deleteExpenseUseCase.delete(trip.recorderMemberId, trip.tripId, expenseId) }
+
+            // then
+            assertSoftly {
+                failure.errorCode shouldBe ExpenseErrorCode.EDIT_LOCKED
+                findExpenseRow(expenseId)["deleted_at"] shouldBe null
+                findSettlementId(expenseId) shouldBe settlementId
+                findPreparationDeletedAt(settlementId) shouldBe null
+            }
+        }
+
         test("같은 지출의 삭제와 수정 잠금 획득이 동시에 오면 하나만 반영하고, 삭제가 반영되면 잠금 획득은 404를, 잠금이 걸리면 삭제는 409 EXPENSE_EDIT_LOCKED를 받는다") {
             // given
             val trip = createTrip()
@@ -450,6 +517,31 @@ class DeleteExpenseUseCaseTest : IntegrationTestSupport() {
             amount,
         )
     }
+
+    private fun findSettlementId(expenseId: Long): Long? =
+        jdbc.queryForObject("SELECT settlement_id FROM expense WHERE id = ?", Long::class.java, expenseId)
+
+    private fun findPreparationDeletedAt(settlementId: Long): Timestamp? =
+        jdbc.queryForObject("SELECT deleted_at FROM settlement WHERE id = ?", Timestamp::class.java, settlementId)
+
+    /** [TripFixture.adminId]가 시작한 정산 준비 행을 바로 넣습니다. */
+    private fun insertPreparation(
+        trip: TripFixture,
+        expiresAt: Instant,
+        status: String = "DRAFT",
+    ): Long =
+        checkNotNull(
+            jdbc.queryForObject(
+                "INSERT INTO settlement (trip_id, status, preparation_lock_owner_trip_member_id, preparation_lock_token, " +
+                    "preparation_lock_expires_at, updated_at) VALUES (?, ?::settlement_status, ?, ?, ?, now()) RETURNING id",
+                Long::class.java,
+                trip.tripId,
+                status,
+                trip.adminId,
+                UUID.randomUUID(),
+                Timestamp.from(expiresAt),
+            ),
+        )
 
     private fun insertSettlement(tripId: Long): Long =
         checkNotNull(

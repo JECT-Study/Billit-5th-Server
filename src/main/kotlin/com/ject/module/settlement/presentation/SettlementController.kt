@@ -12,6 +12,7 @@ import com.ject.module.settlement.presentation.request.ListTripSettlementsReques
 import com.ject.module.settlement.presentation.request.PreviewSettlementRequest
 import com.ject.module.settlement.presentation.request.StartSettlementPreparationRequest
 import com.ject.module.settlement.presentation.response.ReceiptConfirmationResponse
+import com.ject.module.settlement.presentation.response.SettlementCancellationResponse
 import com.ject.module.settlement.presentation.response.SettlementDetailResponse
 import com.ject.module.settlement.presentation.response.SettlementLockExpiryResponse
 import com.ject.module.settlement.presentation.response.SettlementPreparationResponse
@@ -20,6 +21,7 @@ import com.ject.module.settlement.presentation.response.SettlementPreviewRespons
 import com.ject.module.settlement.presentation.response.SettlementStatementResponse
 import com.ject.module.settlement.presentation.response.SettlementSummaryResponse
 import com.ject.module.settlement.usecase.CancelSettlementPreparationUseCase
+import com.ject.module.settlement.usecase.CancelSettlementUseCase
 import com.ject.module.settlement.usecase.ConfirmSettlementUseCase
 import com.ject.module.settlement.usecase.ExtendSettlementPreparationLockUseCase
 import com.ject.module.settlement.usecase.GetSettlementDetailUseCase
@@ -43,8 +45,6 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
-import java.math.BigDecimal
-import java.math.RoundingMode
 import java.net.URI
 import java.util.UUID
 
@@ -58,6 +58,7 @@ class SettlementController(
     private val previewSettlementUseCase: PreviewSettlementUseCase,
     private val confirmSettlementUseCase: ConfirmSettlementUseCase,
     private val receiveTransferUseCase: ReceiveTransferUseCase,
+    private val cancelSettlementUseCase: CancelSettlementUseCase,
     private val listTripSettlementsUseCase: ListTripSettlementsUseCase,
     private val getSettlementDetailUseCase: GetSettlementDetailUseCase,
     private val getSettlementStatementUseCase: GetSettlementStatementUseCase,
@@ -154,69 +155,7 @@ class SettlementController(
     ): ResponseEntity<ApiResponse<SettlementStatementResponse>> {
         val statement = getSettlementStatementUseCase.get(memberId(accessToken), tripId, settlementId, tripMemberId)
 
-        return ResponseEntity.ok(
-            ApiResponse(
-                SettlementStatementResponse(
-                    settlementId = statement.settlementId.toString(),
-                    tripId = statement.tripId.toString(),
-                    tripName = statement.tripName,
-                    status = statement.status,
-                    settlementMethod = methodType(statement.settlementMethod),
-                    expenseCount = statement.expenseCount,
-                    createdAt = statement.createdAt,
-                    totals =
-                        statement.totals.map {
-                            SettlementDetailResponse.Total(currency = it.currency, amount = amount(it.amount))
-                        },
-                    tripMemberId = statement.tripMemberId.toString(),
-                    participants =
-                        statement.participants.map {
-                            SettlementStatementResponse.Participant(
-                                tripMemberId = it.tripMemberId.toString(),
-                                tripNickname = it.tripNickname,
-                                participantStatus = it.participantStatus,
-                            )
-                        },
-                    balances =
-                        statement.balances.map {
-                            SettlementStatementResponse.Balance(
-                                tripMemberId = statement.tripMemberId.toString(),
-                                currency = it.currency,
-                                paidAmount = amount(it.paidAmount),
-                                shareAmount = amount(it.shareAmount),
-                                balance = amount(it.balance),
-                            )
-                        },
-                    transfers =
-                        statement.transfers.map {
-                            SettlementDetailResponse.Transfer(
-                                transferId = it.transferId.toString(),
-                                senderTripMemberId = it.senderTripMemberId.toString(),
-                                receiverTripMemberId = it.receiverTripMemberId.toString(),
-                                currency = it.currency,
-                                amount = amount(it.amount),
-                                receivedAt = it.receivedAt,
-                                isReceivable = it.isReceivable,
-                            )
-                        },
-                    expenses =
-                        statement.expenses.map {
-                            SettlementStatementResponse.Expense(
-                                expenseId = it.expenseId.toString(),
-                                name = it.name,
-                                paidDate = it.paidDate,
-                                paymentMethod = it.paymentMethod,
-                                currency = it.currency,
-                                exchangeRate = amount(it.exchangeRate),
-                                amount = amount(it.amount),
-                                shareAmount = amount(it.shareAmount),
-                                amountKrw = amount(it.amountKrw),
-                                shareAmountKrw = amount(it.shareAmountKrw),
-                            )
-                        },
-                ),
-            ),
-        )
+        return ResponseEntity.ok(ApiResponse(statement.toResponse()))
     }
 
     /** `Location`은 같은 정산 준비의 조회 주소입니다. */
@@ -439,6 +378,24 @@ class SettlementController(
         )
     }
 
+    @PostMapping("/{settlementId}/cancel")
+    fun cancelSettlement(
+        @AuthenticationPrincipal accessToken: Jwt,
+        @PathVariable tripId: Long,
+        @PathVariable settlementId: Long,
+    ): ResponseEntity<ApiResponse<SettlementCancellationResponse>> {
+        val cancellation = cancelSettlementUseCase.cancel(memberId(accessToken), tripId, settlementId)
+
+        return ResponseEntity.ok(
+            ApiResponse(
+                SettlementCancellationResponse(
+                    settlementId = cancellation.settlementId.toString(),
+                    status = cancellation.status,
+                ),
+            ),
+        )
+    }
+
     @PostMapping("/{settlementId}/transfers/{transferId}/receipt-confirmation")
     fun confirmTransferReceipt(
         @AuthenticationPrincipal accessToken: Jwt,
@@ -459,15 +416,6 @@ class SettlementController(
             ),
         )
     }
-
-    private fun methodType(settlementMethod: SettlementMethod): SettlementMethodType =
-        when (settlementMethod) {
-            SettlementMethod.SINGLE_CURRENCY -> SettlementMethodType.KRW_UNIFIED
-            SettlementMethod.BY_CURRENCY -> SettlementMethodType.BY_CURRENCY
-        }
-
-    /** 금액을 지출 API와 같은 소수점 2자리 문자열로 바꿉니다. 소수 자릿수가 2를 넘는 통화는 없으므로 반올림하지 않습니다. */
-    private fun amount(value: BigDecimal): String = value.setScale(2, RoundingMode.UNNECESSARY).toPlainString()
 
     /** 숫자가 아닌 ID는 어떤 지출도 가리킬 수 없으므로 경로의 숫자 ID와 같이 400으로 거절합니다. */
     private fun id(value: String): Long = value.toLongOrNull() ?: throw BusinessException(CommonErrorCode.INVALID_REQUEST)
