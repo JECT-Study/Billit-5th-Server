@@ -1,12 +1,16 @@
 package com.ject.module.settlement.infra.persistence
 
 import com.ject.module.expense.domain.ExpenseCurrency
+import com.ject.module.settlement.domain.IncludedExpenseResult
+import com.ject.module.settlement.domain.IncludedExpenseTotalResult
 import com.ject.module.settlement.domain.Settlement
 import com.ject.module.settlement.domain.SettlementSendTotalResult
 import com.ject.module.settlement.domain.SettlementStatementRepository
 import com.ject.module.settlement.domain.SettlementStatus
 import com.ject.module.settlement.domain.Transfer
 import com.ject.module.settlement.infra.persistence.jdsl.SettlementJdslRepository
+import com.ject.module.settlement.infra.persistence.jpa.SettlementExpenseJpaRepository
+import com.ject.module.settlement.infra.persistence.jpa.SettlementExpenseShareJpaRepository
 import com.ject.module.settlement.infra.persistence.jpa.TransferJpaRepository
 import org.springframework.stereotype.Repository
 
@@ -14,6 +18,8 @@ import org.springframework.stereotype.Repository
 class SettlementStatementRepositoryAdapter(
     private val settlementJdslRepository: SettlementJdslRepository,
     private val transferJpaRepository: TransferJpaRepository,
+    private val settlementExpenseJpaRepository: SettlementExpenseJpaRepository,
+    private val settlementExpenseShareJpaRepository: SettlementExpenseShareJpaRepository,
 ) : SettlementStatementRepository {
     override fun findPublishedSettlements(
         tripId: Long,
@@ -39,5 +45,33 @@ class SettlementStatementRepositoryAdapter(
             return emptyList()
         }
         return transferJpaRepository.findSendTotals(settlementIds, senderTripMemberIds)
+    }
+
+    override fun findIncludedExpenses(settlementId: Long): List<IncludedExpenseResult> {
+        val shares = settlementExpenseShareJpaRepository.findAllBySettlementId(settlementId).groupBy { it.settlementExpenseId }
+        return settlementExpenseJpaRepository.findBySettlementIdOrderByPaidDateAscExpenseIdAsc(settlementId).map { expense ->
+            IncludedExpenseResult(
+                expenseId = expense.expenseId,
+                name = expense.name,
+                paidDate = expense.paidDate,
+                paymentMethod = expense.paymentMethod,
+                currency = ExpenseCurrency.valueOf(expense.currency),
+                exchangeRate = expense.exchangeRate,
+                amount = expense.amount,
+                krwAmount = expense.krwAmount,
+                payerTripMemberId = expense.payerTripMemberId,
+                shares =
+                    shares[expense.id].orEmpty().map {
+                        IncludedExpenseResult.Share(tripMemberId = it.tripMemberId, amount = it.amount, krwAmount = it.krwAmount)
+                    },
+            )
+        }
+    }
+
+    override fun findIncludedExpenseTotals(settlementIds: Collection<Long>): List<IncludedExpenseTotalResult> {
+        if (settlementIds.isEmpty()) {
+            return emptyList()
+        }
+        return settlementExpenseJpaRepository.findTotals(settlementIds)
     }
 }

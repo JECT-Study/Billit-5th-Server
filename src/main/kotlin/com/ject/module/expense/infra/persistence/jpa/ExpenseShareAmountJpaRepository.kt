@@ -39,20 +39,6 @@ interface ExpenseShareAmountJpaRepository : JpaRepository<ExpenseShareAmount, Lo
         @Param("settlementId") settlementId: Long,
     ): List<ExpenseShareAmount>
 
-    /** 지출마다 조회하지 않도록 포함 지출 연결을 조인해 [settlementId]의 정산에 포함한 지출의 부담액을 한 번에 읽습니다. */
-    @Query(
-        """
-        SELECT s
-        FROM ExpenseShareAmount s
-        JOIN SettlementExpense se ON se.expenseId = s.expenseId
-        WHERE se.settlementId = :settlementId
-        ORDER BY s.expenseId, s.tripMemberId
-        """,
-    )
-    fun findIncludedInSettlement(
-        @Param("settlementId") settlementId: Long,
-    ): List<ExpenseShareAmount>
-
     @Modifying(clearAutomatically = true)
     @Query("DELETE FROM ExpenseShareAmount s WHERE s.expenseId = :expenseId")
     fun deleteAllByExpenseId(

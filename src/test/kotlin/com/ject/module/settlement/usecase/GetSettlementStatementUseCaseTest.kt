@@ -22,6 +22,12 @@ class GetSettlementStatementUseCaseTest : IntegrationTestSupport() {
     @Autowired
     private lateinit var getSettlementStatementUseCase: GetSettlementStatementUseCase
 
+    @Autowired
+    private lateinit var getSettlementDetailUseCase: GetSettlementDetailUseCase
+
+    @Autowired
+    private lateinit var listTripSettlementsUseCase: ListTripSettlementsUseCase
+
     private val memberIds = mutableListOf<Long>()
     private val tripIds = mutableListOf<Long>()
 
@@ -105,6 +111,66 @@ class GetSettlementStatementUseCaseTest : IntegrationTestSupport() {
                             shareAmountKrw = BigDecimal("20000"),
                         ),
                     )
+            }
+        }
+
+        test("확정한 뒤 지출 원본을 수정하거나 삭제해도 목록, 상세와 정산서는 같다") {
+            // given
+            val trip = createTrip()
+            val settlementId = insertSettlement(trip, "CANCELED", "BY_CURRENCY", PUBLISHED_AT)
+            val modifiedId =
+                includeExpense(
+                    trip,
+                    settlementId,
+                    "JPY",
+                    3000,
+                    27000,
+                    payer = trip.adminId,
+                    shares = listOf(Share(trip.guestId, 3000, 27000)),
+                )
+            val deletedId =
+                includeExpense(trip, settlementId, "KRW", 8000, 8000, payer = trip.guestId, shares = listOf(Share(trip.adminId, 8000)))
+            val query = {
+                Triple(
+                    listTripSettlementsUseCase.list(trip.adminMemberId, trip.tripId, null, 0, 20),
+                    getSettlementDetailUseCase.get(trip.adminMemberId, trip.tripId, settlementId),
+                    getSettlementStatementUseCase.get(trip.adminMemberId, trip.tripId, settlementId, trip.guestId),
+                )
+            }
+            val before = query()
+
+            // when
+            jdbc.update(
+                "UPDATE expense SET name = '수정', paid_date = '2026-11-07', payment_method = 'CASH', payer_trip_member_id = ?, " +
+                    "currency = 'USD', original_amount = 1, amount = 1, exchange_rate = 2, krw_amount = 2 WHERE id = ?",
+                trip.recorderId,
+                modifiedId,
+            )
+            jdbc.update("DELETE FROM expense_share_amount WHERE expense_id = ?", modifiedId)
+            jdbc.update("UPDATE expense SET deleted_at = now() WHERE id = ?", deletedId)
+            val after = query()
+
+            // then
+            after shouldBe before
+        }
+
+        test("취소한 정산은 수령인이 참여 중이어도 수령을 확인할 수 없고 확인한 시각은 유지한다") {
+            // given
+            val trip = createTrip()
+            val settlementId = insertSettlement(trip, "CANCELED", "SINGLE_CURRENCY", PUBLISHED_AT)
+            includeExpense(trip, settlementId, "KRW", 30000, 30000, payer = trip.adminId, shares = listOf(Share(trip.guestId, 30000)))
+            insertTransfer(trip, settlementId, sender = trip.guestId, receiver = trip.adminId, "KRW", 30000, received = true)
+
+            // when
+            val detail = getSettlementDetailUseCase.get(trip.adminMemberId, trip.tripId, settlementId)
+            val statement = getSettlementStatementUseCase.get(trip.adminMemberId, trip.tripId, settlementId, trip.guestId)
+
+            // then
+            assertSoftly {
+                listOf(detail.transfers.single(), statement.transfers.single()).forEach {
+                    it.isReceivable shouldBe false
+                    it.receivedAt shouldBe RECEIVED_AT
+                }
             }
         }
 
