@@ -121,6 +121,31 @@ class ExpenseControllerTest : IntegrationTestSupport() {
                 }
             }
 
+            test("전체 1/N 지출은 전체 할인을 생략하거나 0.00으로 보내면 할인 전 총액이 결제 총금액과 같은 지출을 등록한다") {
+                // given
+                val trip = createTrip()
+                val accessToken = accessToken(trip.adminMemberId)
+                val valid = validRequest(trip)
+                val requests = mapOf("전체 할인 생략" to valid - "discountAmount", "전체 할인 0.00" to valid + ("discountAmount" to "0.00"))
+
+                // when
+                val responses =
+                    requests.mapValues {
+                        post(
+                            trip.tripId,
+                            jsonMapper.writeValueAsString(it.value),
+                            accessToken,
+                            UUID.randomUUID().toString(),
+                        )
+                    }
+
+                // then
+                assertSoftly {
+                    responses.mapValues { it.value.statusCode() } shouldBe requests.mapValues { 201 }
+                    responses.mapValues { amounts(it.value) } shouldBe requests.mapValues { listOf("12000.00", "0.00", "12000.00") }
+                }
+            }
+
             test("품목별 USD 지출을 등록하면 splitType BY_ITEM과 품목, 센트 단위 부담액과 원화 부담액을 받는다") {
                 // given
                 val trip = createTrip()
@@ -317,7 +342,15 @@ class ExpenseControllerTest : IntegrationTestSupport() {
                         "소수점 이하 1자리 금액" to valid + ("amount" to "12000.0"),
                         "쉼표가 있는 금액" to valid + ("amount" to "12,000.00"),
                         "소수가 있는 KRW 금액" to valid + ("amount" to "12000.50"),
-                        "정수부 11자리 할인 전 총액" to valid + mapOf("amount" to "9999999999.00", "discountAmount" to "1.00"),
+                        "전체 1/N에 0이 아닌 전체 할인" to valid + ("discountAmount" to "1000.00"),
+                        // 품목 금액 합계는 할인 전 총액 10,000,000,000원과 같습니다.
+                        "정수부 11자리 할인 전 총액" to
+                            validByItem +
+                            mapOf(
+                                "amount" to "9999999999.00",
+                                "discountAmount" to "1.00",
+                                "items" to listOf(item + ("amount" to "9999999999.00"), item + ("amount" to "1.00")),
+                            ),
                         "할인액 null" to valid + ("discountAmount" to null),
                         "1이 아닌 KRW 환율" to valid + ("exchangeRate" to "1.50"),
                         "소수점 이하 3자리 환율" to valid + ("exchangeRate" to "1.000"),
@@ -729,6 +762,30 @@ class ExpenseControllerTest : IntegrationTestSupport() {
                 }
             }
 
+            test("전체 1/N 지출은 전체 할인을 생략하거나 0.00으로 보내면 할인 전 총액이 결제 총금액과 같게 수정한다") {
+                // given
+                val trip = createTrip()
+                val accessToken = accessToken(trip.adminMemberId)
+                post(trip.tripId, validRequestBody(trip), accessToken, UUID.randomUUID().toString())
+                val path = "/api/v1/trips/${trip.tripId}/expenses/${findExpenseIds(trip.tripId).single()}"
+                val valid = validRequest(trip) + ("amount" to "9000.00")
+                val requests = mapOf("전체 할인 생략" to valid - "discountAmount", "전체 할인 0.00" to valid + ("discountAmount" to "0.00"))
+
+                // when
+                // 수정에 성공하면 잠금이 풀리므로 요청마다 잠금을 다시 획득합니다.
+                val responses =
+                    requests.mapValues {
+                        val lockToken = (body(send("POST", "$path/edit-lock", accessToken))["data"] as Map<*, *>)["lockToken"] as String
+                        put(path, jsonMapper.writeValueAsString(it.value), accessToken, lockToken)
+                    }
+
+                // then
+                assertSoftly {
+                    responses.mapValues { it.value.statusCode() } shouldBe requests.mapValues { 200 }
+                    responses.mapValues { amounts(it.value) } shouldBe requests.mapValues { listOf("9000.00", "0.00", "9000.00") }
+                }
+            }
+
             test("수정에 성공한 뒤 같은 X-Lock-Token으로 다시 보내거나 잠금 없이 수정하면 409 EXPENSE_EDIT_LOCK_INVALID와 안내 문구를 받는다") {
                 // given
                 val trip = createTrip()
@@ -827,6 +884,7 @@ class ExpenseControllerTest : IntegrationTestSupport() {
                         "정의하지 않은 필드" to valid + ("shares" to emptyList<String>()),
                         "필수 필드 생략" to valid - "name",
                         "KRW의 소수 금액" to valid + ("amount" to "12000.50"),
+                        "전체 1/N에 0이 아닌 전체 할인" to valid + ("discountAmount" to "1000.00"),
                         "비로그인 참여자를 결제자로" to valid + ("payerTripMemberId" to trip.guestId.toString()),
                         "품목 금액 합계가 할인 전 총액과 다름" to
                             valid - "tripMemberIds" +
@@ -855,6 +913,7 @@ class ExpenseControllerTest : IntegrationTestSupport() {
                             "정의하지 않은 필드" to "COMMON_INVALID_REQUEST",
                             "필수 필드 생략" to "COMMON_INVALID_REQUEST",
                             "KRW의 소수 금액" to "COMMON_INVALID_REQUEST",
+                            "전체 1/N에 0이 아닌 전체 할인" to "COMMON_INVALID_REQUEST",
                             "비로그인 참여자를 결제자로" to "EXPENSE_INVALID_SHARES",
                             "품목 금액 합계가 할인 전 총액과 다름" to "EXPENSE_AMOUNT_MISMATCH",
                         )
@@ -1148,6 +1207,10 @@ class ExpenseControllerTest : IntegrationTestSupport() {
     }
 
     private fun body(response: HttpResponse<String>): Map<*, *> = jsonMapper.readValue(response.body(), Map::class.java)
+
+    /** 지출 상세 응답의 할인 전 총액, 전체 할인과 결제 총금액입니다. */
+    private fun amounts(response: HttpResponse<String>): List<Any?> =
+        (body(response)["data"] as Map<*, *>).let { listOf(it["originalAmount"], it["discountAmount"], it["amount"]) }
 
     private fun errorBody(
         code: String,
