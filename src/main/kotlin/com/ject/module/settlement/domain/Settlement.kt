@@ -61,5 +61,10 @@ class Settlement(
     var deletedAt: Instant? = null
         protected set
 
+    /** 발행 정산을 취소한 시각입니다. `CANCELED`가 아니면 `null`입니다. */
+    @field:Column(name = "canceled_at")
+    var canceledAt: Instant? = null
+        protected set
+
     fun isDeleted(): Boolean = deletedAt != null
 }

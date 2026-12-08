@@ -22,6 +22,8 @@ interface TransferJpaRepository : JpaRepository<Transfer, Long> {
         @Param("settlementId") settlementId: Long,
     ): List<Long>
 
+    fun existsBySettlementIdAndReceivedAtIsNotNull(settlementId: Long): Boolean
+
     fun findBySettlementIdOrderById(settlementId: Long): List<Transfer>
 
     @Query(

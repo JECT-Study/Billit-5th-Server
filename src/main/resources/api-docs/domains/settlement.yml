@@ -1051,6 +1051,116 @@ paths:
                     code: SETTLEMENT_PREVIEW_MISMATCH
                     message: 정산 미리보기를 다시 확인해주세요.
                     errors: null
+  "/api/v1/trips/{tripId}/settlements/{settlementId}/cancel":
+    parameters:
+    - "$ref": "./trip.yml#/components/parameters/TripId"
+    - "$ref": "./settlement.yml#/components/parameters/SettlementId"
+    post:
+      tags:
+      - Settlement
+      operationId: cancelSettlement
+      summary: 발행 정산 취소
+      description: |
+        발행한 정산을 취소하고 포함 지출을 다시 수정하고 정산할 수 있게 합니다. 요청 본문은 없습니다.
+
+        ### 요청 권한
+        이 여행의 관리자만 요청할 수 있습니다.
+
+        ### 처리 조건
+        수령을 확인한 송금 관계가 하나도 없는 정산중(IN_PROGRESS) 정산만 취소할 수 있습니다.
+        정산 상태를 CANCELED로 바꾸고 포함 지출의 잠금을 해제하며, 둘 중 하나라도 실패하면 모두 반영하지 않습니다.
+        취소한 정산의 지출을 수정하거나 삭제해도 취소한 정산서는 확정할 때의 내용을 유지합니다. 다시 정산하면 새 정산 ID를 씁니다.
+
+        ### 사용 시 주의
+        취소는 되돌릴 수 없습니다. 같은 정산의 수령 확인과 동시에 요청하면 둘 중 하나만 성공합니다.
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: 발행 정산 취소 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                additionalProperties: false
+                properties:
+                  data:
+                    "$ref": "./settlement.yml#/components/schemas/SettlementCancellation"
+              examples:
+                success:
+                  summary: 취소한 정산
+                  value:
+                    data:
+                      settlementId: '21'
+                      status: CANCELED
+        '400':
+          description: |
+            tripId나 settlementId가 숫자 ID가 아닙니다.
+
+            **오류 코드:** `COMMON_INVALID_REQUEST`
+          content:
+            application/json:
+              schema:
+                "$ref": "../common/components.yml#/schemas/ErrorResponse"
+              examples:
+                COMMON_INVALID_REQUEST:
+                  summary: 경로 ID가 올바르지 않음
+                  value:
+                    code: COMMON_INVALID_REQUEST
+                    message: 요청이 올바르지 않습니다.
+                    errors: null
+        '401':
+          "$ref": "../common/components.yml#/responses/Unauthorized"
+        '403':
+          description: |
+            요청한 회원이 이 여행의 관리자가 아닙니다.
+
+            **오류 코드:** `COMMON_FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                "$ref": "../common/components.yml#/schemas/ErrorResponse"
+              examples:
+                COMMON_FORBIDDEN:
+                  summary: 관리자가 아님
+                  value:
+                    code: COMMON_FORBIDDEN
+                    message: 요청을 수행할 권한이 없습니다.
+                    errors: null
+        '404':
+          description: |
+            tripId에 해당하는 여행이 없거나 삭제됐거나, settlementId에 해당하는 정산이 없거나 이 여행의 정산이 아니거나 삭제됐습니다.
+
+            **오류 코드:** `COMMON_NOT_FOUND`
+          content:
+            application/json:
+              schema:
+                "$ref": "../common/components.yml#/schemas/ErrorResponse"
+              examples:
+                COMMON_NOT_FOUND:
+                  summary: 여행이나 정산이 없음
+                  value:
+                    code: COMMON_NOT_FOUND
+                    message: 요청한 리소스를 찾을 수 없습니다.
+                    errors: null
+        '409':
+          description: |
+            정산이 정산중(IN_PROGRESS)이 아니거나 수령을 확인한 송금 관계가 있습니다. 정산 상태와 지출 잠금을 바꾸지 않습니다.
+
+            **오류 코드:** `SETTLEMENT_CANCELLATION_NOT_ALLOWED`
+          content:
+            application/json:
+              schema:
+                "$ref": "../common/components.yml#/schemas/ErrorResponse"
+              examples:
+                SETTLEMENT_CANCELLATION_NOT_ALLOWED:
+                  summary: 취소할 수 없는 정산
+                  value:
+                    code: SETTLEMENT_CANCELLATION_NOT_ALLOWED
+                    message: 취소할 수 없는 정산입니다.
+                    errors: null
   "/api/v1/trips/{tripId}/settlements/{settlementId}/transfers/{transferId}/receipt-confirmation":
     parameters:
     - "$ref": "./trip.yml#/components/parameters/TripId"
@@ -1951,6 +2061,21 @@ components:
         isReceivable:
           type: boolean
           description: 이 송금 관계의 수령을 확인할 수 있는지입니다. 정산이 취소(CANCELED)됐거나 수령인이 여행을 나갔거나 탈퇴했으면 false입니다. 요청한 회원이 수령을 확인할 권한이 있다는 뜻은 아닙니다.
+    SettlementCancellation:
+      type: object
+      description: 취소한 발행 정산입니다.
+      required:
+      - settlementId
+      - status
+      additionalProperties: false
+      properties:
+        settlementId:
+          "$ref": "../common/components.yml#/schemas/ResourceId"
+        status:
+          type: string
+          enum:
+          - CANCELED
+          description: 항상 CANCELED입니다.
     ReceiptConfirmation:
       type: object
       description: 수령을 확인한 송금 관계와 그 뒤의 정산 상태입니다.
