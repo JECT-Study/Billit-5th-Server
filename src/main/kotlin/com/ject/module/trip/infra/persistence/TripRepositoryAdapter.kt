@@ -4,6 +4,7 @@ import com.ject.global.error.BusinessException
 import com.ject.global.error.CommonErrorCode
 import com.ject.global.persistence.violatedUniqueConstraint
 import com.ject.module.trip.domain.IdempotentTripResult
+import com.ject.module.trip.domain.MemberTripResult
 import com.ject.module.trip.domain.Trip
 import com.ject.module.trip.domain.TripCreationConflict
 import com.ject.module.trip.domain.TripCreationConflictException
@@ -118,6 +119,8 @@ class TripRepositoryAdapter(
     override fun findTripStatus(tripId: Long): TripStatus? = findTrip(tripId)?.status
 
     override fun findTripName(tripId: Long): String? = findTrip(tripId)?.name
+
+    override fun findMemberTrips(memberId: Long): List<MemberTripResult> = tripMemberJpaRepository.findMemberTrips(memberId)
 
     override fun findParticipants(tripId: Long): List<TripParticipantResult> =
         findTripMembers(tripId).map {
