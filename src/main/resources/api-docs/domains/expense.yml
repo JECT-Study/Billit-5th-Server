@@ -155,9 +155,10 @@ paths:
         ### 처리 조건
         확정된 여행에서만 등록할 수 있습니다. 결제자는 이 여행에 참여 중인 로그인 참여자여야 하고, 부담자는 참여 중인 로그인 참여자나 비로그인 참여자여야 합니다.
         요청의 amount는 상품 할인과 전체 할인을 모두 적용한 뒤 실제로 결제한 총금액(최종 결제액)이며 세금과 봉사료를 포함합니다. 할인 전 총액은 요청으로 받지 않습니다.
-        서버는 할인 전 총액(originalAmount)을 전체 1/N이면 amount + discountAmount, 품목별이면 amount + 상품 할인 합계 + discountAmount로 계산해 저장하며, 이 값의 정수부는 10자리를 넘을 수 없습니다.
+        전체 1/N은 할인을 받지 않습니다. discountAmount는 생략하거나 0.00으로 보내며, 서버는 할인 전 총액(originalAmount)을 amount와 같게 저장합니다.
+        품목별이면 서버는 할인 전 총액을 amount + 상품 할인 합계 + discountAmount로 계산해 저장합니다. 할인 전 총액의 정수부는 10자리를 넘을 수 없습니다.
         품목별이면 상품 할인 전 품목 금액의 합계가 계산한 할인 전 총액과 같아야 합니다. 상품 할인 뒤 품목 금액의 합계에서 discountAmount를 뺀 값이 amount와 같아야 한다는 조건과 같습니다.
-        참여자별 부담액은 최종 결제액을 부담 비율대로 나눈 값입니다. 부담 비율은 품목마다 상품 할인 뒤 금액을 그 품목의 부담자에게 똑같이 나눈 합이고, 전체 1/N이면 모두 같습니다. 전체 할인도 이 비율로 나뉩니다.
+        참여자별 부담액은 최종 결제액을 부담 비율대로 나눈 값입니다. 부담 비율은 품목마다 상품 할인 뒤 금액을 그 품목의 부담자에게 똑같이 나눈 합이고, 전체 1/N이면 모두 같습니다. 품목별 지출의 전체 할인도 이 비율로 나뉩니다.
         부담액은 통화의 최소 단위(KRW, JPY는 1, USD, EUR, CNY는 0.01)로 내린 뒤, 남은 단위를 소수점 이하가 큰 참여자부터, 같으면 여행 참여자 ID가 작은 참여자부터 하나씩 배정합니다.
         원화 환산액(amountKrw)은 최종 결제액에 환율을 곱해 1원 단위로 반올림(HALF_UP)합니다. 참여자별 원화 부담액은 원화 환산액을 부담액 비율대로 같은 방식으로 나눠 합계를 맞춥니다.
 
@@ -331,7 +332,7 @@ paths:
 
             | 오류 코드 | 발생 조건 |
             | --- | --- |
-            | `COMMON_INVALID_REQUEST` | Idempotency-Key가 없거나 형식이 올바르지 않거나, 요청 본문이 필드 형식과 범위를 벗어났습니다. 분배 방식에 맞지 않는 tripMemberIds나 items, 통화의 최소 단위보다 작은 소수, KRW 지출의 1.00이 아닌 환율, AUTO 외화 지출의 exchangeRateProvider나 exchangeRateBaseDate 누락과 paidDate 기준을 벗어난 기준일, MANUAL이나 원화 지출에서 보낸 두 값, 상품 할인이 품목 금액보다 큰 품목, 정수부가 10자리를 넘는 할인 전 총액이나 원화 환산액도 포함합니다. |
+            | `COMMON_INVALID_REQUEST` | Idempotency-Key가 없거나 형식이 올바르지 않거나, 요청 본문이 필드 형식과 범위를 벗어났습니다. 분배 방식에 맞지 않는 tripMemberIds나 items, 전체 1/N 지출의 0이 아닌 discountAmount, 통화의 최소 단위보다 작은 소수, KRW 지출의 1.00이 아닌 환율, AUTO 외화 지출의 exchangeRateProvider나 exchangeRateBaseDate 누락과 paidDate 기준을 벗어난 기준일, MANUAL이나 원화 지출에서 보낸 두 값, 상품 할인이 품목 금액보다 큰 품목, 정수부가 10자리를 넘는 할인 전 총액이나 원화 환산액도 포함합니다. |
             | `EXPENSE_INVALID_SHARES` | 결제자가 이 여행에 참여 중인 로그인 참여자가 아니거나, 부담자가 없거나 겹치거나 이 여행에 참여 중인 로그인 참여자나 비로그인 참여자가 아닙니다. |
             | `EXPENSE_AMOUNT_MISMATCH` | 품목별 지출에서 상품 할인 전 품목 금액의 합계가 amount에 상품 할인 합계와 discountAmount를 더한 할인 전 총액과 다릅니다. |
           content:
@@ -551,6 +552,7 @@ paths:
 
         ### 사용 시 주의
         품목은 모두 지우고 요청한 순서대로 다시 저장하므로 expenseItemId는 수정할 때마다 바뀝니다.
+        전체 1/N이 할인을 받던 때 저장한 지출은 상세의 discountAmount가 0.00이 아닐 수 있습니다. 이 지출을 수정할 때도 discountAmount는 생략하거나 0.00으로 보내며, 수정하면 discountAmount는 0.00, originalAmount는 amount와 같아집니다.
         수정에 성공하면 잠금이 풀리므로, 응답을 받지 못해 같은 토큰으로 다시 보낸 요청은 409 EXPENSE_EDIT_LOCK_INVALID로 거절합니다. 앱은 지출 상세를 다시 조회해 수정이 반영됐는지 확인합니다.
       security:
       - bearerAuth: []
@@ -573,7 +575,7 @@ paths:
                   paymentMethod: CARD
                   payerTripMemberId: '201'
                   amount: '14000.00'
-                  discountAmount: '1000.00'
+                  discountAmount: '0.00'
                   exchangeRate: '1.00'
                   exchangeRateSource: MANUAL
                   tripMemberIds:
@@ -635,8 +637,8 @@ paths:
                       splitType: EQUAL
                       createdByTripMemberId: '201'
                       paymentMethod: CARD
-                      originalAmount: '15000.00'
-                      discountAmount: '1000.00'
+                      originalAmount: '14000.00'
+                      discountAmount: '0.00'
                       exchangeRate: '1.00'
                       exchangeRateSource: MANUAL
                       exchangeRateProvider: null
@@ -703,7 +705,7 @@ paths:
 
             | 오류 코드 | 발생 조건 |
             | --- | --- |
-            | `COMMON_INVALID_REQUEST` | X-Lock-Token이 없거나 UUID 형식이 아니거나, tripId나 expenseId가 숫자 ID가 아니거나, 요청 본문이 필드 형식과 범위를 벗어났습니다. 분배 방식에 맞지 않는 tripMemberIds나 items, 통화의 최소 단위보다 작은 소수, KRW 지출의 1.00이 아닌 환율, AUTO 외화 지출의 exchangeRateProvider나 exchangeRateBaseDate 누락과 paidDate 기준을 벗어난 기준일, MANUAL이나 원화 지출에서 보낸 두 값, 상품 할인이 품목 금액보다 큰 품목, 정수부가 10자리를 넘는 할인 전 총액이나 원화 환산액도 포함합니다. |
+            | `COMMON_INVALID_REQUEST` | X-Lock-Token이 없거나 UUID 형식이 아니거나, tripId나 expenseId가 숫자 ID가 아니거나, 요청 본문이 필드 형식과 범위를 벗어났습니다. 분배 방식에 맞지 않는 tripMemberIds나 items, 전체 1/N 지출의 0이 아닌 discountAmount, 통화의 최소 단위보다 작은 소수, KRW 지출의 1.00이 아닌 환율, AUTO 외화 지출의 exchangeRateProvider나 exchangeRateBaseDate 누락과 paidDate 기준을 벗어난 기준일, MANUAL이나 원화 지출에서 보낸 두 값, 상품 할인이 품목 금액보다 큰 품목, 정수부가 10자리를 넘는 할인 전 총액이나 원화 환산액도 포함합니다. |
             | `EXPENSE_INVALID_SHARES` | 새로 지정한 결제자가 이 여행에 참여 중인 로그인 참여자가 아니거나, 부담자가 없거나 겹치거나 새로 지정한 부담자가 이 여행에 참여 중인 로그인 참여자나 비로그인 참여자가 아닙니다. |
             | `EXPENSE_AMOUNT_MISMATCH` | 품목별 지출에서 상품 할인 전 품목 금액의 합계가 amount에 상품 할인 합계와 discountAmount를 더한 할인 전 총액과 다릅니다. |
           content:
@@ -1220,8 +1222,8 @@ paths:
         확정된 여행에서만 요청할 수 있습니다. 인식만 하고 지출은 저장하지 않습니다.
         일부 값만 읽어도 읽은 값을 200으로 반환하며, 읽지 못한 값은 null, 읽은 품목이 없으면 items는 빈 배열입니다. 아무 값도 읽지 못해도 빈 결과를 200으로 반환합니다. 읽지 못한 값을 0이나 다른 값으로 채우지 않습니다.
         amount는 할인을 모두 적용한 뒤 실제로 결제한 총금액이며, 지출 생성과 수정 요청의 amount에 그대로 넣을 수 있습니다. 할인 전 총액은 읽지 않습니다.
-        splitType이 EQUAL이면 items는 항상 빈 배열이고, 품목에 적힌 상품 할인은 discountAmount(전체 할인)에 더합니다. BY_ITEM이면 품목과 품목별 할인을 그대로 반환합니다.
-        통화가 KRW, JPY, USD, EUR, CNY가 아니면 currency는 null입니다. 0 미만이거나 정수부가 10자리를 넘거나 소수점 이하가 2자리를 넘는 금액은 null이며, EQUAL에서 상품 할인을 더한 discountAmount도 같습니다.
+        splitType이 EQUAL이면 items는 항상 빈 배열이고, 전체 1/N 지출은 할인을 받지 않으므로 discountAmount는 영수증에 할인이 있어도 항상 null입니다. BY_ITEM이면 전체 할인, 품목과 품목별 할인을 그대로 반환합니다.
+        통화가 KRW, JPY, USD, EUR, CNY가 아니면 currency는 null입니다. 0 미만이거나 정수부가 10자리를 넘거나 소수점 이하가 2자리를 넘는 금액은 null입니다.
         카드번호, 카드 승인번호, 영수증 번호, 카드사, 가맹점 사업자번호, 주소와 전화번호는 응답에 넣지 않습니다.
 
         ### 사용 시 주의
@@ -1292,14 +1294,14 @@ paths:
                         discountAmount: null
                 equal:
                   summary: 전체 1/N 인식 성공
-                  description: 품목의 상품 할인 100엔을 전체 할인에 더하고 품목은 반환하지 않습니다. amount는 품목별 인식과 같은 실제 결제 금액 1,100엔입니다.
+                  description: 품목과 상품 할인 100엔은 반환하지 않습니다. amount는 품목별 인식과 같은 실제 결제 금액 1,100엔입니다.
                   value:
                     data:
                       name: Sushi Bar
                       paidDate: '2026-11-05'
                       currency: JPY
                       amount: '1100.00'
-                      discountAmount: '100.00'
+                      discountAmount: null
                       items: []
                 emptyResult:
                   summary: 아무 값도 읽지 못함
@@ -1546,11 +1548,12 @@ components:
         amount:
           allOf:
           - "$ref": "./expense.yml#/components/schemas/ExpenseAmount"
-          description: 할인을 모두 적용한 뒤 실제로 결제한 총금액입니다. 세금과 봉사료를 포함합니다. 영수증의 상품 할인은 discountAmount에 더해 보냅니다. 할인 전 총액은 서버가 amount에 discountAmount를 더해 계산합니다.
+          description: 할인을 모두 적용한 뒤 실제로 결제한 총금액입니다. 세금과 봉사료를 포함합니다. 전체 1/N은 할인을 받지 않으므로 서버는 할인 전 총액을 amount와 같게 저장합니다.
         discountAmount:
-          allOf:
-          - "$ref": "./expense.yml#/components/schemas/ExpenseAmount"
-          description: 전체 할인액입니다. amount와 더한 할인 전 총액의 정수부가 10자리를 넘을 수 없습니다. 생략하면 할인이 없으며 null은 받지 않습니다.
+          type: string
+          enum:
+          - '0.00'
+          description: 전체 할인액입니다. 전체 1/N은 할인을 받지 않으므로 할인 없음을 뜻하는 0.00만 받습니다. 생략하면 할인이 없으며 null은 받지 않습니다.
           default: '0.00'
         exchangeRate:
           type: string
@@ -1778,11 +1781,11 @@ components:
         originalAmount:
           allOf:
           - "$ref": "../common/components.yml#/schemas/DecimalString"
-          description: 할인 전 총액입니다.
+          description: 할인 전 총액입니다. 전체 1/N이면 amount와 같습니다. 전체 1/N이 할인을 받던 때 저장한 지출은 amount에 discountAmount를 더한 값입니다.
         discountAmount:
           allOf:
           - "$ref": "../common/components.yml#/schemas/DecimalString"
-          description: 전체 할인액입니다.
+          description: 전체 할인액입니다. 전체 1/N이면 0.00입니다. 전체 1/N이 할인을 받던 때 저장한 지출은 0.00이 아닐 수 있습니다.
         exchangeRate:
           allOf:
           - "$ref": "../common/components.yml#/schemas/DecimalString"
@@ -1957,7 +1960,7 @@ components:
           type: string
           nullable: true
           pattern: '^(0|[1-9][0-9]{0,9})\.[0-9]{2}$'
-          description: 전체 할인액입니다. splitType이 EQUAL이면 품목의 상품 할인을 더한 값입니다. 할인이 없거나 읽지 못하면 null입니다.
+          description: 전체 할인액입니다. 할인이 없거나 읽지 못하면 null입니다. splitType이 EQUAL이면 영수증에 할인이 있어도 항상 null입니다.
           example: '100.00'
         items:
           type: array

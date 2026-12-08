@@ -210,54 +210,38 @@ class ExpenseCalculatorTest :
             }
         }
 
-        test("전체 1/N 지출은 결제 총금액에 전체 할인을 더해 할인 전 총액을 구하고, 결제 총금액을 똑같이 나눈다") {
+        test("전체 1/N 지출은 전체 할인이 0이면 할인 전 총액이 결제 총금액과 같다") {
             // given
             val command =
-                equal(currency = ExpenseCurrency.KRW, amount = "9000.00", discountAmount = "1000.00", tripMemberIds = listOf(1, 2, 3))
+                equal(currency = ExpenseCurrency.KRW, amount = "9000.00", discountAmount = "0.00", tripMemberIds = listOf(1, 2, 3))
 
             // when
             val result = calculator.calculate(command)
 
             // then
             assertSoftly {
-                result.originalAmount shouldBe 10000
-                result.discountAmount shouldBe 1000
+                result.originalAmount shouldBe 9000
+                result.discountAmount shouldBe 0
                 result.amount shouldBe 9000
                 result.shares shouldBe listOf(share(1, 3000, 3000), share(2, 3000, 3000), share(3, 3000, 3000))
             }
         }
 
-        test("전체 1/N 지출은 전체 할인이 결제 총금액보다 커도 받고, 결제 총금액을 똑같이 나눈다") {
+        test("전체 1/N 지출에 0이 아닌 전체 할인을 보내면 COMMON_INVALID_REQUEST로 거절한다") {
             // given
-            val command =
-                equal(currency = ExpenseCurrency.KRW, amount = "1000.00", discountAmount = "5000.00", tripMemberIds = listOf(1, 2))
+            val commands =
+                mapOf(
+                    "결제 총금액보다 작은 전체 할인" to equal(currency = ExpenseCurrency.KRW, amount = "9000.00", discountAmount = "1000.00"),
+                    "결제 총금액보다 큰 전체 할인" to equal(currency = ExpenseCurrency.KRW, amount = "1000.00", discountAmount = "5000.00"),
+                    "결제 총금액이 0인 지출의 전체 할인" to equal(currency = ExpenseCurrency.KRW, amount = "0.00", discountAmount = "1000.00"),
+                    "최소 단위인 1센트 전체 할인" to equal(currency = ExpenseCurrency.USD, amount = "10.00", discountAmount = "0.01"),
+                )
 
             // when
-            val result = calculator.calculate(command)
+            val failures = commands.mapValues { shouldThrow<BusinessException> { calculator.calculate(it.value) } }
 
             // then
-            assertSoftly {
-                result.originalAmount shouldBe 6000
-                result.amount shouldBe 1000
-                result.shares shouldBe listOf(share(1, 500, 500), share(2, 500, 500))
-            }
-        }
-
-        test("전체 할인으로 결제 총금액이 0인 전체 1/N 지출은 모든 부담자의 부담액이 0이다") {
-            // given
-            val command =
-                equal(currency = ExpenseCurrency.KRW, amount = "0.00", discountAmount = "1000.00", tripMemberIds = listOf(1, 2))
-
-            // when
-            val result = calculator.calculate(command)
-
-            // then
-            assertSoftly {
-                result.originalAmount shouldBe 1000
-                result.amount shouldBe 0
-                result.krwAmount shouldBe 0
-                result.shares shouldBe listOf(share(1, 0, 0), share(2, 0, 0))
-            }
+            failures.mapValues { it.value.errorCode } shouldBe commands.mapValues { CommonErrorCode.INVALID_REQUEST }
         }
 
         test("품목 금액 합계가 결제 총금액에 할인을 더한 할인 전 총액과 다르면 EXPENSE_AMOUNT_MISMATCH로 거절한다") {
@@ -314,13 +298,36 @@ class ExpenseCalculatorTest :
             val commands =
                 mapOf(
                     "소수가 있는 KRW 금액" to equal(currency = ExpenseCurrency.KRW, amount = "1500.50"),
-                    "소수가 있는 JPY 할인액" to equal(currency = ExpenseCurrency.JPY, amount = "1500.00", discountAmount = "0.10"),
+                    "소수가 있는 JPY 할인액" to
+                        byItem(
+                            currency = ExpenseCurrency.JPY,
+                            amount = "1500.00",
+                            discountAmount = "0.10",
+                            items = listOf(item(amount = "1500.00", discountAmount = "0.00", tripMemberIds = listOf(1))),
+                        ),
                     "0 미만 금액" to equal(currency = ExpenseCurrency.USD, amount = "-1.00"),
-                    "0 미만 할인액" to equal(currency = ExpenseCurrency.USD, amount = "10.00", discountAmount = "-1.00"),
+                    // 할인을 받으면 할인 전 총액 9달러가 품목 금액 합계와 같지만, 0 미만 할인액이라 받지 않습니다.
+                    "0 미만 할인액" to
+                        byItem(
+                            currency = ExpenseCurrency.USD,
+                            amount = "10.00",
+                            discountAmount = "-1.00",
+                            items = listOf(item(amount = "9.00", discountAmount = "0.00", tripMemberIds = listOf(1))),
+                        ),
                     "정수부 11자리 금액" to equal(currency = ExpenseCurrency.USD, amount = "10000000000.00"),
-                    // 원화 환산액은 10자리 안에 들도록 환율을 0.10으로 둡니다.
-                    "전체 1/N의 정수부 11자리 할인 전 총액" to
-                        equal(currency = ExpenseCurrency.USD, amount = "9999999999.99", discountAmount = "0.01", exchangeRate = "0.10"),
+                    // 품목 금액 합계가 할인 전 총액과 같아도 받지 않습니다. 원화 환산액은 10자리 안에 들도록 환율을 0.10으로 둡니다.
+                    "전체 할인을 더해 정수부 11자리가 된 할인 전 총액" to
+                        byItem(
+                            currency = ExpenseCurrency.USD,
+                            amount = "9999999999.99",
+                            discountAmount = "0.01",
+                            exchangeRate = "0.10",
+                            items =
+                                listOf(
+                                    item(amount = "9999999999.99", discountAmount = "0.00", tripMemberIds = listOf(1)),
+                                    item(amount = "0.01", discountAmount = "0.00", tripMemberIds = listOf(1)),
+                                ),
+                        ),
                     // 품목 금액 합계가 할인 전 총액 10,000,000,000원과 같아도 받지 않습니다.
                     "품목별의 정수부 11자리 할인 전 총액" to
                         byItem(
@@ -357,8 +364,7 @@ class ExpenseCalculatorTest :
             val equalUsd =
                 equal(
                     currency = ExpenseCurrency.USD,
-                    amount = "9999999999.98",
-                    discountAmount = "0.01",
+                    amount = "9999999999.99",
                     exchangeRate = "0.10",
                     tripMemberIds = listOf(1),
                 )
@@ -367,19 +373,31 @@ class ExpenseCalculatorTest :
                     amount = "9999999998.00",
                     items = listOf(item(amount = "9999999999.00", discountAmount = "1.00", tripMemberIds = listOf(1))),
                 )
+            val byItemUsd =
+                byItem(
+                    currency = ExpenseCurrency.USD,
+                    amount = "9999999999.98",
+                    discountAmount = "0.01",
+                    exchangeRate = "0.10",
+                    items = listOf(item(amount = "9999999999.99", discountAmount = "0.00", tripMemberIds = listOf(1))),
+                )
 
             // when
             val equalResult = calculator.calculate(equalUsd)
             val byItemResult = calculator.calculate(byItemKrw)
+            val byItemUsdResult = calculator.calculate(byItemUsd)
 
             // then
             assertSoftly {
                 equalResult.originalAmount shouldBe 999999999999
-                equalResult.amount shouldBe 999999999998
+                equalResult.amount shouldBe 999999999999
                 equalResult.krwAmount shouldBe 1000000000
                 byItemResult.originalAmount shouldBe 9999999999
                 byItemResult.amount shouldBe 9999999998
                 byItemResult.krwAmount shouldBe 9999999998
+                byItemUsdResult.originalAmount shouldBe 999999999999
+                byItemUsdResult.amount shouldBe 999999999998
+                byItemUsdResult.krwAmount shouldBe 1000000000
             }
         }
     }) {
@@ -405,16 +423,18 @@ class ExpenseCalculatorTest :
             )
 
         fun byItem(
+            currency: ExpenseCurrency = ExpenseCurrency.KRW,
             amount: String,
             discountAmount: String = "0.00",
+            exchangeRate: String = "1.00",
             items: List<CreateExpenseCommand.Item>,
         ): CreateExpenseCommand =
             command(
                 splitType = SplitType.ITEM,
-                currency = ExpenseCurrency.KRW,
+                currency = currency,
                 amount = amount,
                 discountAmount = discountAmount,
-                exchangeRate = "1.00",
+                exchangeRate = exchangeRate,
                 tripMemberIds = null,
                 items = items,
             )
