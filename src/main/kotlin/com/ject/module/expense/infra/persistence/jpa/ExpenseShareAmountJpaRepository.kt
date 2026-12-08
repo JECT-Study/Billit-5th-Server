@@ -25,6 +25,20 @@ interface ExpenseShareAmountJpaRepository : JpaRepository<ExpenseShareAmount, Lo
         @Param("tripMemberIds") tripMemberIds: Collection<Long>,
     ): List<ExpenseShareTotalResult>
 
+    /** 지출마다 조회하지 않도록 지출을 조인해 [settlementId]의 정산이 점유한 지출의 부담액을 한 번에 읽습니다. */
+    @Query(
+        """
+        SELECT s
+        FROM ExpenseShareAmount s
+        JOIN Expense e ON e.id = s.expenseId
+        WHERE e.settlementId = :settlementId
+        ORDER BY s.expenseId, s.tripMemberId
+        """,
+    )
+    fun findBySettlementId(
+        @Param("settlementId") settlementId: Long,
+    ): List<ExpenseShareAmount>
+
     @Modifying(clearAutomatically = true)
     @Query("DELETE FROM ExpenseShareAmount s WHERE s.expenseId = :expenseId")
     fun deleteAllByExpenseId(

@@ -3,6 +3,7 @@ package com.ject.module.settlement.usecase
 import com.ject.global.error.BusinessException
 import com.ject.global.error.CommonErrorCode
 import com.ject.module.settlement.domain.SettlementErrorCode
+import com.ject.module.settlement.domain.SettlementMethod
 import com.ject.module.settlement.domain.StartSettlementPreparationCommand
 import com.ject.support.IntegrationTestSupport
 import io.kotest.assertions.assertSoftly
@@ -58,6 +59,27 @@ class GetSettlementPreparationUseCaseTest : IntegrationTestSupport() {
                 findLock(started.settlementId) shouldBe
                     mapOf("preparation_lock_token" to started.lockToken, "preparation_lock_expires_at" to Timestamp.from(started.expiresAt))
             }
+        }
+
+        test("아직 미리보기를 하지 않았으면 정산 방식 없이, 미리보기를 했으면 저장한 정산 방식으로 조회한다") {
+            // given
+            val trip = createTrip()
+            val token = UUID.randomUUID()
+            val future = Instant.now().plusSeconds(600)
+            val notPreviewed = insertSettlement(trip.tripId, trip.adminId, token = token, expiresAt = future)
+            val krwUnified = insertSettlement(trip.tripId, trip.adminId, token = token, expiresAt = future)
+            val byCurrency = insertSettlement(trip.tripId, trip.adminId, token = token, expiresAt = future)
+            jdbc.update("UPDATE settlement SET settlement_method = 'SINGLE_CURRENCY', settlement_currency = 'KRW' WHERE id = ?", krwUnified)
+            jdbc.update("UPDATE settlement SET settlement_method = 'BY_CURRENCY' WHERE id = ?", byCurrency)
+
+            // when
+            val methods =
+                listOf(notPreviewed, krwUnified, byCurrency).map {
+                    getSettlementPreparationUseCase.get(trip.adminMemberId, trip.tripId, it, token).settlementMethod
+                }
+
+            // then
+            methods shouldBe listOf(null, SettlementMethod.SINGLE_CURRENCY, SettlementMethod.BY_CURRENCY)
         }
 
         test("토큰이 다르거나, 다른 참여자가 시작했거나, 만료됐거나, 논리 삭제됐거나, DRAFT가 아니면 409로 거절한다") {

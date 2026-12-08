@@ -1,6 +1,7 @@
 package com.ject.module.settlement.infra.persistence.jpa
 
 import com.ject.module.settlement.domain.Settlement
+import com.ject.module.settlement.domain.SettlementMethod
 import com.ject.module.settlement.domain.SettlementStatus
 import jakarta.persistence.LockModeType
 import org.springframework.data.jpa.repository.JpaRepository
@@ -41,6 +42,20 @@ interface SettlementJpaRepository : JpaRepository<Settlement, Long> {
     /** 벌크 UPDATE는 Auditing을 거치지 않으므로 수정 시각도 이 쿼리에서 바꿉니다. */
     @Modifying(clearAutomatically = true)
     @Query(
+        "UPDATE Settlement s SET s.settlementMethod = :settlementMethod, s.settlementCurrency = :settlementCurrency, s.updatedAt = :now " +
+            "WHERE s.id = :id AND s.deletedAt IS NULL AND s.status = :status",
+    )
+    fun updateSettlementMethod(
+        @Param("id") id: Long,
+        @Param("settlementMethod") settlementMethod: SettlementMethod,
+        @Param("settlementCurrency") settlementCurrency: String?,
+        @Param("now") now: Instant,
+        @Param("status") status: SettlementStatus,
+    ): Int
+
+    /** 벌크 UPDATE는 Auditing을 거치지 않으므로 수정 시각도 이 쿼리에서 바꿉니다. */
+    @Modifying(clearAutomatically = true)
+    @Query(
         "UPDATE Settlement s SET s.deletedAt = :now, s.updatedAt = :now " +
             "WHERE s.id = :id AND s.deletedAt IS NULL AND s.status = :status",
     )
@@ -50,8 +65,35 @@ interface SettlementJpaRepository : JpaRepository<Settlement, Long> {
         @Param("status") status: SettlementStatus,
     ): Int
 
-    fun existsByTripIdAndStatusNot(
+    /** 벌크 UPDATE는 Auditing을 거치지 않으므로 수정 시각도 이 쿼리에서 바꿉니다. */
+    @Modifying(clearAutomatically = true)
+    @Query(
+        "UPDATE Settlement s " +
+            "SET s.status = :status, s.createdAt = :now, s.updatedAt = :now, s.preparationLockExpiresAt = NULL " +
+            "WHERE s.id = :id AND s.deletedAt IS NULL AND s.status = :draftStatus",
+    )
+    fun publish(
+        @Param("id") id: Long,
+        @Param("status") status: SettlementStatus,
+        @Param("now") now: Instant,
+        @Param("draftStatus") draftStatus: SettlementStatus,
+    ): Int
+
+    /** 벌크 UPDATE는 Auditing을 거치지 않으므로 수정 시각도 이 쿼리에서 바꿉니다. */
+    @Modifying(clearAutomatically = true)
+    @Query(
+        "UPDATE Settlement s SET s.status = :status, s.updatedAt = :now " +
+            "WHERE s.id = :id AND s.deletedAt IS NULL AND s.status = :inProgressStatus",
+    )
+    fun complete(
+        @Param("id") id: Long,
+        @Param("now") now: Instant,
+        @Param("status") status: SettlementStatus,
+        @Param("inProgressStatus") inProgressStatus: SettlementStatus,
+    ): Int
+
+    fun existsByTripIdAndStatusIn(
         tripId: Long,
-        status: SettlementStatus,
+        statuses: Collection<SettlementStatus>,
     ): Boolean
 }

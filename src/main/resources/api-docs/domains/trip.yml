@@ -466,7 +466,7 @@ paths:
               schema:
                 "$ref": "../common/components.yml#/schemas/ErrorResponse"
         '409':
-          description: 삭제되지 않은 지출이나 발행된 정산(진행 중·완료·취소)이 있음. TRIP_RECORDS_EXIST
+          description: 삭제되지 않은 지출이나 진행 중이거나 완료한 정산이 있음. 취소한 정산은 세지 않습니다. TRIP_RECORDS_EXIST
           content:
             application/json:
               schema:

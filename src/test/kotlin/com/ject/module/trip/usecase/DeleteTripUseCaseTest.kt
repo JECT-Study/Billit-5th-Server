@@ -24,7 +24,7 @@ import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-/** 지출이나 발행된 정산이 있는 여행의 삭제를 막는지, 삭제와 지출 저장·정산 준비 시작이 동시에 들어와도 기록이 남은 여행이 삭제되지 않는지 실제 PostgreSQL에서 확인합니다. */
+/** 지출이나 진행 중이거나 완료한 정산이 있는 여행의 삭제를 막는지, 삭제와 지출 저장·정산 준비 시작이 동시에 들어와도 기록이 남은 여행이 삭제되지 않는지 실제 PostgreSQL에서 확인합니다. */
 class DeleteTripUseCaseTest : IntegrationTestSupport() {
     @Autowired
     private lateinit var deleteTripUseCase: DeleteTripUseCase
@@ -92,7 +92,7 @@ class DeleteTripUseCaseTest : IntegrationTestSupport() {
             findDeletedAt(trip.tripId) shouldNotBe null
         }
 
-        listOf("IN_PROGRESS", "COMPLETED", "CANCELED").forEach { status ->
+        listOf("IN_PROGRESS", "COMPLETED").forEach { status ->
             test("지출이 없어도 $status 정산이 있는 여행을 삭제하면 409로 거절하고 여행을 남긴다") {
                 // given
                 val trip = confirmedTrip()
@@ -106,6 +106,37 @@ class DeleteTripUseCaseTest : IntegrationTestSupport() {
                     exception.errorCode shouldBe TripErrorCode.RECORDS_EXIST
                     findDeletedAt(trip.tripId) shouldBe null
                 }
+            }
+        }
+
+        test("지출이 없고 CANCELED 정산만 있는 여행은 삭제할 수 있고 정산은 남는다") {
+            // given
+            val trip = confirmedTrip()
+            insertSettlement(trip.tripId, "CANCELED", deleted = false)
+
+            // when
+            deleteTripUseCase.delete(trip.adminMemberId, trip.tripId)
+
+            // then
+            assertSoftly {
+                findDeletedAt(trip.tripId) shouldNotBe null
+                countSettlements(trip.tripId) shouldBe 1
+            }
+        }
+
+        test("CANCELED 정산만 있어도 삭제되지 않은 지출이 남은 여행을 삭제하면 409로 거절한다") {
+            // given
+            val trip = confirmedTrip()
+            createExpenseUseCase.create(trip.adminMemberId, trip.tripId, UUID.randomUUID(), expense(trip.adminId))
+            insertSettlement(trip.tripId, "CANCELED", deleted = false)
+
+            // when
+            val exception = shouldThrow<BusinessException> { deleteTripUseCase.delete(trip.adminMemberId, trip.tripId) }
+
+            // then
+            assertSoftly {
+                exception.errorCode shouldBe TripErrorCode.RECORDS_EXIST
+                findDeletedAt(trip.tripId) shouldBe null
             }
         }
 

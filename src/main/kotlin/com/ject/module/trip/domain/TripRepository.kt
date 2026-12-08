@@ -98,6 +98,9 @@ interface TripRepository {
     /** 삭제되지 않은 여행의 확정 상태입니다. 없거나 삭제된 여행이면 `null`입니다. 다른 업무가 여행을 확인할 때 씁니다. */
     fun findTripStatus(tripId: Long): TripStatus?
 
+    /** 삭제되지 않은 여행의 이름입니다. 없거나 삭제된 여행이면 `null`입니다. 다른 업무가 여행 이름을 보여 줄 때 씁니다. */
+    fun findTripName(tripId: Long): String?
+
     /** 여행의 모든 참여자를 값으로 조회합니다. 나간 회원과 탈퇴 회원도 포함하며 순서는 보장하지 않습니다. 다른 업무가 참여 여부를 판단할 때 씁니다. */
     fun findParticipants(tripId: Long): List<TripParticipantResult>
 }
