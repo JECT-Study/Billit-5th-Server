@@ -1125,6 +1125,30 @@ class SettlementControllerTest : IntegrationTestSupport() {
             }
         }
 
+        context("POST /api/v1/trips/{tripId}/settlements/{settlementId}/cancel") {
+            test("관리자가 취소하면 200과 CANCELED를 받고, 다시 취소하면 409 SETTLEMENT_CANCELLATION_NOT_ALLOWED를 받는다") {
+                // given
+                val trip = createTrip()
+                val settlementId = insertPublishedSettlement(trip.tripId, "IN_PROGRESS")
+                val path = "/api/v1/trips/${trip.tripId}/settlements/$settlementId/cancel"
+                val accessToken = accessToken(trip.adminMemberId)
+
+                // when
+                val unauthorized = send("POST", path, token = null, lockToken = null)
+                val canceled = send("POST", path, accessToken, lockToken = null)
+                val again = send("POST", path, accessToken, lockToken = null)
+
+                // then
+                assertSoftly {
+                    unauthorized.statusCode() shouldBe 401
+                    canceled.statusCode() shouldBe 200
+                    body(canceled) shouldBe mapOf("data" to mapOf("settlementId" to settlementId.toString(), "status" to "CANCELED"))
+                    again.statusCode() shouldBe 409
+                    body(again) shouldBe errorBody("SETTLEMENT_CANCELLATION_NOT_ALLOWED", "취소할 수 없는 정산입니다.")
+                }
+            }
+        }
+
         context("POST /api/v1/trips/{tripId}/settlements/{settlementId}/transfers/{transferId}/receipt-confirmation") {
             test("수령인이 마지막 송금을 확인하면 200과 문자열 ID, 저장한 수령 확인 시각과 COMPLETED를 받는다") {
                 // given

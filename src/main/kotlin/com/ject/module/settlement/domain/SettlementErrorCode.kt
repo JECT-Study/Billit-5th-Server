@@ -10,6 +10,7 @@ enum class SettlementErrorCode(
     PREPARATION_INVALID(409, "정산 준비 시간이 지났거나 취소된 정산입니다. 정산을 다시 시작해주세요."),
     PREVIEW_MISMATCH(409, "정산 미리보기를 다시 확인해주세요."),
     RECEIPT_NOT_ALLOWED(409, "수령을 확인할 수 없는 송금입니다."),
+    CANCELLATION_NOT_ALLOWED(409, "취소할 수 없는 정산입니다."),
     ;
 
     override val code: String = "SETTLEMENT_$name"
