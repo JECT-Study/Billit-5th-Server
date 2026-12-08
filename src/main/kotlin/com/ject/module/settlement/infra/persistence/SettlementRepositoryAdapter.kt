@@ -64,9 +64,10 @@ class SettlementRepositoryAdapter(
         expenseIds: Collection<Long>,
         now: Instant,
     ) {
-        // 넘긴 지출마다 한 행을 넣으므로 수가 다르면 저장이 어긋난 것입니다. 예외로 트랜잭션을 롤백합니다.
+        // 넘긴 지출마다 한 행을 넣으므로 수가 다르면 점유나 삭제 상태가 계산할 때와 어긋난 것입니다. 예외로 트랜잭션을 롤백합니다.
         val inserted = settlementExpenseJpaRepository.insertAll(settlementId, tripId, expenseIds.toTypedArray(), now)
-        check(inserted == expenseIds.size) { "포함 지출 연결을 모두 저장하지 못했습니다: $settlementId" }
+        check(inserted == expenseIds.size) { "포함 지출 스냅샷을 모두 저장하지 못했습니다: $settlementId" }
+        settlementExpenseJpaRepository.insertShares(settlementId)
     }
 
     override fun saveTransfers(transfers: List<Transfer>): List<Long> {
@@ -110,6 +111,6 @@ class SettlementRepositoryAdapter(
         ) { "완료할 정산중 정산이 없습니다: $settlementId" }
     }
 
-    override fun existsPublishedSettlement(tripId: Long): Boolean =
-        settlementJpaRepository.existsByTripIdAndStatusNot(tripId, SettlementStatus.DRAFT)
+    override fun existsActiveOrCompletedSettlement(tripId: Long): Boolean =
+        settlementJpaRepository.existsByTripIdAndStatusIn(tripId, listOf(SettlementStatus.IN_PROGRESS, SettlementStatus.COMPLETED))
 }

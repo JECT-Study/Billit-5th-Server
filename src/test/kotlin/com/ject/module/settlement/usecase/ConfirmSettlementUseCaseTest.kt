@@ -87,6 +87,10 @@ class ConfirmSettlementUseCaseTest : IntegrationTestSupport() {
         afterEach {
             tripIds.forEach { id ->
                 jdbc.update("DELETE FROM transfer WHERE trip_id = ?", id)
+                jdbc.update(
+                    "DELETE FROM settlement_expense_share WHERE settlement_expense_id IN (SELECT id FROM settlement_expense WHERE trip_id = ?)",
+                    id,
+                )
                 jdbc.update("DELETE FROM settlement_expense WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM expense_share_amount WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM expense WHERE trip_id = ?", id)
@@ -567,6 +571,33 @@ class ConfirmSettlementUseCaseTest : IntegrationTestSupport() {
                 count("settlement_expense", trip.tripId) shouldBe 0
                 count("transfer", trip.tripId) shouldBe 0
                 expenseIds.mapValues { (_, id) -> findExpenseSettlementId(id) } shouldBe cases
+            }
+        }
+
+        test("정산을 확정하면 지출과 부담액을 스냅샷으로 저장하고, 뒤에 지출 원본이 바뀌어도 스냅샷은 그대로다") {
+            // given
+            val trip = createTrip()
+            val token = UUID.randomUUID()
+            val settlementId =
+                insertSettlement(trip.tripId, trip.adminId, token, Instant.now().plusSeconds(180), settlementMethod = "SINGLE_CURRENCY")
+            val expenseId = insertSharedKrwExpense(trip, settlementId)
+            val expense = findExpenseValues("expense", "id", expenseId)
+            val shares = findShares("SELECT trip_member_id, amount, krw_amount FROM expense_share_amount WHERE expense_id = ?", expenseId)
+
+            // when
+            confirmAsAdmin(trip, settlementId, token, SettlementMethod.SINGLE_CURRENCY)
+            jdbc.update("UPDATE expense SET name = '수정', amount = amount + 1, krw_amount = krw_amount + 1 WHERE id = ?", expenseId)
+            jdbc.update("UPDATE expense_share_amount SET amount = amount + 1 WHERE expense_id = ?", expenseId)
+
+            // then
+            assertSoftly {
+                findExpenseValues("settlement_expense", "expense_id", expenseId) shouldBe expense
+                shares.isEmpty() shouldBe false
+                findShares(
+                    "SELECT s.trip_member_id, s.amount, s.krw_amount FROM settlement_expense_share s " +
+                        "JOIN settlement_expense se ON se.id = s.settlement_expense_id WHERE se.expense_id = ?",
+                    expenseId,
+                ) shouldBe shares
             }
         }
 
@@ -1306,6 +1337,23 @@ class ConfirmSettlementUseCaseTest : IntegrationTestSupport() {
             { rs, _ -> listOf(rs.getLong(1), rs.getLong(2), rs.getTimestamp(3), rs.getTimestamp(4)) },
             settlementId,
         )
+
+    /** [table]에서 정산서에 보여 주는 지출 값을 읽습니다. */
+    private fun findExpenseValues(
+        table: String,
+        idColumn: String,
+        expenseId: Long,
+    ): Map<String, Any?> =
+        jdbc.queryForMap(
+            "SELECT name, paid_date, payment_method::text AS payment_method, payer_trip_member_id, currency, amount, exchange_rate, " +
+                "krw_amount FROM $table WHERE $idColumn = ?",
+            expenseId,
+        )
+
+    private fun findShares(
+        sql: String,
+        expenseId: Long,
+    ): Set<Map<String, Any?>> = jdbc.queryForList(sql, expenseId).toSet()
 
     /** [settlementId]의 송금 관계를 저장한 순서로 읽습니다. 한 줄은 여행 ID, 송금인, 수령인, 통화, 최소 단위 금액, 수령 확인 시각입니다. */
     private fun findTransfers(settlementId: Long): List<List<Any?>> =

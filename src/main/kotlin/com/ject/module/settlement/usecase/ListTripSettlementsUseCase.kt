@@ -3,7 +3,6 @@ package com.ject.module.settlement.usecase
 import com.ject.global.error.BusinessException
 import com.ject.global.error.CommonErrorCode
 import com.ject.module.expense.domain.ExpenseCurrency
-import com.ject.module.expense.domain.ExpenseRepository
 import com.ject.module.settlement.domain.SettlementListResult
 import com.ject.module.settlement.domain.SettlementMethod
 import com.ject.module.settlement.domain.SettlementStatementRepository
@@ -20,12 +19,11 @@ import java.math.BigDecimal
 class ListTripSettlementsUseCase(
     private val tripRepository: TripRepository,
     private val settlementStatementRepository: SettlementStatementRepository,
-    private val expenseRepository: ExpenseRepository,
 ) {
     /**
      * 1. 여행이 없거나 삭제됐으면 404, 요청한 회원이 이 여행에 참여 중(`MEMBER`)이 아니면 403입니다.
      * 2. 발행한 정산을 발행 시각의 역순, 같으면 정산 ID의 역순으로 정렬해 페이지로 나눕니다. [status]가 있으면 그 정산 상태로 거릅니다.
-     * 3. 총액은 포함 지출로 계산합니다. 원화 통합이면 원화 환산액을 더한 KRW 하나, 통화별이면 결제 통화마다 결제액을 더합니다.
+     * 3. 총액은 포함 지출 스냅샷으로 계산합니다. 원화 통합이면 원화 환산액을 더한 KRW 하나, 통화별이면 결제 통화마다 결제액을 더합니다.
      * 4. 내 송금 총액은 요청자가 송금인인 송금 관계를 통화별로 더하며 수령 확인한 송금도 더합니다. 받을 돈과 상계하지 않습니다.
      *
      * 전체 건수, 페이지 항목과 금액이 같은 시점의 데이터를 보도록 `REPEATABLE READ` 읽기 전용 트랜잭션 하나로 조회합니다.
@@ -53,7 +51,7 @@ class ListTripSettlementsUseCase(
                 settlementStatementRepository.findPublishedSettlements(tripId, status, offset.toInt(), size)
             }
         val settlementIds = settlements.map { checkNotNull(it.id) }
-        val expenseTotals = expenseRepository.findIncludedExpenseTotals(settlementIds).groupBy { it.settlementId }
+        val expenseTotals = settlementStatementRepository.findIncludedExpenseTotals(settlementIds).groupBy { it.settlementId }
         val sendTotals = settlementStatementRepository.findSendTotals(settlementIds, listOf(me.tripMemberId)).groupBy { it.settlementId }
 
         return SettlementListResult(
@@ -69,7 +67,7 @@ class ListTripSettlementsUseCase(
                             }
 
                             SettlementMethod.BY_CURRENCY -> {
-                                currencyTotals.sortedBy { it.currency }.map { amount(it.currency, it.amount) }
+                                currencyTotals.map { amount(ExpenseCurrency.valueOf(it.currency), it.amount) }.sortedBy { it.currency }
                             }
                         }
                     SettlementListResult.Item(
