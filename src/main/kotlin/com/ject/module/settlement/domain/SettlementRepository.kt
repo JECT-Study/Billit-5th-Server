@@ -61,11 +61,15 @@ interface SettlementRepository {
     )
 
     /**
-     * 발행하는 정산에 포함한 지출의 연결을 [expenseIds]마다 한 행씩 저장하며 생성 시각과 수정 시각을 [now]로 기록합니다.
+     * 발행하는 정산에 포함한 지출을 [expenseIds]마다 한 행씩, 그 지출의 부담액을 부담자마다 한 행씩 저장합니다.
+     *
+     * 지출 이름, 결제 날짜, 결제수단, 결제자, 통화, 결제액, 환율, 원화 환산액과 부담액을 지금 값으로 복사하므로,
+     * 뒤에 지출을 바꿔도 저장한 스냅샷은 바뀌지 않습니다. 포함 지출의 생성 시각과 수정 시각은 [now]로 기록합니다.
      *
      * 호출하는 쪽이 같은 트랜잭션에서 [findSettlementForUpdate]로 행을 잠그고 발행할 수 있는 준비인지,
      * [expenseIds]가 그 정산이 점유한 [tripId]의 지출인지 확인한 뒤에만 부릅니다.
-     * 지출 수와 관계없이 INSERT 한 번으로 저장하고 지출 ID 오름차순으로 넣습니다.
+     * 지출 수와 관계없이 INSERT 두 번으로 저장하고 포함 지출은 지출 ID 오름차순으로 넣습니다.
+     * [settlementId]가 점유하지 않았거나 삭제된 지출이 있으면 [IllegalStateException]을 던져 트랜잭션을 롤백하게 합니다.
      * 같은 정산에 같은 지출을 두 번 넣으면 `uq_settlement_expense_settlement_id_expense_id` 위반이며, DB 오류는 그대로 던져 트랜잭션을 롤백하게 합니다.
      * 실행 뒤 영속성 컨텍스트를 비우므로 이후 조회는 DB 값을 읽습니다.
      */
@@ -95,6 +99,36 @@ interface SettlementRepository {
     fun publishSettlement(
         settlementId: Long,
         status: SettlementStatus,
+        now: Instant,
+    )
+
+    /** 송금 관계를 조회합니다. 없으면 `null`입니다. 행을 잠그지 않으므로 수령 확인 여부는 정산 행을 잠근 뒤 읽어야 최신입니다. */
+    fun findTransfer(transferId: Long): Transfer?
+
+    /**
+     * 아직 수령을 확인하지 않은 송금 관계에 수령 확인 시각과 수정 시각을 [now]로 기록합니다.
+     *
+     * 호출하는 쪽이 같은 트랜잭션에서 [findSettlementForUpdate]로 송금 관계의 정산 행을 잠그고 수령을 확인할 수 있는 송금인지 확인한 뒤에만 부릅니다.
+     * 수령 확인 시각이 비어 있는 행만 바꾸며, 바꾼 행이 없으면 [IllegalStateException]을 던져 트랜잭션을 롤백하게 합니다.
+     * 실행 뒤 영속성 컨텍스트를 비우므로 이후 조회는 DB 값을 읽습니다.
+     */
+    fun recordTransferReceipt(
+        transferId: Long,
+        now: Instant,
+    )
+
+    /** [settlementId]에서 수령을 확인하지 않은 송금 관계의 수령인 여행 참여자 ID입니다. 한 수령인이 여러 번 나올 수 있고 순서는 보장하지 않습니다. */
+    fun findUnreceivedReceiverIds(settlementId: Long): List<Long>
+
+    /**
+     * 정산중(`IN_PROGRESS`)인 정산을 `COMPLETED`로 바꾸고 수정 시각을 [now]로 기록합니다.
+     *
+     * 호출하는 쪽이 같은 트랜잭션에서 [findSettlementForUpdate]로 행을 잠그고 확인할 수 있는 송금이 모두 확인됐는지 판단한 뒤에만 부릅니다.
+     * 삭제되지 않은 `IN_PROGRESS`만 바꾸며, 바꾼 행이 없으면 [IllegalStateException]을 던져 수령 확인 기록까지 롤백하게 합니다.
+     * 실행 뒤 영속성 컨텍스트를 비우므로 이후 조회는 DB 값을 읽습니다.
+     */
+    fun completeSettlement(
+        settlementId: Long,
         now: Instant,
     )
 

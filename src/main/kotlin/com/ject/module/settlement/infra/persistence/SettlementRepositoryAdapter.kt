@@ -64,9 +64,10 @@ class SettlementRepositoryAdapter(
         expenseIds: Collection<Long>,
         now: Instant,
     ) {
-        // 넘긴 지출마다 한 행을 넣으므로 수가 다르면 저장이 어긋난 것입니다. 예외로 트랜잭션을 롤백합니다.
+        // 넘긴 지출마다 한 행을 넣으므로 수가 다르면 점유나 삭제 상태가 계산할 때와 어긋난 것입니다. 예외로 트랜잭션을 롤백합니다.
         val inserted = settlementExpenseJpaRepository.insertAll(settlementId, tripId, expenseIds.toTypedArray(), now)
-        check(inserted == expenseIds.size) { "포함 지출 연결을 모두 저장하지 못했습니다: $settlementId" }
+        check(inserted == expenseIds.size) { "포함 지출 스냅샷을 모두 저장하지 못했습니다: $settlementId" }
+        settlementExpenseJpaRepository.insertShares(settlementId)
     }
 
     override fun saveTransfers(transfers: List<Transfer>): List<Long> {
@@ -86,6 +87,28 @@ class SettlementRepositoryAdapter(
         check(
             settlementJpaRepository.publish(settlementId, status, now, SettlementStatus.DRAFT) == 1,
         ) { "발행할 준비 정산이 없습니다: $settlementId" }
+    }
+
+    override fun findTransfer(transferId: Long): Transfer? = transferJpaRepository.findByIdOrNull(transferId)
+
+    override fun recordTransferReceipt(
+        transferId: Long,
+        now: Instant,
+    ) {
+        // 호출하는 쪽이 정산 행을 잠그고 확인했으므로 0건이면 확인과 쓰기가 어긋난 것입니다. 예외로 트랜잭션을 롤백합니다.
+        check(transferJpaRepository.recordReceipt(transferId, now) == 1) { "수령을 확인할 송금 관계가 없습니다: $transferId" }
+    }
+
+    override fun findUnreceivedReceiverIds(settlementId: Long): List<Long> = transferJpaRepository.findUnreceivedReceiverIds(settlementId)
+
+    override fun completeSettlement(
+        settlementId: Long,
+        now: Instant,
+    ) {
+        // 호출하는 쪽이 행을 잠그고 확인했으므로 0건이면 확인과 쓰기가 어긋난 것입니다. 예외로 수령 확인 기록까지 롤백합니다.
+        check(
+            settlementJpaRepository.complete(settlementId, now, SettlementStatus.COMPLETED, SettlementStatus.IN_PROGRESS) == 1,
+        ) { "완료할 정산중 정산이 없습니다: $settlementId" }
     }
 
     override fun existsActiveOrCompletedSettlement(tripId: Long): Boolean =

@@ -1,6 +1,39 @@
 package com.ject.module.settlement.infra.persistence.jpa
 
+import com.ject.module.settlement.domain.SettlementSendTotalResult
 import com.ject.module.settlement.domain.Transfer
 import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.Modifying
+import org.springframework.data.jpa.repository.Query
+import org.springframework.data.repository.query.Param
+import java.time.Instant
 
-interface TransferJpaRepository : JpaRepository<Transfer, Long>
+interface TransferJpaRepository : JpaRepository<Transfer, Long> {
+    /** 벌크 UPDATE는 Auditing을 거치지 않으므로 수정 시각도 이 쿼리에서 바꿉니다. */
+    @Modifying(clearAutomatically = true)
+    @Query("UPDATE Transfer t SET t.receivedAt = :now, t.updatedAt = :now WHERE t.id = :id AND t.receivedAt IS NULL")
+    fun recordReceipt(
+        @Param("id") id: Long,
+        @Param("now") now: Instant,
+    ): Int
+
+    @Query("SELECT t.receiverTripMemberId FROM Transfer t WHERE t.settlementId = :settlementId AND t.receivedAt IS NULL")
+    fun findUnreceivedReceiverIds(
+        @Param("settlementId") settlementId: Long,
+    ): List<Long>
+
+    fun findBySettlementIdOrderById(settlementId: Long): List<Transfer>
+
+    @Query(
+        """
+        SELECT new com.ject.module.settlement.domain.SettlementSendTotalResult(t.settlementId, t.currency, SUM(t.amount))
+        FROM Transfer t
+        WHERE t.settlementId IN :settlementIds AND t.senderTripMemberId IN :senderTripMemberIds
+        GROUP BY t.settlementId, t.currency
+        """,
+    )
+    fun findSendTotals(
+        @Param("settlementIds") settlementIds: Collection<Long>,
+        @Param("senderTripMemberIds") senderTripMemberIds: Collection<Long>,
+    ): List<SettlementSendTotalResult>
+}

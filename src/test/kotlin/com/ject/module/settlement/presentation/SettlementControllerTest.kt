@@ -35,6 +35,10 @@ class SettlementControllerTest : IntegrationTestSupport() {
         afterEach {
             tripIds.forEach { id ->
                 jdbc.update("DELETE FROM transfer WHERE trip_id = ?", id)
+                jdbc.update(
+                    "DELETE FROM settlement_expense_share WHERE settlement_expense_id IN (SELECT id FROM settlement_expense WHERE trip_id = ?)",
+                    id,
+                )
                 jdbc.update("DELETE FROM settlement_expense WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM expense_share_amount WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM expense WHERE trip_id = ?", id)
@@ -1053,7 +1057,426 @@ class SettlementControllerTest : IntegrationTestSupport() {
                 }
             }
         }
+
+        context("GET /api/v1/trips/{tripId}/settlements") {
+            test("발행한 정산을 조회하면 200과 문자열 ID, 소수점 2자리 금액의 총액과 내 송금 총액, 페이지 정보를 받는다") {
+                // given
+                val trip = createTrip()
+                val guestId = addTripMember(trip.tripId, null, "서연", "MEMBER", "GUEST")
+                val settlementId = insertPublishedSettlement(trip, "IN_PROGRESS", "BY_CURRENCY", PUBLISHED_AT)
+                // 서연이 10.00달러(14,000원)를 결제하고 관리자가 모두 부담
+                includeInSettlement(
+                    trip,
+                    settlementId,
+                    insertExpenseWithShares(trip, "USD", 1000, 14000, guestId, listOf(Share(trip.adminId, 1000, 14000))),
+                )
+                insertTransfer(trip, settlementId, trip.adminId, guestId, "USD", 1000)
+                insertPublishedSettlement(trip, "DRAFT", null, null)
+
+                // when
+                val response = getPath("/api/v1/trips/${trip.tripId}/settlements?page=0&size=20", accessToken(trip.adminMemberId))
+
+                // then
+                assertSoftly {
+                    response.statusCode() shouldBe 200
+                    body(response) shouldBe
+                        mapOf(
+                            "data" to
+                                listOf(
+                                    mapOf(
+                                        "settlementId" to settlementId.toString(),
+                                        "tripId" to trip.tripId.toString(),
+                                        "status" to "IN_PROGRESS",
+                                        "settlementMethod" to "BY_CURRENCY",
+                                        "expenseCount" to 1,
+                                        "createdAt" to PUBLISHED_AT.toString(),
+                                        "totals" to listOf(mapOf("currency" to "USD", "amount" to "10.00")),
+                                        "mySendTotals" to listOf(mapOf("currency" to "USD", "amount" to "10.00")),
+                                    ),
+                                ),
+                            "page" to mapOf("page" to 0, "size" to 20, "totalElements" to 1, "hasNext" to false),
+                        )
+                }
+            }
+
+            test("상태 필터가 DRAFT이거나 허용하지 않는 값이거나 페이지 조건을 벗어나면 400 COMMON_INVALID_REQUEST, Access Token이 없으면 401을 반환한다") {
+                // given
+                val trip = createTrip()
+                val path = "/api/v1/trips/${trip.tripId}/settlements"
+                val queries =
+                    mapOf(
+                        "발행 전 준비 상태" to "?status=DRAFT",
+                        "정의하지 않은 상태" to "?status=DONE",
+                        "음수 페이지" to "?page=-1",
+                        "0인 페이지 크기" to "?size=0",
+                        "100을 넘는 페이지 크기" to "?size=101",
+                    )
+
+                // when
+                val responses = queries.mapValues { getPath("$path${it.value}", accessToken(trip.adminMemberId)) }
+                val withoutAccessToken = send("GET", path, null, null)
+
+                // then
+                assertSoftly {
+                    responses.mapValues { (_, response) -> response.statusCode() to body(response)["code"] } shouldBe
+                        queries.mapValues { 400 to "COMMON_INVALID_REQUEST" }
+                    withoutAccessToken.statusCode() shouldBe 401
+                }
+            }
+        }
+
+        context("POST /api/v1/trips/{tripId}/settlements/{settlementId}/transfers/{transferId}/receipt-confirmation") {
+            test("수령인이 마지막 송금을 확인하면 200과 문자열 ID, 저장한 수령 확인 시각과 COMPLETED를 받는다") {
+                // given
+                val trip = createTrip()
+                val senderId = addTripMember(trip.tripId, createMember(), "지훈", "MEMBER", "MEMBER")
+                val settlementId = insertPublishedSettlement(trip.tripId, "IN_PROGRESS")
+                val transferId = insertTransfer(trip.tripId, settlementId, senderId, trip.adminId)
+
+                // when
+                val response =
+                    send("POST", receiptPath(trip.tripId, settlementId, transferId), accessToken(trip.adminMemberId), lockToken = null)
+
+                // then
+                val receivedAt =
+                    checkNotNull(
+                        jdbc.queryForObject("SELECT received_at FROM transfer WHERE id = ?", Timestamp::class.java, transferId),
+                    ).toInstant()
+                assertSoftly {
+                    response.statusCode() shouldBe 200
+                    body(response) shouldBe
+                        mapOf(
+                            "data" to
+                                mapOf(
+                                    "transferId" to transferId.toString(),
+                                    "receivedAt" to receivedAt.toString(),
+                                    "settlementId" to settlementId.toString(),
+                                    "status" to "COMPLETED",
+                                ),
+                        )
+                }
+            }
+
+            test(
+                "Access Token이 없으면 401, 수령인이 아니면 403, 송금이 없으면 404, 이미 확인한 송금이면 409 SETTLEMENT_RECEIPT_NOT_ALLOWED, " +
+                    "경로 ID가 숫자가 아니면 400 COMMON_INVALID_REQUEST를 반환한다",
+            ) {
+                // given
+                val trip = createTrip()
+                val senderMemberId = createMember()
+                val senderId = addTripMember(trip.tripId, senderMemberId, "지훈", "MEMBER", "MEMBER")
+                val settlementId = insertPublishedSettlement(trip.tripId, "IN_PROGRESS")
+                val transferId = insertTransfer(trip.tripId, settlementId, senderId, trip.adminId)
+                val receivedTransferId = insertTransfer(trip.tripId, settlementId, senderId, trip.adminId, receivedAt = Instant.now())
+                val accessToken = accessToken(trip.adminMemberId)
+
+                // when
+                val unauthorized = send("POST", receiptPath(trip.tripId, settlementId, transferId), token = null, lockToken = null)
+                val forbidden =
+                    send("POST", receiptPath(trip.tripId, settlementId, transferId), accessToken(senderMemberId), lockToken = null)
+                val notFound = send("POST", receiptPath(trip.tripId, settlementId, Long.MAX_VALUE), accessToken, lockToken = null)
+                val alreadyReceived =
+                    send("POST", receiptPath(trip.tripId, settlementId, receivedTransferId), accessToken, lockToken = null)
+                val invalidPaths =
+                    listOf(
+                        "/api/v1/trips/trip-a/settlements/$settlementId/transfers/$transferId/receipt-confirmation",
+                        "/api/v1/trips/${trip.tripId}/settlements/settlement-a/transfers/$transferId/receipt-confirmation",
+                        "/api/v1/trips/${trip.tripId}/settlements/$settlementId/transfers/transfer-a/receipt-confirmation",
+                    ).map { send("POST", it, accessToken, lockToken = null) }
+
+                // then
+                assertSoftly {
+                    unauthorized.statusCode() shouldBe 401
+                    forbidden.statusCode() shouldBe 403
+                    body(forbidden) shouldBe errorBody("COMMON_FORBIDDEN", "요청을 수행할 권한이 없습니다.")
+                    notFound.statusCode() shouldBe 404
+                    body(notFound) shouldBe errorBody("COMMON_NOT_FOUND", "요청한 리소스를 찾을 수 없습니다.")
+                    alreadyReceived.statusCode() shouldBe 409
+                    body(alreadyReceived) shouldBe errorBody("SETTLEMENT_RECEIPT_NOT_ALLOWED", "수령을 확인할 수 없는 송금입니다.")
+                    invalidPaths.map { it.statusCode() to body(it)["code"] } shouldBe List(3) { 400 to "COMMON_INVALID_REQUEST" }
+                    jdbc.queryForObject("SELECT received_at FROM transfer WHERE id = ?", Timestamp::class.java, transferId) shouldBe null
+                }
+            }
+        }
+
+        context("GET /api/v1/trips/{tripId}/settlements/{settlementId}") {
+            test("발행한 정산을 조회하면 200과 확정 응답과 같은 형식의 총액, 정산서 조회 대상과 송금 관계를 받는다") {
+                // given
+                val trip = createTrip()
+                val guestId = addTripMember(trip.tripId, null, "서연", "MEMBER", "GUEST")
+                val settlementId = insertPublishedSettlement(trip, "IN_PROGRESS", "SINGLE_CURRENCY", PUBLISHED_AT)
+                includeInSettlement(
+                    trip,
+                    settlementId,
+                    insertExpenseWithShares(trip, "KRW", 12000, 12000, trip.adminId, listOf(Share(guestId, 12000, 12000))),
+                )
+                val transferId = insertTransfer(trip, settlementId, guestId, trip.adminId, "KRW", 12000)
+
+                // when
+                val response = getPath("/api/v1/trips/${trip.tripId}/settlements/$settlementId", accessToken(trip.adminMemberId))
+
+                // then
+                assertSoftly {
+                    response.statusCode() shouldBe 200
+                    body(response) shouldBe
+                        mapOf(
+                            "data" to
+                                mapOf(
+                                    "settlementId" to settlementId.toString(),
+                                    "tripId" to trip.tripId.toString(),
+                                    "status" to "IN_PROGRESS",
+                                    "settlementMethod" to "KRW_UNIFIED",
+                                    "expenseCount" to 1,
+                                    "createdAt" to PUBLISHED_AT.toString(),
+                                    "totals" to listOf(mapOf("currency" to "KRW", "amount" to "12000.00")),
+                                    "tripMemberIds" to listOf(trip.adminId.toString(), guestId.toString()),
+                                    "transfers" to
+                                        listOf(
+                                            mapOf(
+                                                "transferId" to transferId.toString(),
+                                                "senderTripMemberId" to guestId.toString(),
+                                                "receiverTripMemberId" to trip.adminId.toString(),
+                                                "currency" to "KRW",
+                                                "amount" to "12000.00",
+                                                "receivedAt" to null,
+                                                "isReceivable" to true,
+                                            ),
+                                        ),
+                                ),
+                        )
+                }
+            }
+
+            test("발행 전 준비인 정산을 조회하면 404 COMMON_NOT_FOUND를 반환한다") {
+                // given
+                val trip = createTrip()
+                val draftId = insertPublishedSettlement(trip, "DRAFT", null, null)
+
+                // when
+                val response = getPath("/api/v1/trips/${trip.tripId}/settlements/$draftId", accessToken(trip.adminMemberId))
+
+                // then
+                assertSoftly {
+                    response.statusCode() shouldBe 404
+                    body(response) shouldBe errorBody("COMMON_NOT_FOUND", "요청한 리소스를 찾을 수 없습니다.")
+                }
+            }
+        }
+
+        context("GET /api/v1/trips/{tripId}/settlements/{settlementId}/statements/{tripMemberId}") {
+            test("참여자의 정산서를 조회하면 200과 여행 이름, 참여자 이름, 잔액, 송금 관계와 소수점 2자리 금액의 결제 상세를 받는다") {
+                // given
+                val trip = createTrip()
+                val guestId = addTripMember(trip.tripId, null, "서연", "MEMBER", "GUEST")
+                val settlementId = insertPublishedSettlement(trip, "IN_PROGRESS", "BY_CURRENCY", PUBLISHED_AT)
+                val expenseId = insertExpenseWithShares(trip, "USD", 1000, 14000, trip.adminId, listOf(Share(guestId, 1000, 14000)))
+                includeInSettlement(trip, settlementId, expenseId)
+                val transferId = insertTransfer(trip, settlementId, guestId, trip.adminId, "USD", 1000)
+
+                // when
+                val response =
+                    getPath("/api/v1/trips/${trip.tripId}/settlements/$settlementId/statements/$guestId", accessToken(trip.adminMemberId))
+
+                // then
+                assertSoftly {
+                    response.statusCode() shouldBe 200
+                    body(response) shouldBe
+                        mapOf(
+                            "data" to
+                                mapOf(
+                                    "settlementId" to settlementId.toString(),
+                                    "tripId" to trip.tripId.toString(),
+                                    "tripName" to "도쿄 여행",
+                                    "status" to "IN_PROGRESS",
+                                    "settlementMethod" to "BY_CURRENCY",
+                                    "expenseCount" to 1,
+                                    "createdAt" to PUBLISHED_AT.toString(),
+                                    "totals" to listOf(mapOf("currency" to "USD", "amount" to "10.00")),
+                                    "tripMemberId" to guestId.toString(),
+                                    "participants" to
+                                        listOf(
+                                            mapOf(
+                                                "tripMemberId" to trip.adminId.toString(),
+                                                "tripNickname" to "민지",
+                                                "participantStatus" to "MEMBER",
+                                            ),
+                                            mapOf(
+                                                "tripMemberId" to guestId.toString(),
+                                                "tripNickname" to "서연",
+                                                "participantStatus" to "GUEST",
+                                            ),
+                                        ),
+                                    "balances" to listOf(balance(guestId.toString(), "USD", "0.00", "10.00", "-10.00")),
+                                    "transfers" to
+                                        listOf(
+                                            mapOf(
+                                                "transferId" to transferId.toString(),
+                                                "senderTripMemberId" to guestId.toString(),
+                                                "receiverTripMemberId" to trip.adminId.toString(),
+                                                "currency" to "USD",
+                                                "amount" to "10.00",
+                                                "receivedAt" to null,
+                                                "isReceivable" to true,
+                                            ),
+                                        ),
+                                    "expenses" to
+                                        listOf(
+                                            mapOf(
+                                                "expenseId" to expenseId.toString(),
+                                                "name" to "식사",
+                                                "paidDate" to "2026-11-05",
+                                                "paymentMethod" to "CARD",
+                                                "currency" to "USD",
+                                                "exchangeRate" to "1.00",
+                                                "amount" to "10.00",
+                                                "shareAmount" to "10.00",
+                                                "amountKrw" to "14000.00",
+                                                "shareAmountKrw" to "14000.00",
+                                            ),
+                                        ),
+                                ),
+                        )
+                }
+            }
+
+            test("결제자나 부담자가 아닌 참여자의 정산서를 요청하면 404 COMMON_NOT_FOUND를 반환한다") {
+                // given
+                val trip = createTrip()
+                val guestId = addTripMember(trip.tripId, null, "서연", "MEMBER", "GUEST")
+                val settlementId = insertPublishedSettlement(trip, "IN_PROGRESS", "SINGLE_CURRENCY", PUBLISHED_AT)
+                includeInSettlement(
+                    trip,
+                    settlementId,
+                    insertExpenseWithShares(trip, "KRW", 12000, 12000, trip.adminId, listOf(Share(trip.adminId, 12000, 12000))),
+                )
+
+                // when
+                val response =
+                    getPath("/api/v1/trips/${trip.tripId}/settlements/$settlementId/statements/$guestId", accessToken(trip.adminMemberId))
+
+                // then
+                assertSoftly {
+                    response.statusCode() shouldBe 404
+                    body(response) shouldBe errorBody("COMMON_NOT_FOUND", "요청한 리소스를 찾을 수 없습니다.")
+                }
+            }
+        }
     }
+
+    private fun receiptPath(
+        tripId: Long,
+        settlementId: Long,
+        transferId: Long,
+    ): String = "/api/v1/trips/$tripId/settlements/$settlementId/transfers/$transferId/receipt-confirmation"
+
+    /** 발행한 정산을 [status]로 넣습니다. */
+    private fun insertPublishedSettlement(
+        tripId: Long,
+        status: String,
+    ): Long =
+        checkNotNull(
+            jdbc.queryForObject(
+                "INSERT INTO settlement (trip_id, status, settlement_method, created_at, updated_at) " +
+                    "VALUES (?, ?::settlement_status, 'BY_CURRENCY', now(), now()) RETURNING id",
+                Long::class.java,
+                tripId,
+                status,
+            ),
+        )
+
+    /** 원화 10,000원 송금 관계를 넣습니다. [receivedAt]을 주면 그 시각에 수령을 확인한 송금입니다. */
+    private fun insertTransfer(
+        tripId: Long,
+        settlementId: Long,
+        senderTripMemberId: Long,
+        receiverTripMemberId: Long,
+        receivedAt: Instant? = null,
+    ): Long =
+        checkNotNull(
+            jdbc.queryForObject(
+                "INSERT INTO transfer (settlement_id, trip_id, sender_trip_member_id, receiver_trip_member_id, currency, amount, " +
+                    "received_at, created_at, updated_at) VALUES (?, ?, ?, ?, 'KRW', 10000, ?, now(), now()) RETURNING id",
+                Long::class.java,
+                settlementId,
+                tripId,
+                senderTripMemberId,
+                receiverTripMemberId,
+                receivedAt?.let { Timestamp.from(it) },
+            ),
+        )
+
+    /** 발행 시각이 [createdAt]인 정산을 넣습니다. 상태가 `DRAFT`이면 발행 시각과 정산 방식을 비웁니다. */
+    private fun insertPublishedSettlement(
+        trip: TripFixture,
+        status: String,
+        settlementMethod: String?,
+        createdAt: Instant?,
+    ): Long =
+        checkNotNull(
+            jdbc.queryForObject(
+                "INSERT INTO settlement (trip_id, status, settlement_method, settlement_currency, preparation_lock_owner_trip_member_id, " +
+                    "created_at, updated_at) VALUES (?, ?::settlement_status, ?::settlement_method, ?, ?, ?, now()) RETURNING id",
+                Long::class.java,
+                trip.tripId,
+                status,
+                settlementMethod,
+                if (settlementMethod == "SINGLE_CURRENCY") "KRW" else null,
+                trip.adminId,
+                createdAt?.let { Timestamp.from(it) },
+            ),
+        )
+
+    /** 확정할 때처럼 지출과 부담액을 스냅샷으로 복사해 정산에 포함합니다. */
+    private fun includeInSettlement(
+        trip: TripFixture,
+        settlementId: Long,
+        expenseId: Long,
+    ) {
+        jdbc.update(
+            "INSERT INTO settlement_expense (settlement_id, trip_id, expense_id, name, paid_date, payment_method, " +
+                "payer_trip_member_id, currency, amount, exchange_rate, krw_amount, created_at, updated_at) " +
+                "SELECT ?, trip_id, id, name, paid_date, payment_method, payer_trip_member_id, currency, amount, exchange_rate, " +
+                "krw_amount, now(), now() FROM expense WHERE id = ? AND trip_id = ?",
+            settlementId,
+            expenseId,
+            trip.tripId,
+        )
+        jdbc.update(
+            "INSERT INTO settlement_expense_share (settlement_expense_id, trip_member_id, amount, krw_amount) " +
+                "SELECT se.id, sa.trip_member_id, sa.amount, sa.krw_amount FROM settlement_expense se " +
+                "JOIN expense_share_amount sa ON sa.expense_id = se.expense_id WHERE se.settlement_id = ? AND se.expense_id = ?",
+            settlementId,
+            expenseId,
+        )
+    }
+
+    /** 수령 확인 전인 송금 관계를 넣습니다. 금액은 통화의 최소 단위 정수입니다. */
+    private fun insertTransfer(
+        trip: TripFixture,
+        settlementId: Long,
+        sender: Long,
+        receiver: Long,
+        currency: String,
+        amount: Long,
+    ): Long =
+        checkNotNull(
+            jdbc.queryForObject(
+                "INSERT INTO transfer (settlement_id, trip_id, sender_trip_member_id, receiver_trip_member_id, currency, amount, " +
+                    "created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, now(), now()) RETURNING id",
+                Long::class.java,
+                settlementId,
+                trip.tripId,
+                sender,
+                receiver,
+                currency,
+                amount,
+            ),
+        )
+
+    private fun getPath(
+        path: String,
+        token: String,
+    ): HttpResponse<String> = send("GET", path, token, null)
 
     /** [tripId]의 송금 관계 ID를 저장한 순서대로 문자열로 읽습니다. */
     private fun findTransferIds(tripId: Long): List<String> =
@@ -1290,4 +1713,8 @@ class SettlementControllerTest : IntegrationTestSupport() {
         val adminMemberId: Long,
         val adminId: Long,
     )
+
+    companion object {
+        private val PUBLISHED_AT: Instant = Instant.parse("2026-11-08T01:00:00Z")
+    }
 }

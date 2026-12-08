@@ -30,6 +30,10 @@ class SettlementRepositoryAdapterTest : IntegrationTestSupport() {
         afterEach {
             tripIds.forEach { id ->
                 jdbc.update("DELETE FROM transfer WHERE trip_id = ?", id)
+                jdbc.update(
+                    "DELETE FROM settlement_expense_share WHERE settlement_expense_id IN (SELECT id FROM settlement_expense WHERE trip_id = ?)",
+                    id,
+                )
                 jdbc.update("DELETE FROM settlement_expense WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM expense WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM settlement WHERE trip_id = ?", id)
@@ -267,6 +271,7 @@ class SettlementRepositoryAdapterTest : IntegrationTestSupport() {
             val ownerTripMemberId = addGuest(tripId)
             val settlementId = insertSettlement(tripId, ownerTripMemberId, UUID.randomUUID(), Instant.parse("2026-11-05T03:15:00Z"))
             val expenseIds = (1..3).map { insertExpense(tripId, ownerTripMemberId) }
+            expenseIds.forEach { jdbc.update("UPDATE expense SET settlement_id = ? WHERE id = ?", settlementId, it) }
             val savedAt = Instant.parse("2026-11-05T03:08:00.123456Z")
 
             // when
