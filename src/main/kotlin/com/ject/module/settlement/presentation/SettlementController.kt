@@ -12,6 +12,7 @@ import com.ject.module.settlement.presentation.request.ListTripSettlementsReques
 import com.ject.module.settlement.presentation.request.PreviewSettlementRequest
 import com.ject.module.settlement.presentation.request.StartSettlementPreparationRequest
 import com.ject.module.settlement.presentation.response.ReceiptConfirmationResponse
+import com.ject.module.settlement.presentation.response.SettlementCancellationResponse
 import com.ject.module.settlement.presentation.response.SettlementDetailResponse
 import com.ject.module.settlement.presentation.response.SettlementLockExpiryResponse
 import com.ject.module.settlement.presentation.response.SettlementPreparationResponse
@@ -20,6 +21,7 @@ import com.ject.module.settlement.presentation.response.SettlementPreviewRespons
 import com.ject.module.settlement.presentation.response.SettlementStatementResponse
 import com.ject.module.settlement.presentation.response.SettlementSummaryResponse
 import com.ject.module.settlement.usecase.CancelSettlementPreparationUseCase
+import com.ject.module.settlement.usecase.CancelSettlementUseCase
 import com.ject.module.settlement.usecase.ConfirmSettlementUseCase
 import com.ject.module.settlement.usecase.ExtendSettlementPreparationLockUseCase
 import com.ject.module.settlement.usecase.GetSettlementDetailUseCase
@@ -58,6 +60,7 @@ class SettlementController(
     private val previewSettlementUseCase: PreviewSettlementUseCase,
     private val confirmSettlementUseCase: ConfirmSettlementUseCase,
     private val receiveTransferUseCase: ReceiveTransferUseCase,
+    private val cancelSettlementUseCase: CancelSettlementUseCase,
     private val listTripSettlementsUseCase: ListTripSettlementsUseCase,
     private val getSettlementDetailUseCase: GetSettlementDetailUseCase,
     private val getSettlementStatementUseCase: GetSettlementStatementUseCase,
@@ -434,6 +437,24 @@ class SettlementController(
                                 isReceivable = it.isReceivable,
                             )
                         },
+                ),
+            ),
+        )
+    }
+
+    @PostMapping("/{settlementId}/cancel")
+    fun cancelSettlement(
+        @AuthenticationPrincipal accessToken: Jwt,
+        @PathVariable tripId: Long,
+        @PathVariable settlementId: Long,
+    ): ResponseEntity<ApiResponse<SettlementCancellationResponse>> {
+        val cancellation = cancelSettlementUseCase.cancel(memberId(accessToken), tripId, settlementId)
+
+        return ResponseEntity.ok(
+            ApiResponse(
+                SettlementCancellationResponse(
+                    settlementId = cancellation.settlementId.toString(),
+                    status = cancellation.status,
                 ),
             ),
         )

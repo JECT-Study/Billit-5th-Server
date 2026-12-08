@@ -1,5 +1,7 @@
 package com.ject.module.trip.infra.persistence
 
+import com.ject.global.error.BusinessException
+import com.ject.global.error.CommonErrorCode
 import com.ject.global.persistence.violatedUniqueConstraint
 import com.ject.module.trip.domain.IdempotentTripResult
 import com.ject.module.trip.domain.Trip
@@ -14,10 +16,12 @@ import com.ject.module.trip.domain.TripParticipantResult
 import com.ject.module.trip.domain.TripRepository
 import com.ject.module.trip.domain.TripScheduleStatus
 import com.ject.module.trip.domain.TripStatus
+import com.ject.module.trip.infra.TripConfirmationProperties
 import com.ject.module.trip.infra.persistence.jdsl.TripJdslRepository
 import com.ject.module.trip.infra.persistence.jpa.TripJpaRepository
 import com.ject.module.trip.infra.persistence.jpa.TripMemberJpaRepository
 import org.springframework.dao.DataIntegrityViolationException
+import org.springframework.dao.PessimisticLockingFailureException
 import org.springframework.stereotype.Repository
 import java.time.LocalDate
 import java.util.UUID
@@ -27,6 +31,7 @@ class TripRepositoryAdapter(
     private val tripJpaRepository: TripJpaRepository,
     private val tripMemberJpaRepository: TripMemberJpaRepository,
     private val tripJdslRepository: TripJdslRepository,
+    private val tripConfirmationProperties: TripConfirmationProperties,
 ) : TripRepository {
     override fun saveTrip(trip: Trip): Long =
         try {
@@ -90,6 +95,20 @@ class TripRepositoryAdapter(
         }
 
     override fun findTripForUpdate(tripId: Long): Trip? = tripJpaRepository.findByIdAndDeletedAtIsNullForUpdate(tripId)
+
+    override fun findTripForConfirmation(tripId: Long): Trip? {
+        val previousLockTimeout = tripJpaRepository.findLockTimeout()
+        tripJpaRepository.setLocalLockTimeout("${tripConfirmationProperties.lockTimeout.toMillis()}ms")
+        val trip =
+            try {
+                tripJpaRepository.findByIdAndDeletedAtIsNullForUpdate(tripId)
+            } catch (exception: PessimisticLockingFailureException) {
+                throw BusinessException(CommonErrorCode.SERVICE_UNAVAILABLE, exception)
+            }
+        // 확정 트랜잭션의 다른 잠금 대기에는 상한을 두지 않습니다.
+        tripJpaRepository.setLocalLockTimeout(previousLockTimeout)
+        return trip
+    }
 
     override fun deleteTripMember(tripMember: TripMember) {
         tripMemberJpaRepository.delete(tripMember)

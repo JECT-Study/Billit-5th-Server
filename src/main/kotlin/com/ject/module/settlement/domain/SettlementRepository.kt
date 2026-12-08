@@ -132,6 +132,21 @@ interface SettlementRepository {
         now: Instant,
     )
 
+    /** [settlementId]에 수령을 확인한 송금 관계가 하나라도 있는지 확인합니다. */
+    fun existsReceivedTransfer(settlementId: Long): Boolean
+
+    /**
+     * 정산중(`IN_PROGRESS`)인 정산을 `CANCELED`로 바꾸고 취소 시각과 수정 시각을 [now]로 기록합니다. 포함 지출 스냅샷과 송금 관계는 바꾸지 않습니다.
+     *
+     * 호출하는 쪽이 같은 트랜잭션에서 [findSettlementForUpdate]로 행을 잠그고 수령 확인이 없는지 확인한 뒤에만 부릅니다.
+     * 삭제되지 않은 `IN_PROGRESS`만 바꾸며, 바꾼 행이 없으면 [IllegalStateException]을 던져 지출 점유 해제까지 롤백하게 합니다.
+     * 실행 뒤 영속성 컨텍스트를 비우므로 이후 조회는 DB 값을 읽습니다.
+     */
+    fun cancelSettlement(
+        settlementId: Long,
+        now: Instant,
+    )
+
     /** 여행에 진행 중이거나 완료한 정산(`IN_PROGRESS`, `COMPLETED`)이 있는지 확인합니다. `CANCELED`와 `DRAFT`는 세지 않습니다. */
     fun existsActiveOrCompletedSettlement(tripId: Long): Boolean
 }

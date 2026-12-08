@@ -6,7 +6,7 @@ import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 
 @Configuration
-@EnableConfigurationProperties(TripInvitationProperties::class)
+@EnableConfigurationProperties(TripInvitationProperties::class, TripConfirmationProperties::class)
 class TripConfig {
     @Bean
     fun tripInvitationUrlCreator(properties: TripInvitationProperties): TripInvitationUrlCreator =

@@ -108,6 +108,8 @@ app:
   trip:
     invitation:
       base-url: https://billit.test/invitations
+    confirmation:
+      lock-timeout: 2s
   expense:
     receipt-recognition:
       provider: gemini
