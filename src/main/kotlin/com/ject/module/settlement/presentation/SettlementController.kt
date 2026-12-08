@@ -2,24 +2,34 @@ package com.ject.module.settlement.presentation
 
 import com.ject.global.error.BusinessException
 import com.ject.global.error.CommonErrorCode
+import com.ject.global.pagination.PageResponse
 import com.ject.global.response.ApiResponse
 import com.ject.module.settlement.domain.SettlementMethod
 import com.ject.module.settlement.domain.SettlementStatus
 import com.ject.module.settlement.domain.StartSettlementPreparationCommand
 import com.ject.module.settlement.presentation.request.ConfirmSettlementRequest
+import com.ject.module.settlement.presentation.request.ListTripSettlementsRequest
 import com.ject.module.settlement.presentation.request.PreviewSettlementRequest
 import com.ject.module.settlement.presentation.request.StartSettlementPreparationRequest
+import com.ject.module.settlement.presentation.response.ReceiptConfirmationResponse
 import com.ject.module.settlement.presentation.response.SettlementDetailResponse
 import com.ject.module.settlement.presentation.response.SettlementLockExpiryResponse
 import com.ject.module.settlement.presentation.response.SettlementPreparationResponse
 import com.ject.module.settlement.presentation.response.SettlementPreparationViewResponse
 import com.ject.module.settlement.presentation.response.SettlementPreviewResponse
+import com.ject.module.settlement.presentation.response.SettlementStatementResponse
+import com.ject.module.settlement.presentation.response.SettlementSummaryResponse
 import com.ject.module.settlement.usecase.CancelSettlementPreparationUseCase
 import com.ject.module.settlement.usecase.ConfirmSettlementUseCase
 import com.ject.module.settlement.usecase.ExtendSettlementPreparationLockUseCase
+import com.ject.module.settlement.usecase.GetSettlementDetailUseCase
 import com.ject.module.settlement.usecase.GetSettlementPreparationUseCase
+import com.ject.module.settlement.usecase.GetSettlementStatementUseCase
+import com.ject.module.settlement.usecase.ListTripSettlementsUseCase
 import com.ject.module.settlement.usecase.PreviewSettlementUseCase
+import com.ject.module.settlement.usecase.ReceiveTransferUseCase
 import com.ject.module.settlement.usecase.StartSettlementPreparationUseCase
+import jakarta.validation.Valid
 import jakarta.validation.constraints.Pattern
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
@@ -47,7 +57,168 @@ class SettlementController(
     private val cancelSettlementPreparationUseCase: CancelSettlementPreparationUseCase,
     private val previewSettlementUseCase: PreviewSettlementUseCase,
     private val confirmSettlementUseCase: ConfirmSettlementUseCase,
+    private val receiveTransferUseCase: ReceiveTransferUseCase,
+    private val listTripSettlementsUseCase: ListTripSettlementsUseCase,
+    private val getSettlementDetailUseCase: GetSettlementDetailUseCase,
+    private val getSettlementStatementUseCase: GetSettlementStatementUseCase,
 ) {
+    /** 상태 필터는 발행한 정산의 상태만 받으므로 `DRAFT`는 400으로 거절합니다. */
+    @GetMapping
+    fun listTripSettlements(
+        @AuthenticationPrincipal accessToken: Jwt,
+        @PathVariable tripId: Long,
+        @Valid request: ListTripSettlementsRequest,
+    ): ResponseEntity<PageResponse<SettlementSummaryResponse>> {
+        if (request.status == SettlementStatus.DRAFT) {
+            throw BusinessException(CommonErrorCode.INVALID_REQUEST)
+        }
+        val result = listTripSettlementsUseCase.list(memberId(accessToken), tripId, request.status, request.page, request.size)
+
+        return ResponseEntity.ok(
+            PageResponse.from(
+                data =
+                    result.items.map { item ->
+                        SettlementSummaryResponse(
+                            settlementId = item.settlementId.toString(),
+                            tripId = item.tripId.toString(),
+                            status = item.status,
+                            settlementMethod = methodType(item.settlementMethod),
+                            expenseCount = item.expenseCount,
+                            createdAt = item.createdAt,
+                            totals =
+                                item.totals.map {
+                                    SettlementSummaryResponse.CurrencyTotal(
+                                        currency = it.currency,
+                                        amount = amount(it.amount),
+                                    )
+                                },
+                            mySendTotals =
+                                item.mySendTotals.map {
+                                    SettlementSummaryResponse.CurrencyTotal(currency = it.currency, amount = amount(it.amount))
+                                },
+                        )
+                    },
+                page = request.page,
+                size = request.size,
+                totalElements = result.totalElements,
+                hasNext = result.hasNext,
+            ),
+        )
+    }
+
+    @GetMapping("/{settlementId}")
+    fun getSettlement(
+        @AuthenticationPrincipal accessToken: Jwt,
+        @PathVariable tripId: Long,
+        @PathVariable settlementId: Long,
+    ): ResponseEntity<ApiResponse<SettlementDetailResponse>> {
+        val settlement = getSettlementDetailUseCase.get(memberId(accessToken), tripId, settlementId)
+
+        return ResponseEntity.ok(
+            ApiResponse(
+                SettlementDetailResponse(
+                    settlementId = settlement.settlementId.toString(),
+                    tripId = settlement.tripId.toString(),
+                    status = settlement.status,
+                    settlementMethod = methodType(settlement.settlementMethod),
+                    expenseCount = settlement.expenseCount,
+                    createdAt = settlement.createdAt,
+                    totals =
+                        settlement.totals.map {
+                            SettlementDetailResponse.Total(currency = it.currency, amount = amount(it.amount))
+                        },
+                    tripMemberIds = settlement.tripMemberIds.map { it.toString() },
+                    transfers =
+                        settlement.transfers.map {
+                            SettlementDetailResponse.Transfer(
+                                transferId = it.transferId.toString(),
+                                senderTripMemberId = it.senderTripMemberId.toString(),
+                                receiverTripMemberId = it.receiverTripMemberId.toString(),
+                                currency = it.currency,
+                                amount = amount(it.amount),
+                                receivedAt = it.receivedAt,
+                                isReceivable = it.isReceivable,
+                            )
+                        },
+                ),
+            ),
+        )
+    }
+
+    @GetMapping("/{settlementId}/statements/{tripMemberId}")
+    fun getSettlementStatement(
+        @AuthenticationPrincipal accessToken: Jwt,
+        @PathVariable tripId: Long,
+        @PathVariable settlementId: Long,
+        @PathVariable tripMemberId: Long,
+    ): ResponseEntity<ApiResponse<SettlementStatementResponse>> {
+        val statement = getSettlementStatementUseCase.get(memberId(accessToken), tripId, settlementId, tripMemberId)
+
+        return ResponseEntity.ok(
+            ApiResponse(
+                SettlementStatementResponse(
+                    settlementId = statement.settlementId.toString(),
+                    tripId = statement.tripId.toString(),
+                    tripName = statement.tripName,
+                    status = statement.status,
+                    settlementMethod = methodType(statement.settlementMethod),
+                    expenseCount = statement.expenseCount,
+                    createdAt = statement.createdAt,
+                    totals =
+                        statement.totals.map {
+                            SettlementDetailResponse.Total(currency = it.currency, amount = amount(it.amount))
+                        },
+                    tripMemberId = statement.tripMemberId.toString(),
+                    participants =
+                        statement.participants.map {
+                            SettlementStatementResponse.Participant(
+                                tripMemberId = it.tripMemberId.toString(),
+                                tripNickname = it.tripNickname,
+                                participantStatus = it.participantStatus,
+                            )
+                        },
+                    balances =
+                        statement.balances.map {
+                            SettlementStatementResponse.Balance(
+                                tripMemberId = statement.tripMemberId.toString(),
+                                currency = it.currency,
+                                paidAmount = amount(it.paidAmount),
+                                shareAmount = amount(it.shareAmount),
+                                balance = amount(it.balance),
+                            )
+                        },
+                    transfers =
+                        statement.transfers.map {
+                            SettlementDetailResponse.Transfer(
+                                transferId = it.transferId.toString(),
+                                senderTripMemberId = it.senderTripMemberId.toString(),
+                                receiverTripMemberId = it.receiverTripMemberId.toString(),
+                                currency = it.currency,
+                                amount = amount(it.amount),
+                                receivedAt = it.receivedAt,
+                                isReceivable = it.isReceivable,
+                            )
+                        },
+                    expenses =
+                        statement.expenses.map {
+                            SettlementStatementResponse.Expense(
+                                expenseId = it.expenseId.toString(),
+                                name = it.name,
+                                paidDate = it.paidDate,
+                                paymentMethod = it.paymentMethod,
+                                currency = it.currency,
+                                exchangeRate = amount(it.exchangeRate),
+                                amount = amount(it.amount),
+                                shareAmount = amount(it.shareAmount),
+                                amountKrw = amount(it.amountKrw),
+                                shareAmountKrw = amount(it.shareAmountKrw),
+                            )
+                        },
+                ),
+            ),
+        )
+    }
+
     /** `Location`은 같은 정산 준비의 조회 주소입니다. */
     @PostMapping
     fun startSettlementPreparation(
@@ -263,6 +434,27 @@ class SettlementController(
                                 isReceivable = it.isReceivable,
                             )
                         },
+                ),
+            ),
+        )
+    }
+
+    @PostMapping("/{settlementId}/transfers/{transferId}/receipt-confirmation")
+    fun confirmTransferReceipt(
+        @AuthenticationPrincipal accessToken: Jwt,
+        @PathVariable tripId: Long,
+        @PathVariable settlementId: Long,
+        @PathVariable transferId: Long,
+    ): ResponseEntity<ApiResponse<ReceiptConfirmationResponse>> {
+        val receipt = receiveTransferUseCase.receive(memberId(accessToken), tripId, settlementId, transferId)
+
+        return ResponseEntity.ok(
+            ApiResponse(
+                ReceiptConfirmationResponse(
+                    transferId = receipt.transferId.toString(),
+                    receivedAt = receipt.receivedAt,
+                    settlementId = receipt.settlementId.toString(),
+                    status = receipt.status,
                 ),
             ),
         )
