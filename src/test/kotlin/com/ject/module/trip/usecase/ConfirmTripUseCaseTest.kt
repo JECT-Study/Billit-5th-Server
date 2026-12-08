@@ -1,21 +1,32 @@
 package com.ject.module.trip.usecase
 
 import com.ject.global.error.BusinessException
+import com.ject.global.error.CommonErrorCode
 import com.ject.module.trip.domain.TripConfirmationResult
 import com.ject.module.trip.domain.TripErrorCode
+import com.ject.module.trip.domain.TripRepository
 import com.ject.module.trip.domain.TripStatus
 import com.ject.module.trip.domain.UpdateTripCommand
+import com.ject.module.trip.infra.persistence.jpa.TripJpaRepository
 import com.ject.support.IntegrationTestSupport
 import io.kotest.assertions.assertSoftly
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldBeIn
+import io.kotest.matchers.comparables.shouldBeGreaterThanOrEqualTo
 import io.kotest.matchers.ints.shouldBeLessThanOrEqual
 import io.kotest.matchers.shouldBe
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.support.TransactionTemplate
+import java.time.Duration
+import java.time.Instant
 import java.util.UUID
+import java.util.concurrent.Callable
 import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import javax.sql.DataSource
 
 /** 확정, 총인원 변경과 인원이 바뀌는 요청이 동시에 들어올 때 여행 행 잠금으로 정원과 확정 조건을 지키는지 실제 PostgreSQL에서 확인합니다. */
 class ConfirmTripUseCaseTest : IntegrationTestSupport() {
@@ -30,6 +41,18 @@ class ConfirmTripUseCaseTest : IntegrationTestSupport() {
 
     @Autowired
     private lateinit var joinTripUseCase: JoinTripUseCase
+
+    @Autowired
+    private lateinit var tripRepository: TripRepository
+
+    @Autowired
+    private lateinit var tripJpaRepository: TripJpaRepository
+
+    @Autowired
+    private lateinit var transactionManager: PlatformTransactionManager
+
+    @Autowired
+    private lateinit var dataSource: DataSource
 
     private val memberIds = mutableListOf<Long>()
     private val tripIds = mutableListOf<Long>()
@@ -103,6 +126,80 @@ class ConfirmTripUseCaseTest : IntegrationTestSupport() {
                     listOf(TripErrorCode.CAPACITY_FULL, TripErrorCode.CAPACITY_CHANGE_NOT_ALLOWED)
                 countRegisteredMembers(trip.id) shouldBeLessThanOrEqual findMemberCapacity(trip.id)
             }
+        }
+        test("다른 요청이 여행 행을 잠금 대기 상한보다 오래 잠그고 있으면 확정은 여행을 바꾸지 않고 503 COMMON_SERVICE_UNAVAILABLE로 거절한다") {
+            // given
+            val trip = createTrip(memberCapacity = 2, registeredGuests = 1)
+            val executor = Executors.newSingleThreadExecutor()
+
+            // when
+            val startedAt = Instant.now()
+            val failure =
+                try {
+                    dataSource.connection.use { connection ->
+                        connection.autoCommit = false
+                        connection.createStatement().use { it.execute("SELECT id FROM trip WHERE id = ${trip.id} FOR UPDATE") }
+                        val future = executor.submit(Callable { confirmTripUseCase.confirm(trip.adminMemberId, trip.id) })
+                        val exception = shouldThrow<ExecutionException> { future.get(20, TimeUnit.SECONDS) }
+                        connection.rollback()
+                        exception.cause as BusinessException
+                    }
+                } finally {
+                    executor.shutdownNow()
+                }
+            val waited = Duration.between(startedAt, Instant.now())
+
+            // then
+            assertSoftly {
+                failure.errorCode shouldBe CommonErrorCode.SERVICE_UNAVAILABLE
+                waited shouldBeGreaterThanOrEqualTo Duration.ofSeconds(2)
+                findStatus(trip.id) shouldBe "UNCONFIRMED"
+            }
+        }
+
+        test("다른 요청이 잠금 대기 상한 안에 여행 행 잠금을 풀면 확정은 기다렸다가 여행을 확정한다") {
+            // given
+            val trip = createTrip(memberCapacity = 2, registeredGuests = 1)
+            val executor = Executors.newSingleThreadExecutor()
+
+            // when
+            val result =
+                try {
+                    dataSource.connection.use { connection ->
+                        connection.autoCommit = false
+                        connection.createStatement().use { it.execute("SELECT id FROM trip WHERE id = ${trip.id} FOR UPDATE") }
+                        val future = executor.submit(Callable { confirmTripUseCase.confirm(trip.adminMemberId, trip.id) })
+                        awaitLockWaiters(connection)
+                        connection.commit()
+                        future.get(20, TimeUnit.SECONDS)
+                    }
+                } finally {
+                    executor.shutdownNow()
+                }
+
+            // then
+            assertSoftly {
+                result.status shouldBe TripStatus.CONFIRMED
+                findStatus(trip.id) shouldBe "CONFIRMED"
+            }
+        }
+
+        test("확정용 여행 조회가 잠금을 얻으면 같은 트랜잭션의 lock_timeout을 조회 전 값으로 돌려놓는다") {
+            // given
+            val trip = createTrip(memberCapacity = 2, registeredGuests = 1)
+
+            // when
+            val (before, after) =
+                checkNotNull(
+                    TransactionTemplate(transactionManager).execute {
+                        val before = tripJpaRepository.findLockTimeout()
+                        tripRepository.findTripForConfirmation(trip.id)
+                        before to tripJpaRepository.findLockTimeout()
+                    },
+                )
+
+            // then
+            after shouldBe before
         }
     }
 

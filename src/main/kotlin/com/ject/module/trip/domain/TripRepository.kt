@@ -84,6 +84,14 @@ interface TripRepository {
      */
     fun findTripForUpdate(tripId: Long): Trip?
 
+    /**
+     * 여행 확정에 쓰는 [findTripForUpdate]입니다. 여행 행 잠금을 기다리는 시간에 설정한 상한을 둡니다.
+     *
+     * 실패: 상한 안에 잠금을 얻지 못하면 여행을 바꾸지 않고 `503 COMMON_SERVICE_UNAVAILABLE` [com.ject.global.error.BusinessException]을 던집니다. 다시 시도하지 않습니다.
+     * 트랜잭션: 호출하는 쪽의 트랜잭션이 필요하며, 실패하면 그 트랜잭션은 더 쓸 수 없으므로 예외를 전파해 롤백합니다.
+     */
+    fun findTripForConfirmation(tripId: Long): Trip?
+
     /** 여행 참여자 행을 지웁니다. 비로그인 참여자 삭제에만 씁니다. 트랜잭션은 호출하는 쪽이 엽니다. */
     fun deleteTripMember(tripMember: TripMember)
 
