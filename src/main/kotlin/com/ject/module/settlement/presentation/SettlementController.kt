@@ -9,6 +9,7 @@ import com.ject.module.settlement.domain.StartSettlementPreparationCommand
 import com.ject.module.settlement.presentation.request.ConfirmSettlementRequest
 import com.ject.module.settlement.presentation.request.PreviewSettlementRequest
 import com.ject.module.settlement.presentation.request.StartSettlementPreparationRequest
+import com.ject.module.settlement.presentation.response.ReceiptConfirmationResponse
 import com.ject.module.settlement.presentation.response.SettlementDetailResponse
 import com.ject.module.settlement.presentation.response.SettlementLockExpiryResponse
 import com.ject.module.settlement.presentation.response.SettlementPreparationResponse
@@ -22,6 +23,7 @@ import com.ject.module.settlement.usecase.GetSettlementDetailUseCase
 import com.ject.module.settlement.usecase.GetSettlementPreparationUseCase
 import com.ject.module.settlement.usecase.GetSettlementStatementUseCase
 import com.ject.module.settlement.usecase.PreviewSettlementUseCase
+import com.ject.module.settlement.usecase.ReceiveTransferUseCase
 import com.ject.module.settlement.usecase.StartSettlementPreparationUseCase
 import jakarta.validation.constraints.Pattern
 import org.springframework.http.ResponseEntity
@@ -50,6 +52,7 @@ class SettlementController(
     private val cancelSettlementPreparationUseCase: CancelSettlementPreparationUseCase,
     private val previewSettlementUseCase: PreviewSettlementUseCase,
     private val confirmSettlementUseCase: ConfirmSettlementUseCase,
+    private val receiveTransferUseCase: ReceiveTransferUseCase,
     private val getSettlementDetailUseCase: GetSettlementDetailUseCase,
     private val getSettlementStatementUseCase: GetSettlementStatementUseCase,
 ) {
@@ -381,6 +384,27 @@ class SettlementController(
                                 isReceivable = it.isReceivable,
                             )
                         },
+                ),
+            ),
+        )
+    }
+
+    @PostMapping("/{settlementId}/transfers/{transferId}/receipt-confirmation")
+    fun confirmTransferReceipt(
+        @AuthenticationPrincipal accessToken: Jwt,
+        @PathVariable tripId: Long,
+        @PathVariable settlementId: Long,
+        @PathVariable transferId: Long,
+    ): ResponseEntity<ApiResponse<ReceiptConfirmationResponse>> {
+        val receipt = receiveTransferUseCase.receive(memberId(accessToken), tripId, settlementId, transferId)
+
+        return ResponseEntity.ok(
+            ApiResponse(
+                ReceiptConfirmationResponse(
+                    transferId = receipt.transferId.toString(),
+                    receivedAt = receipt.receivedAt,
+                    settlementId = receipt.settlementId.toString(),
+                    status = receipt.status,
                 ),
             ),
         )

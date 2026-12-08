@@ -113,7 +113,7 @@ class GetTripDetailUseCaseTest : IntegrationTestSupport() {
                 )
         }
 
-        test("참여자별 누적 부담액은 결제 날짜가 여행 기간 밖인 지출과 외화 지출까지 저장한 원화 부담액을 모두 더하고, 나간 회원과 탈퇴 회원의 부담액도 담는다") {
+        test("참여자별 누적액은 결제 날짜가 여행 기간 밖인 지출과 외화 지출까지 저장한 원화 부담액을 모두 더하고, 나간 회원과 탈퇴 회원의 부담액도 담는다") {
             // given
             val adminId = createMember()
             val memberId = createMember()
@@ -164,7 +164,7 @@ class GetTripDetailUseCaseTest : IntegrationTestSupport() {
                 )
         }
 
-        test("삭제한 지출의 부담액은 참여자별 누적 부담액에서 빠진다") {
+        test("삭제한 지출의 부담액은 참여자별 누적액에서 빠진다") {
             // given
             val adminId = createMember()
             val memberId = createMember()

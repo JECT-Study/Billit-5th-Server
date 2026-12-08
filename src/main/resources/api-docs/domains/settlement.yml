@@ -922,6 +922,127 @@ paths:
                     code: SETTLEMENT_PREVIEW_MISMATCH
                     message: 정산 미리보기를 다시 확인해주세요.
                     errors: null
+  "/api/v1/trips/{tripId}/settlements/{settlementId}/transfers/{transferId}/receipt-confirmation":
+    parameters:
+    - "$ref": "./trip.yml#/components/parameters/TripId"
+    - "$ref": "./settlement.yml#/components/parameters/SettlementId"
+    - "$ref": "./settlement.yml#/components/parameters/TransferId"
+    post:
+      tags:
+      - Settlement
+      operationId: confirmTransferReceipt
+      summary: 송금 수령 확인
+      description: |
+        송금 관계의 수령인이 앱 밖에서 돈을 받은 뒤 그 송금 관계 하나의 수령을 확인합니다.
+
+        ### 요청 권한
+        이 여행에 참여 중인 로그인 참여자 중 그 송금 관계의 수령인만 요청할 수 있습니다. 여행 관리자와 송금인도 수령인이 아니면 요청할 수 없습니다.
+
+        ### 처리 조건
+        정산중(IN_PROGRESS)인 정산의 아직 수령을 확인하지 않은 송금 관계만 확인할 수 있습니다. 송금인이 탈퇴했어도 수령인은 확인할 수 있습니다.
+        수령 확인 시각을 기록하며, 정산은 수령을 확인할 수 있는 송금 관계가 남아 있으면 IN_PROGRESS로 남습니다.
+        수령인이 여행을 나갔거나 탈퇴한 송금 관계를 뺀 모든 송금 관계의 수령을 확인하면 정산은 COMPLETED로 바뀝니다.
+
+        ### 사용 시 주의
+        수령 확인은 되돌릴 수 없습니다. 같은 송금 관계를 다시 확인하면 SETTLEMENT_RECEIPT_NOT_ALLOWED를 반환하고 수령 확인 시각을 바꾸지 않습니다.
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: 송금 수령 확인 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                additionalProperties: false
+                properties:
+                  data:
+                    "$ref": "./settlement.yml#/components/schemas/ReceiptConfirmation"
+              examples:
+                success:
+                  summary: 확인할 송금 관계가 남아 정산중인 정산
+                  value:
+                    data:
+                      transferId: '31'
+                      receivedAt: '2026-11-05T03:00:00Z'
+                      settlementId: '21'
+                      status: IN_PROGRESS
+                completed:
+                  summary: 마지막 송금 관계를 확인해 완료한 정산
+                  value:
+                    data:
+                      transferId: '32'
+                      receivedAt: '2026-11-05T04:00:00Z'
+                      settlementId: '21'
+                      status: COMPLETED
+        '400':
+          description: |
+            tripId, settlementId나 transferId가 숫자 ID가 아닙니다.
+
+            **오류 코드:** `COMMON_INVALID_REQUEST`
+          content:
+            application/json:
+              schema:
+                "$ref": "../common/components.yml#/schemas/ErrorResponse"
+              examples:
+                COMMON_INVALID_REQUEST:
+                  summary: 경로 ID가 올바르지 않음
+                  value:
+                    code: COMMON_INVALID_REQUEST
+                    message: 요청이 올바르지 않습니다.
+                    errors: null
+        '401':
+          "$ref": "../common/components.yml#/responses/Unauthorized"
+        '403':
+          description: |
+            요청한 회원이 이 여행의 참여자가 아니거나 그 송금 관계의 수령인이 아닙니다.
+
+            **오류 코드:** `COMMON_FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                "$ref": "../common/components.yml#/schemas/ErrorResponse"
+              examples:
+                COMMON_FORBIDDEN:
+                  summary: 송금 관계의 수령인이 아님
+                  value:
+                    code: COMMON_FORBIDDEN
+                    message: 요청을 수행할 권한이 없습니다.
+                    errors: null
+        '404':
+          description: |
+            tripId에 해당하는 여행이 없거나 삭제됐거나, settlementId에 해당하는 정산이 없거나 이 여행의 정산이 아니거나, transferId에 해당하는 송금 관계가 없거나 이 정산의 송금 관계가 아닙니다.
+
+            **오류 코드:** `COMMON_NOT_FOUND`
+          content:
+            application/json:
+              schema:
+                "$ref": "../common/components.yml#/schemas/ErrorResponse"
+              examples:
+                COMMON_NOT_FOUND:
+                  summary: 여행, 정산이나 송금 관계가 없음
+                  value:
+                    code: COMMON_NOT_FOUND
+                    message: 요청한 리소스를 찾을 수 없습니다.
+                    errors: null
+        '409':
+          description: |
+            정산이 정산중(IN_PROGRESS)이 아니거나, 수령인이 여행을 나갔거나 탈퇴했거나, 이미 수령을 확인한 송금 관계입니다. 수령 확인 시각과 정산 상태를 바꾸지 않습니다.
+
+            **오류 코드:** `SETTLEMENT_RECEIPT_NOT_ALLOWED`
+          content:
+            application/json:
+              schema:
+                "$ref": "../common/components.yml#/schemas/ErrorResponse"
+              examples:
+                SETTLEMENT_RECEIPT_NOT_ALLOWED:
+                  summary: 수령을 확인할 수 없는 송금 관계
+                  value:
+                    code: SETTLEMENT_RECEIPT_NOT_ALLOWED
+                    message: 수령을 확인할 수 없는 송금입니다.
+                    errors: null
   "/api/v1/trips/{tripId}/settlements/{settlementId}":
     parameters:
     - "$ref": "./trip.yml#/components/parameters/TripId"
@@ -1182,6 +1303,13 @@ components:
       in: path
       required: true
       description: 정산 ID
+      schema:
+        "$ref": "../common/components.yml#/schemas/ResourceId"
+    TransferId:
+      name: transferId
+      in: path
+      required: true
+      description: 송금 관계 ID
       schema:
         "$ref": "../common/components.yml#/schemas/ResourceId"
     SettlementLockToken:
@@ -1694,6 +1822,33 @@ components:
         isReceivable:
           type: boolean
           description: 이 송금 관계의 수령을 확인할 수 있는지입니다. 수령인이 여행을 나갔거나 탈퇴했으면 false입니다. 요청한 회원이 수령을 확인할 권한이 있다는 뜻은 아닙니다.
+    ReceiptConfirmation:
+      type: object
+      description: 수령을 확인한 송금 관계와 그 뒤의 정산 상태입니다.
+      required:
+      - transferId
+      - receivedAt
+      - settlementId
+      - status
+      additionalProperties: false
+      properties:
+        transferId:
+          allOf:
+          - "$ref": "../common/components.yml#/schemas/ResourceId"
+          description: 수령을 확인한 송금 관계 ID입니다.
+        receivedAt:
+          type: string
+          format: date-time
+          description: 수령을 확인한 시각(UTC)입니다.
+          example: '2026-11-05T03:00:00Z'
+        settlementId:
+          "$ref": "../common/components.yml#/schemas/ResourceId"
+        status:
+          type: string
+          enum:
+          - IN_PROGRESS
+          - COMPLETED
+          description: 수령 확인 뒤의 정산 상태입니다. 수령을 확인할 수 있는 송금 관계가 남아 있으면 IN_PROGRESS, 모두 확인했으면 COMPLETED입니다.
     PublishedSettlementStatus:
       type: string
       enum:

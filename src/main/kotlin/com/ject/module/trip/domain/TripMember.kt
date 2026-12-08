@@ -26,7 +26,7 @@ class TripMember(
     @field:JdbcTypeCode(SqlTypes.NAMED_ENUM)
     @field:Column(name = "role", nullable = false)
     val role: TripMemberRole,
-    /** 초대 코드로 참여한 시각입니다. 여행 생성자와 비로그인 참여자처럼 초대 코드로 참여하지 않았으면 `null`입니다. */
+    /** 초대 코드로 참여한 시각입니다. 관리자와 비로그인 참여자처럼 초대 코드로 참여하지 않았으면 `null`입니다. */
     @field:Column(name = "joined_at", nullable = true)
     val joinedAt: Instant?,
     status: TripMemberStatus,
