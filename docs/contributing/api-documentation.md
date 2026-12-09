@@ -14,12 +14,12 @@
 
 새 도메인은 `domains/<업무>.yml`에 작성하고 루트의 `paths`에서 해당 Path Item을 참조합니다. 경로를 참조하는 JSON Pointer에서는 `/`를 `~1`로, `~`를 `~0`으로 이스케이프합니다. 공통 또는 다른 파일의 정의는 해당 YAML 기준 상대 경로와 JSON Pointer로 참조합니다.
 
-아래는 [재고 예제 명세](../../examples/inventory/api-docs/inventory.yml)를 실제 API에 적용할 때의 참조 예시입니다.
+아래는 루트 명세에서 [여행 명세](../../src/main/resources/api-docs/domains/trip.yml)의 경로를 참조하는 예시입니다.
 
 ```yaml
 paths:
-  '/api/v1/learning/stocks/{stockId}/reservations':
-    $ref: './domains/inventory.yml#/paths/~1api~1v1~1learning~1stocks~1{stockId}~1reservations'
+  '/api/v1/trips/{tripId}':
+    $ref: './domains/trip.yml#/paths/~1api~1v1~1trips~1{tripId}'
 ```
 
 도메인 전용 스키마는 소유 도메인 파일에 정의합니다. 공통으로 사용하는 정의만 `common/components.yml`에 둡니다. 전체 명세에서 component 이름과 `operationId`가 중복되지 않도록 작성합니다.
