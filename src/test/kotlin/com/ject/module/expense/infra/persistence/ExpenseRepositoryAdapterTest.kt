@@ -337,7 +337,7 @@ class ExpenseRepositoryAdapterTest : IntegrationTestSupport() {
             }
         }
 
-        test("정산이 점유한 지출의 결제자, 결제액과 부담액을 지출 ID 오름차순, 부담액은 여행 참여자 ID 오름차순으로 조회하고, 다른 정산이 점유했거나 점유되지 않은 지출은 넣지 않는다") {
+        test("정산이 점유한 지출의 이름, 결제 날짜, 결제자, 결제액과 부담액을 지출 ID 오름차순, 부담액은 여행 참여자 ID 오름차순으로 조회하고, 다른 정산이 점유했거나 점유되지 않은 지출은 넣지 않는다") {
             // given
             val tripId = createTrip()
             val minji = addGuest(tripId, "민지")
@@ -392,6 +392,8 @@ class ExpenseRepositoryAdapterTest : IntegrationTestSupport() {
                 listOf(
                     ExpenseAmountResult(
                         expenseId = taxi,
+                        name = "택시",
+                        paidDate = LocalDate.parse("2026-11-05"),
                         currency = ExpenseCurrency.USD,
                         amount = 2000,
                         krwAmount = 28000,
@@ -404,6 +406,8 @@ class ExpenseRepositoryAdapterTest : IntegrationTestSupport() {
                     ),
                     ExpenseAmountResult(
                         expenseId = meal,
+                        name = "식사",
+                        paidDate = LocalDate.parse("2026-11-05"),
                         currency = ExpenseCurrency.KRW,
                         amount = 9000,
                         krwAmount = 9000,
@@ -412,6 +416,8 @@ class ExpenseRepositoryAdapterTest : IntegrationTestSupport() {
                     ),
                     ExpenseAmountResult(
                         expenseId = withoutShare,
+                        name = "간식",
+                        paidDate = LocalDate.parse("2026-11-05"),
                         currency = ExpenseCurrency.KRW,
                         amount = 12000,
                         krwAmount = 12000,

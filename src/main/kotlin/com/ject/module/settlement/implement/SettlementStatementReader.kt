@@ -28,7 +28,7 @@ class SettlementStatementReader(
      * - 송금 관계는 그 참여자가 보내거나 받는 관계이며 통화 순, 같으면 송금 관계 ID 순입니다.
      *   정산이 취소(`CANCELED`)됐거나 수령인이 참여 중인 회원(`MEMBER`)이 아니면 수령을 확인할 수 없고, 이미 확인한 시각은 그대로 담습니다.
      * - 결제 상세는 포함 지출 전체를 결제 날짜 오름차순, 같으면 지출 ID 순으로 담으며 확정할 때의 지출 값을 씁니다.
-     * - 표시 이름은 그 참여자와 송금 상대에게 붙이며, 탈퇴 회원은 '탈퇴한 사용자 N'입니다.
+     * - 표시 이름은 그 참여자, 송금 상대와 포함 지출의 결제자에게 붙이며, 탈퇴 회원은 '탈퇴한 사용자 N'입니다.
      *
      * [participants]는 [settlement]의 여행 참여자 전체입니다. 같은 시점을 보려면 호출하는 쪽이 `REPEATABLE READ` 트랜잭션에서 부릅니다.
      */
@@ -75,7 +75,11 @@ class SettlementStatementReader(
         val withdrawnNames =
             WithdrawnParticipantNamePolicy.names(withdrawn.associate { it.tripMemberId to it.memberId?.let { id -> withdrawnAts[id] } })
         val shownTripMemberIds =
-            (listOf(tripMemberId) + transfers.flatMap { listOf(it.senderTripMemberId, it.receiverTripMemberId) }).distinct().sorted()
+            (
+                listOf(tripMemberId) +
+                    transfers.flatMap { listOf(it.senderTripMemberId, it.receiverTripMemberId) } +
+                    expenses.map { it.payerTripMemberId }
+            ).distinct().sorted()
 
         return SettlementStatementResult(
             settlementId = settlementId,
@@ -142,6 +146,7 @@ class SettlementStatementReader(
                         shareAmount = amount(expense.currency, share?.amount ?: 0L),
                         amountKrw = amount(ExpenseCurrency.KRW, expense.krwAmount),
                         shareAmountKrw = amount(ExpenseCurrency.KRW, share?.krwAmount ?: 0L),
+                        payerTripMemberId = expense.payerTripMemberId,
                     )
                 },
         )

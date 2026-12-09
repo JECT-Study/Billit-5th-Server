@@ -26,6 +26,7 @@ import java.sql.Connection
 import java.sql.Timestamp
 import java.time.Clock
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneOffset
 import java.time.temporal.ChronoUnit
 import java.util.UUID
@@ -93,35 +94,38 @@ class PreviewSettlementUseCaseTest : IntegrationTestSupport() {
             val token = UUID.randomUUID()
             val settlementId = insertSettlement(trip.tripId, trip.adminId, token, Instant.now().plusSeconds(180))
             // 원화 30,000원: 관리자가 결제만 하고 참여자가 10,000원, 비로그인 참여자가 20,000원 부담
-            insertExpense(
-                trip.tripId,
-                settlementId,
-                currency = "KRW",
-                amount = 30000,
-                krwAmount = 30000,
-                payerTripMemberId = trip.adminId,
-                shares = listOf(Share(trip.recorderId, 10000), Share(trip.guestId, 20000)),
-            )
+            val expense1Id =
+                insertExpense(
+                    trip.tripId,
+                    settlementId,
+                    currency = "KRW",
+                    amount = 30000,
+                    krwAmount = 30000,
+                    payerTripMemberId = trip.adminId,
+                    shares = listOf(Share(trip.recorderId, 10000), Share(trip.guestId, 20000)),
+                )
             // 30.00달러(42,000원): 참여자가 결제하고 참여자가 10.00달러(14,000원), 나간 회원이 20.00달러(28,000원) 부담
-            insertExpense(
-                trip.tripId,
-                settlementId,
-                currency = "USD",
-                amount = 3000,
-                krwAmount = 42000,
-                payerTripMemberId = trip.recorderId,
-                shares = listOf(Share(trip.recorderId, 1000, 14000), Share(trip.leftId, 2000, 28000)),
-            )
+            val expense2Id =
+                insertExpense(
+                    trip.tripId,
+                    settlementId,
+                    currency = "USD",
+                    amount = 3000,
+                    krwAmount = 42000,
+                    payerTripMemberId = trip.recorderId,
+                    shares = listOf(Share(trip.recorderId, 1000, 14000), Share(trip.leftId, 2000, 28000)),
+                )
             // 3,000엔(27,000원): 나간 회원이 결제하고 혼자 부담
-            insertExpense(
-                trip.tripId,
-                settlementId,
-                currency = "JPY",
-                amount = 3000,
-                krwAmount = 27000,
-                payerTripMemberId = trip.leftId,
-                shares = listOf(Share(trip.leftId, 3000, 27000)),
-            )
+            val expense3Id =
+                insertExpense(
+                    trip.tripId,
+                    settlementId,
+                    currency = "JPY",
+                    amount = 3000,
+                    krwAmount = 27000,
+                    payerTripMemberId = trip.leftId,
+                    shares = listOf(Share(trip.leftId, 3000, 27000)),
+                )
 
             // when
             val preview = previewAsAdmin(trip, settlementId, token, SettlementMethod.SINGLE_CURRENCY)
@@ -165,6 +169,24 @@ class PreviewSettlementUseCaseTest : IntegrationTestSupport() {
                             transfer(trip.guestId, trip.adminId, ExpenseCurrency.KRW, "2000"),
                             transfer(trip.guestId, trip.recorderId, ExpenseCurrency.KRW, "18000"),
                         ),
+                    expenses =
+                        listOf(
+                            expense(
+                                expense1Id,
+                                ExpenseCurrency.KRW,
+                                payerTripMemberId = trip.adminId,
+                                share(trip.recorderId, "10000", "10000"),
+                                share(trip.guestId, "20000", "20000"),
+                            ),
+                            expense(
+                                expense2Id,
+                                ExpenseCurrency.USD,
+                                payerTripMemberId = trip.recorderId,
+                                share(trip.recorderId, "10.00", "14000"),
+                                share(trip.leftId, "20.00", "28000"),
+                            ),
+                            expense(expense3Id, ExpenseCurrency.JPY, payerTripMemberId = trip.leftId, share(trip.leftId, "3000", "27000")),
+                        ),
                 )
         }
 
@@ -174,35 +196,38 @@ class PreviewSettlementUseCaseTest : IntegrationTestSupport() {
             val token = UUID.randomUUID()
             val settlementId = insertSettlement(trip.tripId, trip.adminId, token, Instant.now().plusSeconds(180))
             // 원화 30,000원: 관리자가 결제하고 관리자, 참여자, 비로그인 참여자가 10,000원씩 부담
-            insertExpense(
-                trip.tripId,
-                settlementId,
-                currency = "KRW",
-                amount = 30000,
-                krwAmount = 30000,
-                payerTripMemberId = trip.adminId,
-                shares = listOf(Share(trip.adminId, 10000), Share(trip.recorderId, 10000), Share(trip.guestId, 10000)),
-            )
+            val expense1Id =
+                insertExpense(
+                    trip.tripId,
+                    settlementId,
+                    currency = "KRW",
+                    amount = 30000,
+                    krwAmount = 30000,
+                    payerTripMemberId = trip.adminId,
+                    shares = listOf(Share(trip.adminId, 10000), Share(trip.recorderId, 10000), Share(trip.guestId, 10000)),
+                )
             // 3,000엔(27,000원): 참여자가 결제하고 관리자와 참여자가 1,500엔(13,500원)씩, 비로그인 참여자는 0엔 부담
-            insertExpense(
-                trip.tripId,
-                settlementId,
-                currency = "JPY",
-                amount = 3000,
-                krwAmount = 27000,
-                payerTripMemberId = trip.recorderId,
-                shares = listOf(Share(trip.adminId, 1500, 13500), Share(trip.recorderId, 1500, 13500), Share(trip.guestId, 0, 0)),
-            )
+            val expense2Id =
+                insertExpense(
+                    trip.tripId,
+                    settlementId,
+                    currency = "JPY",
+                    amount = 3000,
+                    krwAmount = 27000,
+                    payerTripMemberId = trip.recorderId,
+                    shares = listOf(Share(trip.adminId, 1500, 13500), Share(trip.recorderId, 1500, 13500), Share(trip.guestId, 0, 0)),
+                )
             // 전액 할인으로 0.00달러: 나간 회원이 결제하고 비로그인 참여자와 나간 회원의 부담액이 0.00달러
-            insertExpense(
-                trip.tripId,
-                settlementId,
-                currency = "USD",
-                amount = 0,
-                krwAmount = 0,
-                payerTripMemberId = trip.leftId,
-                shares = listOf(Share(trip.guestId, 0, 0), Share(trip.leftId, 0, 0)),
-            )
+            val expense3Id =
+                insertExpense(
+                    trip.tripId,
+                    settlementId,
+                    currency = "USD",
+                    amount = 0,
+                    krwAmount = 0,
+                    payerTripMemberId = trip.leftId,
+                    shares = listOf(Share(trip.guestId, 0, 0), Share(trip.leftId, 0, 0)),
+                )
 
             // when
             val preview = previewAsAdmin(trip, settlementId, token, SettlementMethod.SINGLE_CURRENCY)
@@ -228,6 +253,32 @@ class PreviewSettlementUseCaseTest : IntegrationTestSupport() {
                             transfer(trip.guestId, trip.adminId, ExpenseCurrency.KRW, "6500"),
                             transfer(trip.guestId, trip.recorderId, ExpenseCurrency.KRW, "3500"),
                         ),
+                    expenses =
+                        listOf(
+                            expense(
+                                expense1Id,
+                                ExpenseCurrency.KRW,
+                                payerTripMemberId = trip.adminId,
+                                share(trip.adminId, "10000", "10000"),
+                                share(trip.recorderId, "10000", "10000"),
+                                share(trip.guestId, "10000", "10000"),
+                            ),
+                            expense(
+                                expense2Id,
+                                ExpenseCurrency.JPY,
+                                payerTripMemberId = trip.recorderId,
+                                share(trip.adminId, "1500", "13500"),
+                                share(trip.recorderId, "1500", "13500"),
+                                share(trip.guestId, "0", "0"),
+                            ),
+                            expense(
+                                expense3Id,
+                                ExpenseCurrency.USD,
+                                payerTripMemberId = trip.leftId,
+                                share(trip.guestId, "0.00", "0"),
+                                share(trip.leftId, "0.00", "0"),
+                            ),
+                        ),
                 )
         }
 
@@ -237,35 +288,38 @@ class PreviewSettlementUseCaseTest : IntegrationTestSupport() {
             val token = UUID.randomUUID()
             val settlementId = insertSettlement(trip.tripId, trip.adminId, token, Instant.now().plusSeconds(180))
             // 원화 30,000원: 관리자가 결제하고 관리자, 참여자, 비로그인 참여자가 10,000원씩 부담
-            insertExpense(
-                trip.tripId,
-                settlementId,
-                currency = "KRW",
-                amount = 30000,
-                krwAmount = 30000,
-                payerTripMemberId = trip.adminId,
-                shares = listOf(Share(trip.adminId, 10000), Share(trip.recorderId, 10000), Share(trip.guestId, 10000)),
-            )
+            val expense1Id =
+                insertExpense(
+                    trip.tripId,
+                    settlementId,
+                    currency = "KRW",
+                    amount = 30000,
+                    krwAmount = 30000,
+                    payerTripMemberId = trip.adminId,
+                    shares = listOf(Share(trip.adminId, 10000), Share(trip.recorderId, 10000), Share(trip.guestId, 10000)),
+                )
             // 30.00달러(42,000원): 참여자가 결제하고 관리자, 참여자, 나간 회원이 10.00달러(14,000원)씩 부담
-            insertExpense(
-                trip.tripId,
-                settlementId,
-                currency = "USD",
-                amount = 3000,
-                krwAmount = 42000,
-                payerTripMemberId = trip.recorderId,
-                shares = listOf(Share(trip.adminId, 1000, 14000), Share(trip.recorderId, 1000, 14000), Share(trip.leftId, 1000, 14000)),
-            )
+            val expense2Id =
+                insertExpense(
+                    trip.tripId,
+                    settlementId,
+                    currency = "USD",
+                    amount = 3000,
+                    krwAmount = 42000,
+                    payerTripMemberId = trip.recorderId,
+                    shares = listOf(Share(trip.adminId, 1000, 14000), Share(trip.recorderId, 1000, 14000), Share(trip.leftId, 1000, 14000)),
+                )
             // 3,000엔(27,000원): 나간 회원이 결제하고 혼자 부담해 엔화 잔액이 0
-            insertExpense(
-                trip.tripId,
-                settlementId,
-                currency = "JPY",
-                amount = 3000,
-                krwAmount = 27000,
-                payerTripMemberId = trip.leftId,
-                shares = listOf(Share(trip.leftId, 3000, 27000)),
-            )
+            val expense3Id =
+                insertExpense(
+                    trip.tripId,
+                    settlementId,
+                    currency = "JPY",
+                    amount = 3000,
+                    krwAmount = 27000,
+                    payerTripMemberId = trip.leftId,
+                    shares = listOf(Share(trip.leftId, 3000, 27000)),
+                )
 
             // when
             val preview = previewAsAdmin(trip, settlementId, token, SettlementMethod.BY_CURRENCY)
@@ -299,7 +353,107 @@ class PreviewSettlementUseCaseTest : IntegrationTestSupport() {
                             transfer(trip.adminId, trip.recorderId, ExpenseCurrency.USD, "10.00"),
                             transfer(trip.leftId, trip.recorderId, ExpenseCurrency.USD, "10.00"),
                         ),
+                    expenses =
+                        listOf(
+                            expense(
+                                expense1Id,
+                                ExpenseCurrency.KRW,
+                                payerTripMemberId = trip.adminId,
+                                share(trip.adminId, "10000", "10000"),
+                                share(trip.recorderId, "10000", "10000"),
+                                share(trip.guestId, "10000", "10000"),
+                            ),
+                            expense(
+                                expense2Id,
+                                ExpenseCurrency.USD,
+                                payerTripMemberId = trip.recorderId,
+                                share(trip.adminId, "10.00", "14000"),
+                                share(trip.recorderId, "10.00", "14000"),
+                                share(trip.leftId, "10.00", "14000"),
+                            ),
+                            expense(expense3Id, ExpenseCurrency.JPY, payerTripMemberId = trip.leftId, share(trip.leftId, "3000", "27000")),
+                        ),
                 )
+        }
+
+        test("미리보면 대상 지출의 이름, 결제 날짜, 결제자와 부담액을 결제 날짜 오름차순, 같으면 지출 ID 순으로 받고, 정산 방식을 바꿔도 같은 지출 내역을 받는다") {
+            // given
+            val trip = createTrip()
+            val token = UUID.randomUUID()
+            val settlementId = insertSettlement(trip.tripId, trip.adminId, token, Instant.now().plusSeconds(180))
+            val laterDateId =
+                insertExpense(
+                    trip.tripId,
+                    settlementId,
+                    currency = "KRW",
+                    amount = 10000,
+                    krwAmount = 10000,
+                    payerTripMemberId = trip.adminId,
+                    shares = listOf(Share(trip.guestId, 10000)),
+                    name = "저녁",
+                    paidDate = "2026-11-06",
+                )
+            val sameDateFirstId =
+                insertExpense(
+                    trip.tripId,
+                    settlementId,
+                    currency = "USD",
+                    amount = 1000,
+                    krwAmount = 14000,
+                    payerTripMemberId = trip.recorderId,
+                    shares = listOf(Share(trip.guestId, 1000, 14000)),
+                    name = "택시",
+                    paidDate = "2026-11-05",
+                )
+            val sameDateSecondId =
+                insertExpense(
+                    trip.tripId,
+                    settlementId,
+                    currency = "KRW",
+                    amount = 20000,
+                    krwAmount = 20000,
+                    payerTripMemberId = trip.adminId,
+                    shares = listOf(Share(trip.recorderId, 20000)),
+                    name = "점심",
+                    paidDate = "2026-11-05",
+                )
+
+            // when
+            val krwUnified = previewAsAdmin(trip, settlementId, token, SettlementMethod.SINGLE_CURRENCY)
+            val byCurrency = previewAsAdmin(trip, settlementId, token, SettlementMethod.BY_CURRENCY)
+
+            // then
+            val expected =
+                listOf(
+                    SettlementPreviewResult.Expense(
+                        expenseId = sameDateFirstId,
+                        name = "택시",
+                        paidDate = LocalDate.parse("2026-11-05"),
+                        currency = ExpenseCurrency.USD,
+                        payerTripMemberId = trip.recorderId,
+                        shares = listOf(share(trip.guestId, "10.00", "14000")),
+                    ),
+                    SettlementPreviewResult.Expense(
+                        expenseId = sameDateSecondId,
+                        name = "점심",
+                        paidDate = LocalDate.parse("2026-11-05"),
+                        currency = ExpenseCurrency.KRW,
+                        payerTripMemberId = trip.adminId,
+                        shares = listOf(share(trip.recorderId, "20000", "20000")),
+                    ),
+                    SettlementPreviewResult.Expense(
+                        expenseId = laterDateId,
+                        name = "저녁",
+                        paidDate = LocalDate.parse("2026-11-06"),
+                        currency = ExpenseCurrency.KRW,
+                        payerTripMemberId = trip.adminId,
+                        shares = listOf(share(trip.guestId, "10000", "10000")),
+                    ),
+                )
+            assertSoftly {
+                krwUnified.expenses shouldBe expected
+                byCurrency.expenses shouldBe expected
+            }
         }
 
         test("모든 참여자의 잔액이 0이면 어느 정산 방식이든 잔액은 받고 송금 관계는 비어 있다") {
@@ -774,6 +928,27 @@ class PreviewSettlementUseCaseTest : IntegrationTestSupport() {
         shareAmountKrw: String,
     ) = SettlementPreviewResult.ShareDetail(currency, BigDecimal(shareAmount), BigDecimal(shareAmountKrw))
 
+    /** [insertExpense]의 기본 이름과 결제 날짜로 넣은 지출입니다. */
+    private fun expense(
+        expenseId: Long,
+        currency: ExpenseCurrency,
+        payerTripMemberId: Long,
+        vararg shares: SettlementPreviewResult.Share,
+    ) = SettlementPreviewResult.Expense(
+        expenseId = expenseId,
+        name = "식사",
+        paidDate = LocalDate.parse("2026-11-05"),
+        currency = currency,
+        payerTripMemberId = payerTripMemberId,
+        shares = shares.toList(),
+    )
+
+    private fun share(
+        tripMemberId: Long,
+        shareAmount: String,
+        shareAmountKrw: String,
+    ) = SettlementPreviewResult.Share(tripMemberId, BigDecimal(shareAmount), BigDecimal(shareAmountKrw))
+
     private fun transfer(
         senderTripMemberId: Long,
         receiverTripMemberId: Long,
@@ -897,6 +1072,8 @@ class PreviewSettlementUseCaseTest : IntegrationTestSupport() {
         krwAmount: Long,
         payerTripMemberId: Long,
         shares: List<Share>,
+        name: String = "식사",
+        paidDate: String = "2026-11-05",
     ): Long {
         val expenseId =
             checkNotNull(
@@ -904,14 +1081,16 @@ class PreviewSettlementUseCaseTest : IntegrationTestSupport() {
                     "INSERT INTO expense (trip_id, idempotency_key, name, split_type, original_amount, discount_amount, amount, " +
                         "currency, paid_date, payer_trip_member_id, created_by_trip_member_id, payment_method, exchange_rate, " +
                         "exchange_rate_source, krw_amount, settlement_id, created_at, updated_at) " +
-                        "VALUES (?, ?, '식사', 'EQUAL', ?, 0, ?, ?, '2026-11-05', ?, ?, 'CARD', 1, 'MANUAL', ?, ?, now(), now()) " +
+                        "VALUES (?, ?, ?, 'EQUAL', ?, 0, ?, ?, ?::date, ?, ?, 'CARD', 1, 'MANUAL', ?, ?, now(), now()) " +
                         "RETURNING id",
                     Long::class.java,
                     tripId,
                     UUID.randomUUID(),
+                    name,
                     amount,
                     amount,
                     currency,
+                    paidDate,
                     payerTripMemberId,
                     payerTripMemberId,
                     krwAmount,

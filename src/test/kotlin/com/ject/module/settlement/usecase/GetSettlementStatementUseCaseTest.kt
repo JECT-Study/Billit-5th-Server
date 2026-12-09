@@ -109,6 +109,7 @@ class GetSettlementStatementUseCaseTest : IntegrationTestSupport() {
                             shareAmount = BigDecimal("20000"),
                             amountKrw = BigDecimal("30000"),
                             shareAmountKrw = BigDecimal("20000"),
+                            payerTripMemberId = trip.adminId,
                         ),
                     )
             }
@@ -263,6 +264,47 @@ class GetSettlementStatementUseCaseTest : IntegrationTestSupport() {
                     listOf(BigDecimal("20000"), BigDecimal("0"), BigDecimal("10000"))
                 result.expenses.map { it.shareAmountKrw } shouldContainExactly
                     listOf(BigDecimal("20000"), BigDecimal("0"), BigDecimal("10000"))
+            }
+        }
+
+        test("결제 상세는 지출마다 결제자를 담고, 송금 상대가 아닌 결제자도 표시 이름과 함께 정산서 참여자에 담는다") {
+            // given
+            val trip = createTrip()
+            val withdrawnId = addWithdrawnMember(trip, "하준", Instant.parse("2026-11-10T00:00:00Z"))
+            val settlementId = insertSettlement(trip, "IN_PROGRESS", "SINGLE_CURRENCY", PUBLISHED_AT)
+            // 민지가 결제하고 서연이 부담해 서연이 민지에게 보낸다
+            val adminPaidId =
+                includeExpense(trip, settlementId, "KRW", 20000, 20000, payer = trip.adminId, shares = listOf(Share(trip.guestId, 20000)))
+            // 지훈과 탈퇴한 하준이 결제했지만 서연과 주고받을 돈은 없다
+            val recorderPaidId =
+                includeExpense(
+                    trip,
+                    settlementId,
+                    "KRW",
+                    30000,
+                    30000,
+                    payer = trip.recorderId,
+                    shares = listOf(Share(trip.recorderId, 30000)),
+                )
+            val withdrawnPaidId =
+                includeExpense(trip, settlementId, "KRW", 10000, 10000, payer = withdrawnId, shares = listOf(Share(trip.recorderId, 10000)))
+            insertTransfer(trip, settlementId, sender = trip.guestId, receiver = trip.adminId, "KRW", 20000, received = false)
+            insertTransfer(trip, settlementId, sender = trip.recorderId, receiver = withdrawnId, "KRW", 10000, received = false)
+
+            // when
+            val result = getSettlementStatementUseCase.get(trip.adminMemberId, trip.tripId, settlementId, trip.guestId)
+
+            // then
+            assertSoftly {
+                result.expenses.map { it.expenseId to it.payerTripMemberId } shouldContainExactly
+                    listOf(adminPaidId to trip.adminId, recorderPaidId to trip.recorderId, withdrawnPaidId to withdrawnId)
+                result.participants shouldContainExactly
+                    listOf(
+                        SettlementStatementResult.Participant(trip.adminId, "민지", TripMemberStatus.MEMBER),
+                        SettlementStatementResult.Participant(trip.recorderId, "지훈", TripMemberStatus.MEMBER),
+                        SettlementStatementResult.Participant(trip.guestId, "서연", TripMemberStatus.GUEST),
+                        SettlementStatementResult.Participant(withdrawnId, "탈퇴한 사용자 1", TripMemberStatus.WITHDRAWN),
+                    )
             }
         }
 

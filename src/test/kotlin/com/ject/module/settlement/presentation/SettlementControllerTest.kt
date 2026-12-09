@@ -385,7 +385,9 @@ class SettlementControllerTest : IntegrationTestSupport() {
         }
 
         context("POST /api/v1/trips/{tripId}/settlements/{settlementId}/previews") {
-            test("원화 통합으로 미리보면 200과 문자열 ID, 소수점 2자리 금액, 잔액마다 결제 통화별 부담액을 받고, 부담하지 않은 결제자의 부담액은 빈 배열이다") {
+            test(
+                "원화 통합으로 미리보면 200과 문자열 ID, 소수점 2자리 금액, 잔액마다 결제 통화별 부담액과 대상 지출 전체의 지출별 부담액을 받고, 부담하지 않은 결제자의 결제 통화별 부담액은 빈 배열, 지출별 부담액은 0.00이다",
+            ) {
                 // given
                 val trip = createTrip()
                 val friendId = addTripMember(trip.tripId, createMember(), "지훈", "MEMBER", "MEMBER")
@@ -431,6 +433,34 @@ class SettlementControllerTest : IntegrationTestSupport() {
                         mapOf("currency" to "KRW", "shareAmount" to "6000.00", "shareAmountKrw" to "6000.00"),
                         mapOf("currency" to "USD", "shareAmount" to "10.25", "shareAmountKrw" to "14350.00"),
                     )
+                val adminExpenses =
+                    listOf(
+                        previewExpense(
+                            krwExpenseId,
+                            "KRW",
+                            shareAmount = "0.00",
+                            shareAmountKrw = "0.00",
+                            payerTripMemberId = trip.adminId,
+                        ),
+                        previewExpense(usdExpenseId, "USD", shareAmount = "0.00", shareAmountKrw = "0.00", payerTripMemberId = friendId),
+                    )
+                val sharedExpenses =
+                    listOf(
+                        previewExpense(
+                            krwExpenseId,
+                            "KRW",
+                            shareAmount = "6000.00",
+                            shareAmountKrw = "6000.00",
+                            payerTripMemberId = trip.adminId,
+                        ),
+                        previewExpense(
+                            usdExpenseId,
+                            "USD",
+                            shareAmount = "10.25",
+                            shareAmountKrw = "14350.00",
+                            payerTripMemberId = friendId,
+                        ),
+                    )
                 assertSoftly {
                     response.statusCode() shouldBe 200
                     body(response) shouldBe
@@ -458,6 +488,7 @@ class SettlementControllerTest : IntegrationTestSupport() {
                                                 "shareAmount" to "0.00",
                                                 "balance" to "12000.00",
                                                 "shareDetails" to emptyList<Any>(),
+                                                "expenses" to adminExpenses,
                                             ),
                                             mapOf(
                                                 "tripMemberId" to friendId.toString(),
@@ -466,6 +497,7 @@ class SettlementControllerTest : IntegrationTestSupport() {
                                                 "shareAmount" to "20350.00",
                                                 "balance" to "8350.00",
                                                 "shareDetails" to shareDetails,
+                                                "expenses" to sharedExpenses,
                                             ),
                                             mapOf(
                                                 "tripMemberId" to guestId.toString(),
@@ -474,6 +506,7 @@ class SettlementControllerTest : IntegrationTestSupport() {
                                                 "shareAmount" to "20350.00",
                                                 "balance" to "-20350.00",
                                                 "shareDetails" to shareDetails,
+                                                "expenses" to sharedExpenses,
                                             ),
                                         ),
                                     "transfers" to
@@ -496,7 +529,7 @@ class SettlementControllerTest : IntegrationTestSupport() {
                 }
             }
 
-            test("통화별로 미리보면 200과 통화마다 따로 계산한 총액, 잔액과 송금 관계를 받고, 잔액에는 결제 통화별 부담액 필드가 없다") {
+            test("통화별로 미리보면 200과 통화마다 따로 계산한 총액, 잔액과 송금 관계를 받고, 잔액에는 결제 통화별 부담액 필드가 없으며 잔액의 통화와 관계없이 대상 지출 전체의 지출별 부담액을 받는다") {
                 // given
                 val trip = createTrip()
                 val friendId = addTripMember(trip.tripId, createMember(), "지훈", "MEMBER", "MEMBER")
@@ -538,6 +571,34 @@ class SettlementControllerTest : IntegrationTestSupport() {
 
                 // then
                 val adminId = trip.adminId.toString()
+                val adminExpenses =
+                    listOf(
+                        previewExpense(
+                            krwExpenseId,
+                            "KRW",
+                            shareAmount = "0.00",
+                            shareAmountKrw = "0.00",
+                            payerTripMemberId = trip.adminId,
+                        ),
+                        previewExpense(usdExpenseId, "USD", shareAmount = "0.00", shareAmountKrw = "0.00", payerTripMemberId = friendId),
+                    )
+                val sharedExpenses =
+                    listOf(
+                        previewExpense(
+                            krwExpenseId,
+                            "KRW",
+                            shareAmount = "6000.00",
+                            shareAmountKrw = "6000.00",
+                            payerTripMemberId = trip.adminId,
+                        ),
+                        previewExpense(
+                            usdExpenseId,
+                            "USD",
+                            shareAmount = "10.25",
+                            shareAmountKrw = "14350.00",
+                            payerTripMemberId = friendId,
+                        ),
+                    )
                 assertSoftly {
                     response.statusCode() shouldBe 200
                     body(response) shouldBe
@@ -559,11 +620,22 @@ class SettlementControllerTest : IntegrationTestSupport() {
                                         ),
                                     "balances" to
                                         listOf(
-                                            balance(adminId, "KRW", paidAmount = "12000.00", shareAmount = "0.00", balance = "12000.00"),
-                                            balance("$friendId", "KRW", paidAmount = "0.00", shareAmount = "6000.00", balance = "-6000.00"),
-                                            balance("$friendId", "USD", paidAmount = "20.50", shareAmount = "10.25", balance = "10.25"),
-                                            balance("$guestId", "KRW", paidAmount = "0.00", shareAmount = "6000.00", balance = "-6000.00"),
-                                            balance("$guestId", "USD", paidAmount = "0.00", shareAmount = "10.25", balance = "-10.25"),
+                                            balance(adminId, "KRW", paidAmount = "12000.00", shareAmount = "0.00", balance = "12000.00") +
+                                                ("expenses" to adminExpenses),
+                                            balance(
+                                                "$friendId",
+                                                "KRW",
+                                                paidAmount = "0.00",
+                                                shareAmount = "6000.00",
+                                                balance = "-6000.00",
+                                            ) +
+                                                ("expenses" to sharedExpenses),
+                                            balance("$friendId", "USD", paidAmount = "20.50", shareAmount = "10.25", balance = "10.25") +
+                                                ("expenses" to sharedExpenses),
+                                            balance("$guestId", "KRW", paidAmount = "0.00", shareAmount = "6000.00", balance = "-6000.00") +
+                                                ("expenses" to sharedExpenses),
+                                            balance("$guestId", "USD", paidAmount = "0.00", shareAmount = "10.25", balance = "-10.25") +
+                                                ("expenses" to sharedExpenses),
                                         ),
                                     "transfers" to
                                         listOf(
@@ -1404,6 +1476,7 @@ class SettlementControllerTest : IntegrationTestSupport() {
                                                 "shareAmount" to "10.00",
                                                 "amountKrw" to "14000.00",
                                                 "shareAmountKrw" to "14000.00",
+                                                "payerTripMemberId" to trip.adminId.toString(),
                                             ),
                                         ),
                                 ),
@@ -1651,6 +1724,24 @@ class SettlementControllerTest : IntegrationTestSupport() {
         }
         return expenseId
     }
+
+    /** [insertExpenseWithShares]로 넣은 지출의 미리보기 지출 내역입니다. 이름과 결제 날짜는 그 함수가 넣는 값입니다. */
+    private fun previewExpense(
+        expenseId: Long,
+        currency: String,
+        shareAmount: String,
+        shareAmountKrw: String,
+        payerTripMemberId: Long,
+    ): Map<String, String> =
+        mapOf(
+            "expenseId" to expenseId.toString(),
+            "name" to "식사",
+            "paidDate" to "2026-11-05",
+            "currency" to currency,
+            "shareAmount" to shareAmount,
+            "shareAmountKrw" to shareAmountKrw,
+            "payerTripMemberId" to payerTripMemberId.toString(),
+        )
 
     /** 통화별 정산 응답의 잔액 한 건입니다. 결제 통화별 부담액 필드가 없습니다. */
     private fun balance(
