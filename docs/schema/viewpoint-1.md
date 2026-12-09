@@ -22,7 +22,7 @@
 
 | Name                              | Columns | Comment | Type       |
 | --------------------------------- | ------- | ------- | ---------- |
-| [public.member](public.member.md) | 13      |         | BASE TABLE |
+| [public.member](public.member.md) | 12      |         | BASE TABLE |
 
 ## Relations
 
@@ -38,8 +38,6 @@ erDiagram
   auth_provider social_provider ""
   varchar_255_ social_provider_user_id ""
   varchar_10_ nickname ""
-  gender gender ""
-  boolean is_treasurer ""
   timestamp_with_time_zone marketing_push_agreed_at ""
   timestamp_with_time_zone marketing_night_push_agreed_at ""
   timestamp_with_time_zone ocr_agreed_at ""
@@ -47,6 +45,7 @@ erDiagram
   timestamp_with_time_zone withdrawn_at ""
   timestamp_with_time_zone created_at ""
   timestamp_with_time_zone updated_at ""
+  varchar_255_ profile_image_key ""
 }
 "public.auth_session" {
   uuid id ""

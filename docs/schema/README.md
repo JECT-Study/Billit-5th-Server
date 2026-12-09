@@ -2,21 +2,20 @@
 
 ## Viewpoints
 
-| Name                   | Description                                        |
-| ---------------------- | -------------------------------------------------- |
-| [회원](viewpoint-0.md) | 회원, 회원 pain point, 약관과 동의 이력, 탈퇴 사유 |
-| [인증](viewpoint-1.md) | 로그인 세션, Apple refresh token과 로그인 이력     |
-| [여행](viewpoint-2.md) | 여행과 여행 참여자                                 |
-| [지출](viewpoint-3.md) | 지출, 지출 항목과 참여자별 부담 금액               |
-| [환율](viewpoint-4.md) | 수동 환율과 기준 환율 수집                         |
-| [정산](viewpoint-5.md) | 정산, 정산 대상 지출의 스냅숏과 송금 관계          |
+| Name                   | Description                                    |
+| ---------------------- | ---------------------------------------------- |
+| [회원](viewpoint-0.md) | 회원, 약관과 동의 이력, 탈퇴 사유              |
+| [인증](viewpoint-1.md) | 로그인 세션, Apple refresh token과 로그인 이력 |
+| [여행](viewpoint-2.md) | 여행과 여행 참여자                             |
+| [지출](viewpoint-3.md) | 지출, 지출 항목과 참여자별 부담 금액           |
+| [환율](viewpoint-4.md) | 수동 환율과 기준 환율 수집                     |
+| [정산](viewpoint-5.md) | 정산, 정산 대상 지출의 스냅숏과 송금 관계      |
 
 ## Tables
 
 | Name                                                                                      | Columns | Comment | Type       |
 | ----------------------------------------------------------------------------------------- | ------- | ------- | ---------- |
-| [public.member](public.member.md)                                                         | 13      |         | BASE TABLE |
-| [public.member_pain_point](public.member_pain_point.md)                                   | 6       |         | BASE TABLE |
+| [public.member](public.member.md)                                                         | 12      |         | BASE TABLE |
 | [public.withdrawal_reason](public.withdrawal_reason.md)                                   | 4       |         | BASE TABLE |
 | [public.trip](public.trip.md)                                                             | 15      |         | BASE TABLE |
 | [public.trip_member](public.trip_member.md)                                               | 10      |         | BASE TABLE |
@@ -50,8 +49,6 @@
 | public.settlement_method      | SINGLE_CURRENCY, BY_CURRENCY                                 |
 | public.split_type             | EQUAL, ITEM                                                  |
 | public.exchange_method        | CASH, TRAVEL_CARD                                            |
-| public.gender                 | MALE, FEMALE                                                 |
-| public.pain_point             | SHARE_CALCULATION, PAYMENT_HISTORY, COMPLEX_RELATION, ETC    |
 | public.withdrawal_reason_type | SETTLEMENT_DONE, NO_CURRENCY, NO_FEATURE, OTHER_SERVICE, ETC |
 | public.policy_type            | TERMS, PRIVACY, MARKETING, OCR                               |
 | public.consent_channel        | PUSH, NIGHT_PUSH                                             |
@@ -66,7 +63,6 @@
 ```mermaid
 erDiagram
 
-"public.member_pain_point" }o--|| "public.member" : "FOREIGN KEY (member_id) REFERENCES member(id)"
 "public.trip_member" }o--o| "public.member" : "FOREIGN KEY (member_id) REFERENCES member(id)"
 "public.trip_member" }o--|| "public.trip" : "FOREIGN KEY (trip_id) REFERENCES trip(id)"
 "public.expense" }o--|| "public.trip" : "FOREIGN KEY (trip_id) REFERENCES trip(id)"
@@ -106,8 +102,6 @@ erDiagram
   auth_provider social_provider ""
   varchar_255_ social_provider_user_id ""
   varchar_10_ nickname ""
-  gender gender ""
-  boolean is_treasurer ""
   timestamp_with_time_zone marketing_push_agreed_at ""
   timestamp_with_time_zone marketing_night_push_agreed_at ""
   timestamp_with_time_zone ocr_agreed_at ""
@@ -115,14 +109,7 @@ erDiagram
   timestamp_with_time_zone withdrawn_at ""
   timestamp_with_time_zone created_at ""
   timestamp_with_time_zone updated_at ""
-}
-"public.member_pain_point" {
-  bigint id ""
-  bigint member_id FK ""
-  pain_point pain_point ""
-  varchar_255_ other_reason_text ""
-  timestamp_with_time_zone created_at ""
-  timestamp_with_time_zone updated_at ""
+  varchar_255_ profile_image_key ""
 }
 "public.withdrawal_reason" {
   bigint id ""

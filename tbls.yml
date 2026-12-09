@@ -18,10 +18,9 @@ exclude:
 # 업무별 ERD입니다. tables에는 업무가 소유하는 테이블과, 그 테이블이 외래 키로 참조하는 다른 업무의 테이블을 둡니다.
 viewpoints:
   - name: 회원
-    desc: 회원, 회원 pain point, 약관과 동의 이력, 탈퇴 사유
+    desc: 회원, 약관과 동의 이력, 탈퇴 사유
     tables:
       - member
-      - member_pain_point
       - member_consent
       - policy
       - withdrawal_reason
