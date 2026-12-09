@@ -75,4 +75,11 @@ class ManualExchangeRateRepositoryAdapter(
     companion object {
         private const val RECORD_UNIQUE_CONSTRAINT = "uq_manual_exchange_rate_record"
     }
+
+    override fun deleteRecordsByCreators(createdByTripMemberIds: Collection<Long>): Int {
+        if (createdByTripMemberIds.isEmpty()) {
+            return 0
+        }
+        return manualExchangeRateJpaRepository.deleteRecordsByCreators(createdByTripMemberIds)
+    }
 }

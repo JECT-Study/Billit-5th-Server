@@ -6,7 +6,9 @@ import com.ject.module.member.domain.MemberProfileResult
 import com.ject.module.member.domain.MemberStatus
 import com.ject.module.member.domain.RegistrationMemberResult
 import com.ject.module.member.domain.WithdrawnMemberResult
+import jakarta.persistence.LockModeType
 import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.Lock
 import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.query.Param
@@ -77,4 +79,33 @@ interface MemberJpaRepository : JpaRepository<Member, Long> {
     fun findWithdrawnMembers(
         @Param("ids") ids: Collection<Long>,
     ): List<WithdrawnMemberResult>
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT m FROM Member m WHERE m.id = :id AND m.status = :status")
+    fun findByIdAndStatusForUpdate(
+        @Param("id") id: Long,
+        @Param("status") status: MemberStatus,
+    ): Member?
+
+    @Modifying(clearAutomatically = true)
+    @Query(
+        """
+        UPDATE Member m
+        SET m.status = :withdrawnStatus,
+            m.withdrawnAt = :withdrawnAt,
+            m.socialProviderUserId = NULL,
+            m.nickname = NULL,
+            m.marketingPushAgreedAt = NULL,
+            m.marketingNightPushAgreedAt = NULL,
+            m.ocrAgreedAt = NULL,
+            m.profileImageKey = NULL,
+            m.updatedAt = :withdrawnAt
+        WHERE m.id = :id
+        """,
+    )
+    fun withdraw(
+        @Param("id") id: Long,
+        @Param("withdrawnStatus") withdrawnStatus: MemberStatus,
+        @Param("withdrawnAt") withdrawnAt: Instant,
+    ): Int
 }

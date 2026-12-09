@@ -24,6 +24,7 @@ import com.ject.module.trip.infra.persistence.jpa.TripMemberJpaRepository
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.dao.PessimisticLockingFailureException
 import org.springframework.stereotype.Repository
+import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
@@ -132,6 +133,17 @@ class TripRepositoryAdapter(
                 status = it.status,
             )
         }
+
+    override fun withdrawMember(
+        memberId: Long,
+        withdrawnAt: Instant,
+    ): Int =
+        tripMemberJpaRepository.withdrawMember(
+            memberId = memberId,
+            activeStatuses = setOf(TripMemberStatus.MEMBER, TripMemberStatus.LEFT),
+            withdrawnStatus = TripMemberStatus.WITHDRAWN,
+            withdrawnAt = withdrawnAt,
+        )
 
     companion object {
         private const val IDEMPOTENCY_KEY_UNIQUE_CONSTRAINT = "uq_trip_idempotency_key"

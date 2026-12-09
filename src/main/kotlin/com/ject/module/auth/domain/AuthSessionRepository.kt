@@ -31,4 +31,11 @@ interface AuthSessionRepository {
         id: UUID,
         revokedAt: Instant,
     ): Boolean
+
+    /**
+     * 회원의 로그인 세션을 모두 지웁니다. 회원 탈퇴에서 이후 요청을 401로 거절하도록 씁니다.
+     *
+     * - 트랜잭션: 호출하는 UseCase의 트랜잭션에 참여합니다. DB 오류는 그대로 던집니다.
+     */
+    fun deleteByMemberId(memberId: Long)
 }

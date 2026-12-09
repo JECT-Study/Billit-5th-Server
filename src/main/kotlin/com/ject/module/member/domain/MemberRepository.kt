@@ -43,4 +43,20 @@ interface MemberRepository {
 
     /** [memberIds] 중 탈퇴 시각이 기록된 회원과 그 탈퇴 시각을 조회합니다. 탈퇴 시각이 없거나 없는 회원은 결과에서 빠지며 순서는 보장하지 않습니다. */
     fun findWithdrawnMembers(memberIds: Collection<Long>): List<WithdrawnMemberResult>
+
+    /**
+     * 가입을 마친(`ACTIVE`) 회원 행을 잠그고 탈퇴(`WITHDRAWN`)로 바꿉니다. 탈퇴 시각을 [withdrawnAt]으로 기록하고 소셜 식별값, 계정 닉네임,
+     * 선택 동의 시각과 프로필 이미지 객체 키를 지웁니다.
+     *
+     * - 반환값: 탈퇴 처리했으면 지우기 전 프로필 이미지 객체 키를 담아 반환하고, 회원이 없거나 가입을 마친 회원이 아니면 바꾸지 않고 `null`을 반환합니다.
+     * - 같은 회원의 요청이 동시에 오면 늦은 요청은 앞 요청의 커밋을 기다린 뒤 `null`을 받습니다.
+     * - 트랜잭션: 잠금과 변경이 호출하는 UseCase의 트랜잭션에 참여합니다.
+     */
+    fun withdrawIfActive(
+        memberId: Long,
+        withdrawnAt: Instant,
+    ): MemberWithdrawalResult?
+
+    /** 탈퇴 사유를 회원 ID 없이 저장합니다. 트랜잭션은 호출하는 UseCase가 엽니다. */
+    fun saveWithdrawalReasons(reasons: List<WithdrawalReason>)
 }

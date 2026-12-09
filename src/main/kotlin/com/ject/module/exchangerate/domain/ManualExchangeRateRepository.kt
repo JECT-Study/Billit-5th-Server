@@ -67,4 +67,12 @@ interface ManualExchangeRateRepository {
         tripId: Long,
         createdByTripMemberId: Long,
     ): Boolean
+
+    /**
+     * [createdByTripMemberIds]의 여행 참여자가 등록한 기록을 모두 지우고 지운 수를 반환합니다. 회원 탈퇴에서 그 회원의 개인 환율을 지울 때 씁니다.
+     *
+     * - 다른 테이블은 개인 환율 기록을 참조하지 않으므로 지출 기록에 영향을 주지 않습니다. DB 오류는 그대로 던집니다.
+     * - 트랜잭션: 호출하는 UseCase의 트랜잭션에 참여합니다.
+     */
+    fun deleteRecordsByCreators(createdByTripMemberIds: Collection<Long>): Int
 }
