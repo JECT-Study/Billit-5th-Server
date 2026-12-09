@@ -9,11 +9,9 @@ import com.ject.module.member.domain.ConsentChannel
 import com.ject.module.member.domain.ConsentSource
 import com.ject.module.member.domain.MemberConsent
 import com.ject.module.member.domain.MemberErrorCode
-import com.ject.module.member.domain.MemberPainPoint
 import com.ject.module.member.domain.MemberRegistrationRepository
 import com.ject.module.member.domain.MemberRepository
 import com.ject.module.member.domain.MemberStatus
-import com.ject.module.member.domain.PainPoint
 import com.ject.module.member.domain.Policy
 import com.ject.module.member.domain.PolicyType
 import com.ject.module.member.domain.RegistrationCompletionResult
@@ -23,9 +21,9 @@ import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 
 /**
- * 임의 닉네임을 부여하고 약관 동의, 설문 응답을 저장해 가입을 완료한 뒤 회원용 토큰을 발급합니다.
+ * 임의 닉네임을 부여하고 약관 동의를 저장해 가입을 완료한 뒤 회원용 토큰을 발급합니다.
  *
- * 회원 상태 변경, 동의 이력, 설문 응답과 세션 저장을 한 트랜잭션에서 커밋합니다. 실패하면 모두 롤백하고 회원은 가입 중으로 남습니다.
+ * 회원 상태 변경, 동의 이력과 세션 저장을 한 트랜잭션에서 커밋합니다. 실패하면 모두 롤백하고 회원은 가입 중으로 남습니다.
  */
 @Service
 class CompleteRegistrationUseCase(
@@ -50,7 +48,6 @@ class CompleteRegistrationUseCase(
         if (currentStatus(memberId) == MemberStatus.ACTIVE) {
             return authTokenCreator.createMemberTokens(memberId)
         }
-        validateSurvey(command)
         val now = clock.instant()
         val policies = memberRegistrationRepository.findCurrentSignupPolicies(now)
         validateAgreements(policies, command.agreements)
@@ -65,8 +62,6 @@ class CompleteRegistrationUseCase(
             memberRepository.completeRegistrationIfPending(
                 memberId = memberId,
                 nickname = randomNicknameGenerator.generate(),
-                gender = command.gender,
-                isTreasurer = command.isTreasurer,
                 marketingPushAgreedAt = if (isMarketingAgreed) now else null,
             )
         when (completion) {
@@ -96,15 +91,6 @@ class CompleteRegistrationUseCase(
                 )
             },
         )
-        memberRegistrationRepository.savePainPoints(
-            command.painPoints.map {
-                MemberPainPoint(
-                    memberId = memberId,
-                    painPoint = it,
-                    otherReasonText = if (it == PainPoint.ETC) command.otherPainPointText else null,
-                )
-            },
-        )
         return authTokenCreator.createMemberTokens(memberId)
     }
 
@@ -115,16 +101,6 @@ class CompleteRegistrationUseCase(
             throw BusinessException(CommonErrorCode.UNAUTHORIZED)
         }
         return status
-    }
-
-    private fun validateSurvey(command: CompleteRegistrationCommand) {
-        val isValid =
-            command.painPoints.size <= MAX_PAIN_POINTS &&
-                command.painPoints.toSet().size == command.painPoints.size &&
-                (command.otherPainPointText == null || PainPoint.ETC in command.painPoints)
-        if (!isValid) {
-            throw BusinessException(CommonErrorCode.INVALID_REQUEST)
-        }
     }
 
     /** 같은 약관을 두 번 보내거나 현재 버전이 아닌 약관을 보내면 400, 필수 약관의 동의가 없거나 동의하지 않았으면 필수 약관 누락입니다. */
@@ -142,9 +118,5 @@ class CompleteRegistrationUseCase(
         if (policies.any { it.isRequired && it.id !in agreedPolicyIds }) {
             throw BusinessException(MemberErrorCode.REQUIRED_AGREEMENT_MISSING)
         }
-    }
-
-    companion object {
-        private const val MAX_PAIN_POINTS = 2
     }
 }

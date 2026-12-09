@@ -40,7 +40,6 @@ class MemberControllerTest : IntegrationTestSupport() {
                 jdbc.update("DELETE FROM login_history WHERE member_id = ?", id)
                 jdbc.update("DELETE FROM auth_session WHERE member_id = ?", id)
                 jdbc.update("DELETE FROM member_consent WHERE member_id = ?", id)
-                jdbc.update("DELETE FROM member_pain_point WHERE member_id = ?", id)
                 jdbc.update("DELETE FROM member WHERE id = ?", id)
             }
             memberIds.clear()
@@ -187,13 +186,7 @@ class MemberControllerTest : IntegrationTestSupport() {
                       "agreements": [{"termsId": "$termsId", "isAgreed": true}],
                       "platform": "IOS",
                       "appVersion": "1.0.0",
-                      "isAgeEligible": true,
-                      "survey": {
-                        "gender": "MALE",
-                        "isTripOrganizer": false,
-                        "settlementPainPoints": ["ETC"],
-                        "otherSettlementPainPoint": "환율 계산"
-                      }
+                      "isAgeEligible": true
                     }
                     """.trimIndent()
 
@@ -208,31 +201,6 @@ class MemberControllerTest : IntegrationTestSupport() {
                     memberJwtDecoder.decode(data["accessToken"] as String).subject shouldBe memberId.toString()
                     (data["refreshToken"] as String).shouldNotBeBlank()
                     findStatus(memberId) shouldBe "ACTIVE"
-                }
-            }
-
-            test("설문에서 응답한 항목만 보내도 200으로 가입을 완료한다") {
-                // given
-                val memberId = createMember("PENDING")
-                val requestBodies =
-                    listOf(
-                        """{"agreements":[],"platform":"IOS","appVersion":"1.0.0","isAgeEligible":true,"survey":{"gender":"MALE"}}""",
-                        """{"agreements":[],"platform":"IOS","appVersion":"1.0.0","isAgeEligible":true,"survey":{}}""",
-                    )
-                val otherMemberId = createMember("PENDING")
-
-                // when
-                val responses =
-                    listOf(
-                        post(REGISTRATION_PATH, requestBodies[0], authTokenCreator.createRegistrationToken(memberId)),
-                        post(REGISTRATION_PATH, requestBodies[1], authTokenCreator.createRegistrationToken(otherMemberId)),
-                    )
-
-                // then
-                assertSoftly {
-                    responses.map { it.statusCode() } shouldBe listOf(200, 200)
-                    findStatus(memberId) shouldBe "ACTIVE"
-                    findStatus(otherMemberId) shouldBe "ACTIVE"
                 }
             }
 
@@ -286,38 +254,10 @@ class MemberControllerTest : IntegrationTestSupport() {
                             """{"agreements":[{"termsId":"1"}],"platform":"IOS","appVersion":"1.0.0","isAgeEligible":true}""",
                         "숫자가 아닌 약관 식별자" to
                             """{"agreements":[{"termsId":"terms","isAgreed":true}],"platform":"IOS","appVersion":"1.0.0","isAgeEligible":true}""",
-                        "허용하지 않는 성별" to
-                            """{"agreements":[],"platform":"IOS","appVersion":"1.0.0","isAgeEligible":true,"survey":{"gender":"OTHER"}}""",
-                        "불편 사항 3개" to
-                            """{"agreements":[],"platform":"IOS","appVersion":"1.0.0","isAgeEligible":true,""" +
-                            """"survey":{"settlementPainPoints":["SHARE_CALCULATION","PAYMENT_HISTORY","ETC"]}}""",
-                        "불편 사항 중복" to
-                            """{"agreements":[],"platform":"IOS","appVersion":"1.0.0","isAgeEligible":true,""" +
-                            """"survey":{"settlementPainPoints":["ETC","ETC"]}}""",
+                        "가입 때 받지 않는 설문 응답" to
+                            """{"agreements":[],"platform":"IOS","appVersion":"1.0.0","isAgeEligible":true,"survey":{"isTripOrganizer":true}}""",
                         "약관 동의 목록에 null" to
                             """{"agreements":[null],"platform":"IOS","appVersion":"1.0.0","isAgeEligible":true}""",
-                        "공백뿐인 기타 입력" to
-                            """{"agreements":[],"platform":"IOS","appVersion":"1.0.0","isAgeEligible":true,""" +
-                            """"survey":{"settlementPainPoints":["ETC"],"otherSettlementPainPoint":" "}}""",
-                        "기타 없이 기타 입력" to
-                            """{"agreements":[],"platform":"IOS","appVersion":"1.0.0","isAgeEligible":true,""" +
-                            """"survey":{"settlementPainPoints":["PAYMENT_HISTORY"],"otherSettlementPainPoint":"환율 계산"}}""",
-                        "설문이 null" to
-                            """{"agreements":[],"platform":"IOS","appVersion":"1.0.0","isAgeEligible":true,"survey":null}""",
-                        "성별이 null" to
-                            """{"agreements":[],"platform":"IOS","appVersion":"1.0.0","isAgeEligible":true,"survey":{"gender":null}}""",
-                        "총무 여부가 null" to
-                            """{"agreements":[],"platform":"IOS","appVersion":"1.0.0","isAgeEligible":true,""" +
-                            """"survey":{"isTripOrganizer":null}}""",
-                        "불편 사항이 null" to
-                            """{"agreements":[],"platform":"IOS","appVersion":"1.0.0","isAgeEligible":true,""" +
-                            """"survey":{"settlementPainPoints":null}}""",
-                        "불편 사항 목록에 null" to
-                            """{"agreements":[],"platform":"IOS","appVersion":"1.0.0","isAgeEligible":true,""" +
-                            """"survey":{"settlementPainPoints":[null]}}""",
-                        "기타 입력이 null" to
-                            """{"agreements":[],"platform":"IOS","appVersion":"1.0.0","isAgeEligible":true,""" +
-                            """"survey":{"settlementPainPoints":["ETC"],"otherSettlementPainPoint":null}}""",
                         "앱 버전 누락" to
                             """{"agreements":[],"platform":"IOS","isAgeEligible":true}""",
                         "공백뿐인 앱 버전" to

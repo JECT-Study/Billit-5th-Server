@@ -1,7 +1,6 @@
 package com.ject.module.member.infra.persistence.jpa
 
 import com.ject.module.member.domain.AuthProvider
-import com.ject.module.member.domain.Gender
 import com.ject.module.member.domain.Member
 import com.ject.module.member.domain.MemberProfileResult
 import com.ject.module.member.domain.MemberStatus
@@ -51,8 +50,6 @@ interface MemberJpaRepository : JpaRepository<Member, Long> {
         """
         UPDATE Member m
         SET m.nickname = :nickname,
-            m.gender = :gender,
-            m.isTreasurer = :isTreasurer,
             m.marketingPushAgreedAt = :marketingPushAgreedAt,
             m.status = :completedStatus,
             m.updatedAt = :updatedAt
@@ -65,8 +62,6 @@ interface MemberJpaRepository : JpaRepository<Member, Long> {
         @Param("pendingStatus") pendingStatus: MemberStatus,
         @Param("completedStatus") completedStatus: MemberStatus,
         @Param("nickname") nickname: String,
-        @Param("gender") gender: Gender?,
-        @Param("isTreasurer") isTreasurer: Boolean?,
         @Param("marketingPushAgreedAt") marketingPushAgreedAt: Instant?,
         @Param("updatedAt") updatedAt: Instant,
     ): Int
