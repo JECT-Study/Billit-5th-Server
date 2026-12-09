@@ -76,6 +76,17 @@ class MemberRepositoryAdapter(
         return if (updated == 1) RegistrationCompletionResult.COMPLETED else RegistrationCompletionResult.NOT_PENDING
     }
 
+    override fun findActiveMemberForUpdate(memberId: Long): Member? =
+        memberJpaRepository.findByIdAndStatusForUpdate(memberId, MemberStatus.ACTIVE)
+
+    override fun changeProfileImageKey(
+        memberId: Long,
+        profileImageKey: String,
+    ) {
+        val updated = memberJpaRepository.updateProfileImageKey(memberId, profileImageKey, clock.instant())
+        check(updated == 1) { "잠근 회원의 프로필 이미지 키를 바꾸지 못했습니다." }
+    }
+
     override fun findWithdrawnMembers(memberIds: Collection<Long>): List<WithdrawnMemberResult> {
         if (memberIds.isEmpty()) {
             return emptyList()

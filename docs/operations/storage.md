@@ -4,9 +4,9 @@
 
 Oracle Object Storage의 S3 호환 API를 사용합니다. 공통 클라이언트는 이미지에 한정하지 않고 객체 단위로 접근합니다. 프로필 이미지와 영수증의 업로드 정책은 각 업무에서 정합니다. 로그 수집과 보관은 현재 범위에 포함하지 않습니다.
 
-[ObjectStorage](../../src/main/kotlin/com/ject/external/storage/ObjectStorage.kt)는 임시 업로드 URL, 임시 다운로드 URL, 객체 메타데이터 확인과 삭제를 제공합니다. 별도 Gradle 모듈을 만들지 않고 `external/storage` 패키지에서 관리합니다. [S3ObjectStorage](../../src/main/kotlin/com/ject/external/storage/s3/S3ObjectStorage.kt)가 AWS SDK for Java 2.x 호출을 담당하며 SDK 타입은 공통 계약 밖으로 전달하지 않습니다.
+[ObjectStorage](../../src/main/kotlin/com/ject/external/storage/ObjectStorage.kt)는 임시 업로드 URL, 임시 다운로드 URL, 서버의 직접 업로드, 객체 메타데이터 확인과 삭제를 제공합니다. 별도 Gradle 모듈을 만들지 않고 `external/storage` 패키지에서 관리합니다. [S3ObjectStorage](../../src/main/kotlin/com/ject/external/storage/s3/S3ObjectStorage.kt)가 AWS SDK for Java 2.x 호출을 담당하며 SDK 타입은 공통 계약 밖으로 전달하지 않습니다.
 
-업무별 Port와 Adapter는 [외부 서비스 연동](../contributing/architecture.md#외부-서비스-연동)에 따라 필요한 시점에 추가합니다. HTTP API, 업무별 저장소와 DB 연동은 아직 제공하지 않습니다.
+업무별 Port와 Adapter는 [외부 서비스 연동](../contributing/architecture.md#외부-서비스-연동)에 따라 필요한 시점에 추가합니다. 현재 회원 업무의 프로필 이미지 변경이 서버 직접 업로드를 사용합니다.
 
 ## 임시 접근 URL
 
@@ -17,6 +17,10 @@ S3 presigned URL을 특정 버킷과 객체 키에 대해 생성합니다. 업�
 URL 소지자는 만료 전까지 지정된 메서드로 반복 사용할 수 있습니다. 업로드 URL은 같은 객체의 덮어쓰기도 허용하므로 업로드 완료 확인만으로 이후 변경이 차단되지는 않습니다. 검증 후 파일을 고정해야 하는 업무는 별도 최종 키로 복사하거나 객체 버전을 고정하는 등 완료 절차를 결정합니다. 현재 공통 클라이언트는 개별 URL의 조기 취소, 복사나 객체 버전 고정을 제공하지 않습니다.
 
 Presigned URL과 자격증명은 로그에 기록하지 않습니다. 반환 객체의 `toString()`은 URL을 숨기지만 `url` 필드나 API 응답을 직접 기록해서는 안 됩니다. DB에는 만료되는 URL 대신 객체 키를 저장합니다.
+
+## 서버 직접 업로드
+
+`put`은 서버가 받은 파일 내용을 지정한 키에 바로 저장합니다. 파일 형식과 크기는 업무가 저장 전에 검사하고, 저장한 객체 키를 DB에 연결합니다. 프로필 이미지 변경은 이 방식으로 업로드한 뒤 DB의 객체 키를 바꾸고, DB 변경에 실패하면 새 객체를, 커밋한 뒤에는 이전 객체를 지웁니다. 이전 객체 삭제에 실패하면 WARN 로그만 남깁니다.
 
 ## 업로드와 업무 연결
 
