@@ -28,7 +28,7 @@ interface MemberRepository {
     fun findActiveProfile(memberId: Long): MemberProfileResult?
 
     /**
-     * 가입 중(`PENDING`) 회원에게 닉네임과 설문 응답, 마케팅 푸시 동의 시각을 저장하고 가입 완료(`ACTIVE`)로 바꿉니다.
+     * 가입 중(`PENDING`) 회원에게 닉네임과 마케팅 푸시 동의 시각을 저장하고 가입 완료(`ACTIVE`)로 바꿉니다.
      *
      * - 호출 전 검증: 호출하는 쪽이 닉네임 형식과 필수 약관 동의를 확인합니다.
      * - 변경 조건: 회원이 가입 중일 때만 바꿉니다. 같은 회원의 요청이 동시에 오면 한 건만 [RegistrationCompletionResult.COMPLETED]이고 나머지는 [RegistrationCompletionResult.NOT_PENDING]입니다.
@@ -38,8 +38,6 @@ interface MemberRepository {
     fun completeRegistrationIfPending(
         memberId: Long,
         nickname: String,
-        gender: Gender?,
-        isTreasurer: Boolean?,
         marketingPushAgreedAt: Instant?,
     ): RegistrationCompletionResult
 

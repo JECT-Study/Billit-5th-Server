@@ -62,10 +62,6 @@ class MemberController(
                     },
                 platform = request.platform,
                 appVersion = request.appVersion,
-                gender = request.survey?.gender,
-                isTreasurer = request.survey?.isTripOrganizer,
-                painPoints = request.survey?.settlementPainPoints.orEmpty(),
-                otherPainPointText = request.survey?.otherSettlementPainPoint,
             )
 
         val tokens = completeRegistrationUseCase.complete(memberId(registrationToken), command)

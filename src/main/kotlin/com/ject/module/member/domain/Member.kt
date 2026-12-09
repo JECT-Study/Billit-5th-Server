@@ -24,12 +24,6 @@ class Member(
     val socialProviderUserId: String?,
     @field:Column(name = "nickname", nullable = true)
     val nickname: String?,
-    @field:Enumerated(EnumType.STRING)
-    @field:JdbcTypeCode(SqlTypes.NAMED_ENUM)
-    @field:Column(name = "gender", nullable = true)
-    val gender: Gender?,
-    @field:Column(name = "is_treasurer", nullable = true)
-    val isTreasurer: Boolean?,
     @field:Column(name = "marketing_push_agreed_at", nullable = true)
     val marketingPushAgreedAt: Instant?,
     @field:Column(name = "marketing_night_push_agreed_at", nullable = true)

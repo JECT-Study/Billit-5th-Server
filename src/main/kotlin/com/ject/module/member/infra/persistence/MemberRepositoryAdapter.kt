@@ -1,7 +1,6 @@
 package com.ject.module.member.infra.persistence
 
 import com.ject.module.member.domain.AuthProvider
-import com.ject.module.member.domain.Gender
 import com.ject.module.member.domain.Member
 import com.ject.module.member.domain.MemberProfileResult
 import com.ject.module.member.domain.MemberRepository
@@ -39,8 +38,6 @@ class MemberRepositoryAdapter(
                 socialProvider = socialProvider,
                 socialProviderUserId = socialProviderUserId,
                 nickname = null,
-                gender = null,
-                isTreasurer = null,
                 marketingPushAgreedAt = null,
                 marketingNightPushAgreedAt = null,
                 ocrAgreedAt = null,
@@ -64,8 +61,6 @@ class MemberRepositoryAdapter(
     override fun completeRegistrationIfPending(
         memberId: Long,
         nickname: String,
-        gender: Gender?,
-        isTreasurer: Boolean?,
         marketingPushAgreedAt: Instant?,
     ): RegistrationCompletionResult {
         val updated =
@@ -74,8 +69,6 @@ class MemberRepositoryAdapter(
                 pendingStatus = MemberStatus.PENDING,
                 completedStatus = MemberStatus.ACTIVE,
                 nickname = nickname,
-                gender = gender,
-                isTreasurer = isTreasurer,
                 marketingPushAgreedAt = marketingPushAgreedAt,
                 updatedAt = clock.instant(),
             )

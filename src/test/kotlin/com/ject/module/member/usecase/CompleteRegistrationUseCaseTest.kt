@@ -4,9 +4,7 @@ import com.ject.global.error.BusinessException
 import com.ject.global.error.CommonErrorCode
 import com.ject.module.member.domain.CompleteRegistrationCommand
 import com.ject.module.member.domain.CompleteRegistrationCommand.PolicyAgreement
-import com.ject.module.member.domain.Gender
 import com.ject.module.member.domain.MemberErrorCode
-import com.ject.module.member.domain.PainPoint
 import com.ject.module.member.domain.PlatformType
 import com.ject.support.IntegrationTestSupport
 import io.kotest.assertions.assertSoftly
@@ -41,7 +39,6 @@ class CompleteRegistrationUseCaseTest : IntegrationTestSupport() {
                 jdbc.update("DELETE FROM login_history WHERE member_id = ?", id)
                 jdbc.update("DELETE FROM auth_session WHERE member_id = ?", id)
                 jdbc.update("DELETE FROM member_consent WHERE member_id = ?", id)
-                jdbc.update("DELETE FROM member_pain_point WHERE member_id = ?", id)
                 jdbc.update("DELETE FROM member WHERE id = ?", id)
             }
             memberIds.clear()
@@ -64,10 +61,6 @@ class CompleteRegistrationUseCaseTest : IntegrationTestSupport() {
                         ),
                     platform = PlatformType.IOS,
                     appVersion = "1.2.3",
-                    gender = Gender.FEMALE,
-                    isTreasurer = true,
-                    painPoints = listOf(PainPoint.PAYMENT_HISTORY, PainPoint.ETC),
-                    otherPainPointText = "환율 계산",
                 )
 
             // when
@@ -87,16 +80,9 @@ class CompleteRegistrationUseCaseTest : IntegrationTestSupport() {
                         "FROM member_consent WHERE member_id = ?",
                     memberId,
                 )
-            val painPoints =
-                jdbc.queryForList(
-                    "SELECT pain_point::text AS pain_point, other_reason_text FROM member_pain_point WHERE member_id = ?",
-                    memberId,
-                )
             assertSoftly {
                 member["status"] shouldBe "ACTIVE"
                 (member["nickname"] as String) shouldMatch Regex("[가-힣]{1,10}")
-                member["gender"] shouldBe "FEMALE"
-                member["is_treasurer"] shouldBe true
                 member["marketing_push_agreed_at"].shouldNotBeNull()
                 member["ocr_agreed_at"].shouldBeNull()
                 isUpdatedAtChanged shouldBe true
@@ -115,14 +101,12 @@ class CompleteRegistrationUseCaseTest : IntegrationTestSupport() {
                         listOf(privacyId, null, true, "SIGNUP", "IOS", "1.2.3"),
                         listOf(marketingId, "PUSH", true, "SIGNUP", "IOS", "1.2.3"),
                     )
-                painPoints.map { it["pain_point"] to it["other_reason_text"] } shouldContainExactlyInAnyOrder
-                    listOf("PAYMENT_HISTORY" to null, "ETC" to "환율 계산")
                 countSessions(memberId) shouldBe 1
                 memberJwtDecoder.decode(tokens.accessToken).subject shouldBe memberId.toString()
             }
         }
 
-        test("선택 약관에 동의하지 않고 설문 없이 가입하면 거부 이력을 남기고 마케팅 동의 시각과 설문은 저장하지 않는다") {
+        test("선택 약관에 동의하지 않으면 거부 이력을 남기고 마케팅 동의 시각은 저장하지 않는다") {
             // given
             val memberId = createMember("PENDING")
             val termsId = createPolicy("TERMS", "v1", isRequired = true)
@@ -143,11 +127,8 @@ class CompleteRegistrationUseCaseTest : IntegrationTestSupport() {
             assertSoftly {
                 member["status"] shouldBe "ACTIVE"
                 member["marketing_push_agreed_at"].shouldBeNull()
-                member["gender"].shouldBeNull()
-                member["is_treasurer"].shouldBeNull()
                 consents.map { listOf(it["policy_id"], it["channel"], it["agreed"]) } shouldContainExactlyInAnyOrder
                     listOf(listOf(termsId, null, true), listOf(marketingId, "PUSH", false))
-                countRows("member_pain_point", memberId) shouldBe 0
             }
         }
 
@@ -216,21 +197,6 @@ class CompleteRegistrationUseCaseTest : IntegrationTestSupport() {
             exception.errorCode shouldBe CommonErrorCode.INVALID_REQUEST
         }
 
-        test("기타를 선택하지 않고 기타 입력 내용을 보내면 잘못된 요청으로 거절한다") {
-            // given
-            val memberId = createMember("PENDING")
-            val command = command(painPoints = listOf(PainPoint.SHARE_CALCULATION), otherPainPointText = "환율 계산")
-
-            // when
-            val exception = shouldThrow<BusinessException> { completeRegistrationUseCase.complete(memberId, command) }
-
-            // then
-            assertSoftly {
-                exception.errorCode shouldBe CommonErrorCode.INVALID_REQUEST
-                findMember(memberId)["status"] shouldBe "PENDING"
-            }
-        }
-
         test("임의 닉네임이 다른 회원의 닉네임과 같아도 가입을 완료한다") {
             // given
             val memberId = createMember("PENDING")
@@ -245,15 +211,13 @@ class CompleteRegistrationUseCaseTest : IntegrationTestSupport() {
             findMember(otherMemberId)["nickname"] shouldBe nickname
         }
 
-        test("회원을 가입 완료로 바꾼 뒤 설문 저장이 실패하면 회원 변경과 동의 이력까지 롤백하고 세션을 남기지 않는다") {
+        test("회원을 가입 완료로 바꾼 뒤 동의 이력 저장이 실패하면 회원 변경까지 롤백하고 세션을 남기지 않는다") {
             // given
             val memberId = createMember("PENDING")
             val termsId = createPolicy("TERMS", "v1", isRequired = true)
-            jdbc.update(
-                "INSERT INTO member_pain_point (member_id, pain_point, created_at, updated_at) VALUES (?, 'ETC', now(), now())",
-                memberId,
-            )
-            val command = command(agreements = listOf(PolicyAgreement(termsId, agreed = true)), painPoints = listOf(PainPoint.ETC))
+            val command =
+                command(agreements = listOf(PolicyAgreement(termsId, agreed = true)))
+                    .copy(appVersion = "1".repeat(MEMBER_CONSENT_APP_VERSION_MAX_LENGTH + 1))
 
             // when
             val exception = shouldThrow<DataIntegrityViolationException> { completeRegistrationUseCase.complete(memberId, command) }
@@ -294,8 +258,7 @@ class CompleteRegistrationUseCaseTest : IntegrationTestSupport() {
             // given
             val memberId = createMember("PENDING")
             val termsId = createPolicy("TERMS", "v1", isRequired = true)
-            val command =
-                command(agreements = listOf(PolicyAgreement(termsId, agreed = true)), painPoints = listOf(PainPoint.COMPLEX_RELATION))
+            val command = command(agreements = listOf(PolicyAgreement(termsId, agreed = true)))
             val barrier = CyclicBarrier(2)
             val executor = Executors.newFixedThreadPool(2)
 
@@ -318,7 +281,6 @@ class CompleteRegistrationUseCaseTest : IntegrationTestSupport() {
                 results.map { it.isSuccess } shouldBe listOf(true, true)
                 findMember(memberId)["status"] shouldBe "ACTIVE"
                 countRows("member_consent", memberId) shouldBe 1
-                countRows("member_pain_point", memberId) shouldBe 1
                 countSessions(memberId) shouldBe 2
             }
         }
@@ -338,19 +300,11 @@ class CompleteRegistrationUseCaseTest : IntegrationTestSupport() {
         }
     }
 
-    private fun command(
-        agreements: List<PolicyAgreement> = emptyList(),
-        painPoints: List<PainPoint> = emptyList(),
-        otherPainPointText: String? = null,
-    ): CompleteRegistrationCommand =
+    private fun command(agreements: List<PolicyAgreement> = emptyList()): CompleteRegistrationCommand =
         CompleteRegistrationCommand(
             agreements = agreements,
             platform = PlatformType.ANDROID,
             appVersion = "1.0.0",
-            gender = null,
-            isTreasurer = null,
-            painPoints = painPoints,
-            otherPainPointText = otherPainPointText,
         )
 
     private fun createMember(
@@ -392,7 +346,7 @@ class CompleteRegistrationUseCaseTest : IntegrationTestSupport() {
 
     private fun findMember(memberId: Long): Map<String, Any?> =
         jdbc.queryForMap(
-            "SELECT status::text AS status, nickname, gender::text AS gender, is_treasurer, marketing_push_agreed_at, ocr_agreed_at " +
+            "SELECT status::text AS status, nickname, marketing_push_agreed_at, ocr_agreed_at " +
                 "FROM member WHERE id = ?",
             memberId,
         )
@@ -403,4 +357,9 @@ class CompleteRegistrationUseCaseTest : IntegrationTestSupport() {
         table: String,
         memberId: Long,
     ): Int = checkNotNull(jdbc.queryForObject("SELECT count(*) FROM $table WHERE member_id = ?", Int::class.java, memberId))
+
+    companion object {
+        /** `member_consent.app_version`의 최대 길이입니다. */
+        private const val MEMBER_CONSENT_APP_VERSION_MAX_LENGTH = 20
+    }
 }
