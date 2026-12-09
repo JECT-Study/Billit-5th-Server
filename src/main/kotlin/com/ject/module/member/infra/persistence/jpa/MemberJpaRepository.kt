@@ -32,7 +32,7 @@ interface MemberJpaRepository : JpaRepository<Member, Long> {
 
     @Query(
         """
-        SELECT new com.ject.module.member.domain.MemberProfileResult(m.id, m.nickname, m.socialProvider)
+        SELECT new com.ject.module.member.domain.MemberProfileResult(m.id, m.nickname, m.socialProvider, m.profileImageKey)
         FROM Member m
         WHERE m.id = :id
           AND m.status = :status

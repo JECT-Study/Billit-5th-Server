@@ -1,9 +1,11 @@
 package com.ject.module.member.presentation
 
+import com.ject.external.storage.ObjectStorage
 import com.ject.module.auth.implement.AuthTokenCreator
 import com.ject.support.IntegrationTestSupport
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldNotBeBlank
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.beans.factory.annotation.Qualifier
@@ -15,6 +17,7 @@ import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
+import java.util.UUID
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class MemberControllerTest : IntegrationTestSupport() {
@@ -31,11 +34,18 @@ class MemberControllerTest : IntegrationTestSupport() {
     @Qualifier("memberJwtDecoder")
     private lateinit var memberJwtDecoder: JwtDecoder
 
+    @Autowired
+    private lateinit var objectStorage: ObjectStorage
+
     private val httpClient = HttpClient.newHttpClient()
     private val memberIds = mutableListOf<Long>()
 
     init {
         afterEach {
+            memberIds
+                .flatMap { jdbc.queryForList("SELECT profile_image_key FROM member WHERE id = ?", String::class.java, it) }
+                .filterNotNull()
+                .forEach { objectStorage.delete(it) }
             memberIds.forEach { id ->
                 jdbc.update("DELETE FROM login_history WHERE member_id = ?", id)
                 jdbc.update("DELETE FROM auth_session WHERE member_id = ?", id)
@@ -141,6 +151,25 @@ class MemberControllerTest : IntegrationTestSupport() {
                                     "socialProvider" to "GOOGLE",
                                 ),
                         )
+                }
+            }
+
+            test("프로필 이미지를 등록한 회원은 그 이미지를 열 수 있는 주소를 받는다") {
+                // given
+                val memberId = createMember("ACTIVE", nickname = "여행하는고래")
+                val key = "profile-images/$memberId/${UUID.randomUUID()}.png"
+                objectStorage.put(key, PNG, "image/png")
+                jdbc.update("UPDATE member SET profile_image_key = ? WHERE id = ?", key, memberId)
+
+                // when
+                val response = get(MY_PROFILE_PATH, authTokenCreator.createMemberTokens(memberId).accessToken)
+
+                // then
+                val profileImageUrl = (body(response)["data"] as Map<*, *>)["profileImageUrl"]
+                assertSoftly {
+                    response.statusCode() shouldBe 200
+                    profileImageUrl shouldNotBe null
+                    download(profileImageUrl as String) shouldBe PNG.toList()
                 }
             }
 
@@ -327,6 +356,9 @@ class MemberControllerTest : IntegrationTestSupport() {
     private fun findStatus(memberId: Long): String? =
         jdbc.queryForObject("SELECT status::text FROM member WHERE id = ?", String::class.java, memberId)
 
+    private fun download(url: String): List<Byte> =
+        httpClient.send(HttpRequest.newBuilder(URI.create(url)).GET().build(), HttpResponse.BodyHandlers.ofByteArray()).body().toList()
+
     private fun get(
         path: String,
         token: String,
@@ -358,5 +390,6 @@ class MemberControllerTest : IntegrationTestSupport() {
     companion object {
         private const val REGISTRATION_PATH = "/api/v1/me/registration"
         private const val MY_PROFILE_PATH = "/api/v1/me"
+        private val PNG = byteArrayOf(0x89.toByte()) + "PNG\r\n\u001A\n".toByteArray() + ByteArray(16)
     }
 }

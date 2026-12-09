@@ -79,7 +79,7 @@ class MemberController(
             MemberProfileResponse(
                 memberId = profile.memberId.toString(),
                 nickname = profile.nickname,
-                profileImageUrl = null,
+                profileImageUrl = profile.profileImageUrl,
                 socialProvider = profile.socialProvider,
             ),
         )

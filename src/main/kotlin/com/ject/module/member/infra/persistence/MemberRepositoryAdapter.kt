@@ -43,6 +43,7 @@ class MemberRepositoryAdapter(
                 ocrAgreedAt = null,
                 status = MemberStatus.PENDING,
                 withdrawnAt = null,
+                profileImageKey = null,
             )
         return try {
             checkNotNull(memberJpaRepository.saveAndFlush(member).id)

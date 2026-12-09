@@ -205,8 +205,32 @@ paths:
                       nickname: 김빌릿
                       profileImageUrl: null
                       socialProvider: GOOGLE
+                withProfileImage:
+                  summary: 프로필 이미지를 등록한 회원의 프로필 조회
+                  value:
+                    data:
+                      memberId: 'example-member-id'
+                      nickname: 김빌릿
+                      profileImageUrl: 'https://storage.example.com/profile-images/example.jpg?X-Amz-Signature=example'
+                      socialProvider: GOOGLE
         '401':
           $ref: '../common/components.yml#/responses/Unauthorized'
+        '503':
+          description: |
+            프로필 이미지를 등록한 회원이지만 이미지 저장소를 쓸 수 없는 환경이라 이미지 주소를 만들지 못했습니다.
+
+            **오류 코드:** `COMMON_SERVICE_UNAVAILABLE`
+          content:
+            application/json:
+              schema:
+                $ref: '../common/components.yml#/schemas/ErrorResponse'
+              examples:
+                COMMON_SERVICE_UNAVAILABLE:
+                  summary: 이미지 저장소를 쓸 수 없음
+                  value:
+                    code: COMMON_SERVICE_UNAVAILABLE
+                    message: 일시적으로 요청을 처리할 수 없습니다.
+                    errors: null
 components:
   responses:
     RegistrationUnauthorized:
@@ -286,7 +310,7 @@ components:
           type: string
           format: uri
           nullable: true
-          description: 프로필 이미지에 접근할 URL입니다. 설정된 이미지가 없으면 null입니다.
+          description: 프로필 이미지를 1시간 동안 열 수 있는 URL입니다. 설정된 이미지가 없으면 null입니다.
         socialProvider:
           type: string
           enum:
