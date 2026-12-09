@@ -1,0 +1,37 @@
+# 필수 검사로 지정할 수 있도록 모든 PR에서 실행하고, 스키마 문서와 관련된 파일이 바뀐 PR에서만 검사한다.
+name: Schema Docs
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Detect schema changes
+        id: changes
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          changed_files="$(git diff --name-only "$BASE_SHA"...HEAD -- \
+            src/main/resources/db/migration \
+            docs/schema \
+            tbls.yml \
+            scripts/schema-docs.sh \
+            .github/workflows/schema-docs.yml)"
+          if [ -n "$changed_files" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "$changed_files"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "스키마 문서와 관련된 변경이 없어 검사를 건너뜁니다."
+          fi
+      - name: Check schema docs are up to date
+        if: steps.changes.outputs.changed == 'true'
+        run: scripts/schema-docs.sh check
