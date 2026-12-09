@@ -1,0 +1,3218 @@
+{
+  "name": "billit",
+  "tables": [
+    {
+      "name": "public.member",
+      "type": "BASE TABLE",
+      "columns": [
+        {
+          "name": "id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "social_provider",
+          "type": "auth_provider",
+          "nullable": false
+        },
+        {
+          "name": "social_provider_user_id",
+          "type": "varchar(255)",
+          "nullable": true
+        },
+        {
+          "name": "nickname",
+          "type": "varchar(10)",
+          "nullable": true
+        },
+        {
+          "name": "gender",
+          "type": "gender",
+          "nullable": true
+        },
+        {
+          "name": "is_treasurer",
+          "type": "boolean",
+          "nullable": true
+        },
+        {
+          "name": "marketing_push_agreed_at",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        {
+          "name": "marketing_night_push_agreed_at",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        {
+          "name": "ocr_agreed_at",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        {
+          "name": "status",
+          "type": "member_status",
+          "nullable": false
+        },
+        {
+          "name": "withdrawn_at",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        }
+      ],
+      "indexes": [
+        {
+          "name": "pk_member",
+          "def": "CREATE UNIQUE INDEX pk_member ON public.member USING btree (id)",
+          "table": "public.member",
+          "columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "uq_member_social_provider_social_provider_user_id",
+          "def": "CREATE UNIQUE INDEX uq_member_social_provider_social_provider_user_id ON public.member USING btree (social_provider, social_provider_user_id)",
+          "table": "public.member",
+          "columns": [
+            "social_provider",
+            "social_provider_user_id"
+          ]
+        }
+      ],
+      "constraints": [
+        {
+          "name": "pk_member",
+          "type": "PRIMARY KEY",
+          "def": "PRIMARY KEY (id)",
+          "table": "public.member",
+          "referenced_table": "",
+          "columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "uq_member_social_provider_social_provider_user_id",
+          "type": "UNIQUE",
+          "def": "UNIQUE (social_provider, social_provider_user_id)",
+          "table": "public.member",
+          "referenced_table": "",
+          "columns": [
+            "social_provider",
+            "social_provider_user_id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "public.member_pain_point",
+      "type": "BASE TABLE",
+      "columns": [
+        {
+          "name": "id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "member_id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "pain_point",
+          "type": "pain_point",
+          "nullable": false
+        },
+        {
+          "name": "other_reason_text",
+          "type": "varchar(255)",
+          "nullable": true
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        }
+      ],
+      "indexes": [
+        {
+          "name": "pk_member_pain_point",
+          "def": "CREATE UNIQUE INDEX pk_member_pain_point ON public.member_pain_point USING btree (id)",
+          "table": "public.member_pain_point",
+          "columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "uq_member_pain_point_member_id_pain_point",
+          "def": "CREATE UNIQUE INDEX uq_member_pain_point_member_id_pain_point ON public.member_pain_point USING btree (member_id, pain_point)",
+          "table": "public.member_pain_point",
+          "columns": [
+            "member_id",
+            "pain_point"
+          ]
+        }
+      ],
+      "constraints": [
+        {
+          "name": "fk_member_pain_point_member_id",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (member_id) REFERENCES member(id)",
+          "table": "public.member_pain_point",
+          "referenced_table": "public.member",
+          "columns": [
+            "member_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "pk_member_pain_point",
+          "type": "PRIMARY KEY",
+          "def": "PRIMARY KEY (id)",
+          "table": "public.member_pain_point",
+          "referenced_table": "",
+          "columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "uq_member_pain_point_member_id_pain_point",
+          "type": "UNIQUE",
+          "def": "UNIQUE (member_id, pain_point)",
+          "table": "public.member_pain_point",
+          "referenced_table": "",
+          "columns": [
+            "member_id",
+            "pain_point"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "public.withdrawal_reason",
+      "type": "BASE TABLE",
+      "columns": [
+        {
+          "name": "id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "reason",
+          "type": "withdrawal_reason_type",
+          "nullable": false
+        },
+        {
+          "name": "other_reason_text",
+          "type": "varchar(255)",
+          "nullable": true
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        }
+      ],
+      "indexes": [
+        {
+          "name": "pk_withdrawal_reason",
+          "def": "CREATE UNIQUE INDEX pk_withdrawal_reason ON public.withdrawal_reason USING btree (id)",
+          "table": "public.withdrawal_reason",
+          "columns": [
+            "id"
+          ]
+        }
+      ],
+      "constraints": [
+        {
+          "name": "pk_withdrawal_reason",
+          "type": "PRIMARY KEY",
+          "def": "PRIMARY KEY (id)",
+          "table": "public.withdrawal_reason",
+          "referenced_table": "",
+          "columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "public.trip",
+      "type": "BASE TABLE",
+      "columns": [
+        {
+          "name": "id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "name",
+          "type": "varchar(15)",
+          "nullable": false
+        },
+        {
+          "name": "start_date",
+          "type": "date",
+          "nullable": false
+        },
+        {
+          "name": "end_date",
+          "type": "date",
+          "nullable": false
+        },
+        {
+          "name": "country_code",
+          "type": "varchar(3)",
+          "nullable": false
+        },
+        {
+          "name": "base_currency",
+          "type": "character(3)",
+          "nullable": false
+        },
+        {
+          "name": "member_capacity",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "confirmed_at",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        {
+          "name": "invite_code",
+          "type": "varchar(20)",
+          "nullable": false
+        },
+        {
+          "name": "deleted_at",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        {
+          "name": "custom_country_name",
+          "type": "varchar(10)",
+          "nullable": true
+        },
+        {
+          "name": "idempotency_key",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "status",
+          "type": "trip_status",
+          "nullable": false
+        }
+      ],
+      "indexes": [
+        {
+          "name": "pk_trip",
+          "def": "CREATE UNIQUE INDEX pk_trip ON public.trip USING btree (id)",
+          "table": "public.trip",
+          "columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "uq_trip_invite_code",
+          "def": "CREATE UNIQUE INDEX uq_trip_invite_code ON public.trip USING btree (invite_code)",
+          "table": "public.trip",
+          "columns": [
+            "invite_code"
+          ]
+        },
+        {
+          "name": "uq_trip_idempotency_key",
+          "def": "CREATE UNIQUE INDEX uq_trip_idempotency_key ON public.trip USING btree (idempotency_key)",
+          "table": "public.trip",
+          "columns": [
+            "idempotency_key"
+          ]
+        }
+      ],
+      "constraints": [
+        {
+          "name": "ck_trip_custom_country_name",
+          "type": "CHECK",
+          "def": "CHECK ((((country_code)::text = 'ETC'::text) = (custom_country_name IS NOT NULL)))",
+          "table": "public.trip",
+          "referenced_table": "",
+          "columns": [
+            "country_code",
+            "custom_country_name"
+          ]
+        },
+        {
+          "name": "ck_trip_member_capacity_range",
+          "type": "CHECK",
+          "def": "CHECK (((member_capacity \u003e= 1) AND (member_capacity \u003c= 10)))",
+          "table": "public.trip",
+          "referenced_table": "",
+          "columns": [
+            "member_capacity"
+          ]
+        },
+        {
+          "name": "ck_trip_valid_date_range",
+          "type": "CHECK",
+          "def": "CHECK ((end_date \u003e= start_date))",
+          "table": "public.trip",
+          "referenced_table": "",
+          "columns": [
+            "end_date",
+            "start_date"
+          ]
+        },
+        {
+          "name": "pk_trip",
+          "type": "PRIMARY KEY",
+          "def": "PRIMARY KEY (id)",
+          "table": "public.trip",
+          "referenced_table": "",
+          "columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "uq_trip_invite_code",
+          "type": "UNIQUE",
+          "def": "UNIQUE (invite_code)",
+          "table": "public.trip",
+          "referenced_table": "",
+          "columns": [
+            "invite_code"
+          ]
+        },
+        {
+          "name": "uq_trip_idempotency_key",
+          "type": "UNIQUE",
+          "def": "UNIQUE (idempotency_key)",
+          "table": "public.trip",
+          "referenced_table": "",
+          "columns": [
+            "idempotency_key"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "public.trip_member",
+      "type": "BASE TABLE",
+      "columns": [
+        {
+          "name": "id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "trip_id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "member_id",
+          "type": "bigint",
+          "nullable": true
+        },
+        {
+          "name": "trip_nickname",
+          "type": "varchar(10)",
+          "nullable": true
+        },
+        {
+          "name": "role",
+          "type": "trip_member_role",
+          "nullable": false
+        },
+        {
+          "name": "joined_at",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        {
+          "name": "status",
+          "type": "trip_member_status",
+          "nullable": false
+        },
+        {
+          "name": "left_at",
+          "type": "timestamp with time zone",
+          "nullable": true
+        }
+      ],
+      "indexes": [
+        {
+          "name": "pk_trip_member",
+          "def": "CREATE UNIQUE INDEX pk_trip_member ON public.trip_member USING btree (id)",
+          "table": "public.trip_member",
+          "columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "uq_trip_member_trip_id_trip_nickname",
+          "def": "CREATE UNIQUE INDEX uq_trip_member_trip_id_trip_nickname ON public.trip_member USING btree (trip_id, trip_nickname)",
+          "table": "public.trip_member",
+          "columns": [
+            "trip_id",
+            "guest_name"
+          ]
+        },
+        {
+          "name": "uq_trip_member_trip_id_admin",
+          "def": "CREATE UNIQUE INDEX uq_trip_member_trip_id_admin ON public.trip_member USING btree (trip_id) WHERE (role = 'ADMIN'::trip_member_role)",
+          "table": "public.trip_member",
+          "columns": [
+            "trip_id"
+          ]
+        },
+        {
+          "name": "uq_trip_member_trip_id_member_id",
+          "def": "CREATE UNIQUE INDEX uq_trip_member_trip_id_member_id ON public.trip_member USING btree (trip_id, member_id)",
+          "table": "public.trip_member",
+          "columns": [
+            "trip_id",
+            "member_id"
+          ]
+        },
+        {
+          "name": "idx_trip_member_member_id_status",
+          "def": "CREATE INDEX idx_trip_member_member_id_status ON public.trip_member USING btree (member_id, status)",
+          "table": "public.trip_member",
+          "columns": [
+            "member_id",
+            "status"
+          ]
+        }
+      ],
+      "constraints": [
+        {
+          "name": "fk_trip_member_member_id",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (member_id) REFERENCES member(id)",
+          "table": "public.trip_member",
+          "referenced_table": "public.member",
+          "columns": [
+            "member_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "fk_trip_member_trip_id",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (trip_id) REFERENCES trip(id)",
+          "table": "public.trip_member",
+          "referenced_table": "public.trip",
+          "columns": [
+            "trip_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "pk_trip_member",
+          "type": "PRIMARY KEY",
+          "def": "PRIMARY KEY (id)",
+          "table": "public.trip_member",
+          "referenced_table": "",
+          "columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "uq_trip_member_trip_id_trip_nickname",
+          "type": "UNIQUE",
+          "def": "UNIQUE (trip_id, trip_nickname)",
+          "table": "public.trip_member",
+          "referenced_table": "",
+          "columns": [
+            "trip_id",
+            "trip_nickname"
+          ]
+        },
+        {
+          "name": "uq_trip_member_trip_id_member_id",
+          "type": "UNIQUE",
+          "def": "UNIQUE (trip_id, member_id)",
+          "table": "public.trip_member",
+          "referenced_table": "",
+          "columns": [
+            "trip_id",
+            "member_id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "public.expense",
+      "type": "BASE TABLE",
+      "columns": [
+        {
+          "name": "id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "trip_id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "idempotency_key",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "name",
+          "type": "varchar(50)",
+          "nullable": false
+        },
+        {
+          "name": "split_type",
+          "type": "split_type",
+          "nullable": false
+        },
+        {
+          "name": "original_amount",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "discount_amount",
+          "type": "bigint",
+          "nullable": false,
+          "default": "0"
+        },
+        {
+          "name": "amount",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "currency",
+          "type": "character(3)",
+          "nullable": false
+        },
+        {
+          "name": "paid_date",
+          "type": "date",
+          "nullable": false
+        },
+        {
+          "name": "payer_trip_member_id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "created_by_trip_member_id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "payment_method",
+          "type": "payment_method",
+          "nullable": false
+        },
+        {
+          "name": "exchange_rate",
+          "type": "numeric(24,12)",
+          "nullable": false
+        },
+        {
+          "name": "exchange_rate_source",
+          "type": "rate_source",
+          "nullable": false
+        },
+        {
+          "name": "exchange_rate_provider",
+          "type": "varchar(50)",
+          "nullable": true
+        },
+        {
+          "name": "krw_amount",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "edit_lock_owner_trip_member_id",
+          "type": "bigint",
+          "nullable": true
+        },
+        {
+          "name": "edit_lock_expires_at",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        {
+          "name": "edit_lock_token",
+          "type": "uuid",
+          "nullable": true
+        },
+        {
+          "name": "settlement_id",
+          "type": "bigint",
+          "nullable": true
+        },
+        {
+          "name": "deleted_at",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        {
+          "name": "exchange_rate_base_date",
+          "type": "date",
+          "nullable": true
+        }
+      ],
+      "indexes": [
+        {
+          "name": "pk_expense",
+          "def": "CREATE UNIQUE INDEX pk_expense ON public.expense USING btree (id)",
+          "table": "public.expense",
+          "columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "uq_expense_idempotency_key",
+          "def": "CREATE UNIQUE INDEX uq_expense_idempotency_key ON public.expense USING btree (idempotency_key)",
+          "table": "public.expense",
+          "columns": [
+            "idempotency_key"
+          ]
+        }
+      ],
+      "constraints": [
+        {
+          "name": "fk_expense_trip_id",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (trip_id) REFERENCES trip(id)",
+          "table": "public.expense",
+          "referenced_table": "public.trip",
+          "columns": [
+            "trip_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "fk_expense_created_by_trip_member_id",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (created_by_trip_member_id) REFERENCES trip_member(id)",
+          "table": "public.expense",
+          "referenced_table": "public.trip_member",
+          "columns": [
+            "created_by_trip_member_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "fk_expense_edit_lock_owner_trip_member_id",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (edit_lock_owner_trip_member_id) REFERENCES trip_member(id)",
+          "table": "public.expense",
+          "referenced_table": "public.trip_member",
+          "columns": [
+            "edit_lock_owner_trip_member_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "fk_expense_payer_trip_member_id",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (payer_trip_member_id) REFERENCES trip_member(id)",
+          "table": "public.expense",
+          "referenced_table": "public.trip_member",
+          "columns": [
+            "payer_trip_member_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "pk_expense",
+          "type": "PRIMARY KEY",
+          "def": "PRIMARY KEY (id)",
+          "table": "public.expense",
+          "referenced_table": "",
+          "columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "uq_expense_idempotency_key",
+          "type": "UNIQUE",
+          "def": "UNIQUE (idempotency_key)",
+          "table": "public.expense",
+          "referenced_table": "",
+          "columns": [
+            "idempotency_key"
+          ]
+        },
+        {
+          "name": "fk_expense_settlement_id",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (settlement_id) REFERENCES settlement(id)",
+          "table": "public.expense",
+          "referenced_table": "public.settlement",
+          "columns": [
+            "settlement_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "public.expense_share_amount",
+      "type": "BASE TABLE",
+      "columns": [
+        {
+          "name": "id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "expense_id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "trip_id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "trip_member_id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "amount",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "krw_amount",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        }
+      ],
+      "indexes": [
+        {
+          "name": "pk_expense_share_amount",
+          "def": "CREATE UNIQUE INDEX pk_expense_share_amount ON public.expense_share_amount USING btree (id)",
+          "table": "public.expense_share_amount",
+          "columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "uq_expense_share_amount_expense_id_trip_member_id",
+          "def": "CREATE UNIQUE INDEX uq_expense_share_amount_expense_id_trip_member_id ON public.expense_share_amount USING btree (expense_id, trip_member_id)",
+          "table": "public.expense_share_amount",
+          "columns": [
+            "expense_id",
+            "trip_member_id"
+          ]
+        },
+        {
+          "name": "idx_expense_share_amount_trip_member_id",
+          "def": "CREATE INDEX idx_expense_share_amount_trip_member_id ON public.expense_share_amount USING btree (trip_member_id)",
+          "table": "public.expense_share_amount",
+          "columns": [
+            "trip_member_id"
+          ]
+        }
+      ],
+      "constraints": [
+        {
+          "name": "fk_expense_share_amount_trip_id",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (trip_id) REFERENCES trip(id)",
+          "table": "public.expense_share_amount",
+          "referenced_table": "public.trip",
+          "columns": [
+            "trip_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "fk_expense_share_amount_trip_member_id",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (trip_member_id) REFERENCES trip_member(id)",
+          "table": "public.expense_share_amount",
+          "referenced_table": "public.trip_member",
+          "columns": [
+            "trip_member_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "fk_expense_share_amount_expense_id",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (expense_id) REFERENCES expense(id)",
+          "table": "public.expense_share_amount",
+          "referenced_table": "public.expense",
+          "columns": [
+            "expense_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "pk_expense_share_amount",
+          "type": "PRIMARY KEY",
+          "def": "PRIMARY KEY (id)",
+          "table": "public.expense_share_amount",
+          "referenced_table": "",
+          "columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "uq_expense_share_amount_expense_id_trip_member_id",
+          "type": "UNIQUE",
+          "def": "UNIQUE (expense_id, trip_member_id)",
+          "table": "public.expense_share_amount",
+          "referenced_table": "",
+          "columns": [
+            "expense_id",
+            "trip_member_id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "public.expense_item",
+      "type": "BASE TABLE",
+      "columns": [
+        {
+          "name": "id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "expense_id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "name",
+          "type": "varchar(50)",
+          "nullable": true
+        },
+        {
+          "name": "amount",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "discount_amount",
+          "type": "bigint",
+          "nullable": false,
+          "default": "0"
+        },
+        {
+          "name": "sort_order",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        }
+      ],
+      "indexes": [
+        {
+          "name": "pk_expense_item",
+          "def": "CREATE UNIQUE INDEX pk_expense_item ON public.expense_item USING btree (id)",
+          "table": "public.expense_item",
+          "columns": [
+            "id"
+          ]
+        }
+      ],
+      "constraints": [
+        {
+          "name": "fk_expense_item_expense_id",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (expense_id) REFERENCES expense(id)",
+          "table": "public.expense_item",
+          "referenced_table": "public.expense",
+          "columns": [
+            "expense_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "pk_expense_item",
+          "type": "PRIMARY KEY",
+          "def": "PRIMARY KEY (id)",
+          "table": "public.expense_item",
+          "referenced_table": "",
+          "columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "public.expense_item_member",
+      "type": "BASE TABLE",
+      "columns": [
+        {
+          "name": "id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "expense_item_id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "expense_id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "trip_member_id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        }
+      ],
+      "indexes": [
+        {
+          "name": "pk_expense_item_member",
+          "def": "CREATE UNIQUE INDEX pk_expense_item_member ON public.expense_item_member USING btree (id)",
+          "table": "public.expense_item_member",
+          "columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "uq_expense_item_member_expense_item_id_trip_member_id",
+          "def": "CREATE UNIQUE INDEX uq_expense_item_member_expense_item_id_trip_member_id ON public.expense_item_member USING btree (expense_item_id, trip_member_id)",
+          "table": "public.expense_item_member",
+          "columns": [
+            "expense_item_id",
+            "trip_member_id"
+          ]
+        }
+      ],
+      "constraints": [
+        {
+          "name": "fk_expense_item_member_trip_member_id",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (trip_member_id) REFERENCES trip_member(id)",
+          "table": "public.expense_item_member",
+          "referenced_table": "public.trip_member",
+          "columns": [
+            "trip_member_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "fk_expense_item_member_expense_id",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (expense_id) REFERENCES expense(id)",
+          "table": "public.expense_item_member",
+          "referenced_table": "public.expense",
+          "columns": [
+            "expense_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "fk_expense_item_member_expense_item_id",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (expense_item_id) REFERENCES expense_item(id)",
+          "table": "public.expense_item_member",
+          "referenced_table": "public.expense_item",
+          "columns": [
+            "expense_item_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "pk_expense_item_member",
+          "type": "PRIMARY KEY",
+          "def": "PRIMARY KEY (id)",
+          "table": "public.expense_item_member",
+          "referenced_table": "",
+          "columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "uq_expense_item_member_expense_item_id_trip_member_id",
+          "type": "UNIQUE",
+          "def": "UNIQUE (expense_item_id, trip_member_id)",
+          "table": "public.expense_item_member",
+          "referenced_table": "",
+          "columns": [
+            "expense_item_id",
+            "trip_member_id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "public.manual_exchange_rate",
+      "type": "BASE TABLE",
+      "columns": [
+        {
+          "name": "id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "trip_id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "currency",
+          "type": "character(3)",
+          "nullable": false
+        },
+        {
+          "name": "rate",
+          "type": "numeric(24,12)",
+          "nullable": false
+        },
+        {
+          "name": "exchange_date",
+          "type": "date",
+          "nullable": false
+        },
+        {
+          "name": "exchange_method",
+          "type": "exchange_method",
+          "nullable": false
+        },
+        {
+          "name": "created_by_trip_member_id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        }
+      ],
+      "indexes": [
+        {
+          "name": "pk_manual_exchange_rate",
+          "def": "CREATE UNIQUE INDEX pk_manual_exchange_rate ON public.manual_exchange_rate USING btree (id)",
+          "table": "public.manual_exchange_rate",
+          "columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "uq_manual_exchange_rate_record",
+          "def": "CREATE UNIQUE INDEX uq_manual_exchange_rate_record ON public.manual_exchange_rate USING btree (trip_id, created_by_trip_member_id, currency, exchange_date, exchange_method, rate)",
+          "table": "public.manual_exchange_rate",
+          "columns": [
+            "trip_id",
+            "created_by_trip_member_id",
+            "currency",
+            "exchange_date",
+            "exchange_method",
+            "rate"
+          ]
+        }
+      ],
+      "constraints": [
+        {
+          "name": "fk_manual_exchange_rate_trip_id",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (trip_id) REFERENCES trip(id)",
+          "table": "public.manual_exchange_rate",
+          "referenced_table": "public.trip",
+          "columns": [
+            "trip_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "fk_manual_exchange_rate_created_by_trip_member_id",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (created_by_trip_member_id) REFERENCES trip_member(id)",
+          "table": "public.manual_exchange_rate",
+          "referenced_table": "public.trip_member",
+          "columns": [
+            "created_by_trip_member_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "pk_manual_exchange_rate",
+          "type": "PRIMARY KEY",
+          "def": "PRIMARY KEY (id)",
+          "table": "public.manual_exchange_rate",
+          "referenced_table": "",
+          "columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "uq_manual_exchange_rate_record",
+          "type": "UNIQUE",
+          "def": "UNIQUE (trip_id, created_by_trip_member_id, currency, exchange_date, exchange_method, rate)",
+          "table": "public.manual_exchange_rate",
+          "referenced_table": "",
+          "columns": [
+            "trip_id",
+            "created_by_trip_member_id",
+            "currency",
+            "exchange_date",
+            "exchange_method",
+            "rate"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "public.settlement",
+      "type": "BASE TABLE",
+      "columns": [
+        {
+          "name": "id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "trip_id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "settlement_method",
+          "type": "settlement_method",
+          "nullable": true
+        },
+        {
+          "name": "settlement_currency",
+          "type": "character(3)",
+          "nullable": true
+        },
+        {
+          "name": "status",
+          "type": "settlement_status",
+          "nullable": false
+        },
+        {
+          "name": "preparation_lock_expires_at",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        {
+          "name": "preparation_lock_owner_trip_member_id",
+          "type": "bigint",
+          "nullable": true
+        },
+        {
+          "name": "preparation_lock_token",
+          "type": "uuid",
+          "nullable": true
+        },
+        {
+          "name": "deleted_at",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        {
+          "name": "canceled_at",
+          "type": "timestamp with time zone",
+          "nullable": true
+        }
+      ],
+      "indexes": [
+        {
+          "name": "pk_settlement",
+          "def": "CREATE UNIQUE INDEX pk_settlement ON public.settlement USING btree (id)",
+          "table": "public.settlement",
+          "columns": [
+            "id"
+          ]
+        }
+      ],
+      "constraints": [
+        {
+          "name": "fk_settlement_trip_id",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (trip_id) REFERENCES trip(id)",
+          "table": "public.settlement",
+          "referenced_table": "public.trip",
+          "columns": [
+            "trip_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "fk_settlement_preparation_lock_owner_trip_member_id",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (preparation_lock_owner_trip_member_id) REFERENCES trip_member(id)",
+          "table": "public.settlement",
+          "referenced_table": "public.trip_member",
+          "columns": [
+            "preparation_lock_owner_trip_member_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "pk_settlement",
+          "type": "PRIMARY KEY",
+          "def": "PRIMARY KEY (id)",
+          "table": "public.settlement",
+          "referenced_table": "",
+          "columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "public.settlement_expense",
+      "type": "BASE TABLE",
+      "columns": [
+        {
+          "name": "id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "settlement_id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "trip_id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "expense_id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        {
+          "name": "name",
+          "type": "varchar(50)",
+          "nullable": false
+        },
+        {
+          "name": "paid_date",
+          "type": "date",
+          "nullable": false
+        },
+        {
+          "name": "payment_method",
+          "type": "payment_method",
+          "nullable": false
+        },
+        {
+          "name": "payer_trip_member_id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "currency",
+          "type": "character(3)",
+          "nullable": false
+        },
+        {
+          "name": "amount",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "exchange_rate",
+          "type": "numeric(24,12)",
+          "nullable": false
+        },
+        {
+          "name": "krw_amount",
+          "type": "bigint",
+          "nullable": false
+        }
+      ],
+      "indexes": [
+        {
+          "name": "pk_settlement_expense",
+          "def": "CREATE UNIQUE INDEX pk_settlement_expense ON public.settlement_expense USING btree (id)",
+          "table": "public.settlement_expense",
+          "columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "uq_settlement_expense_settlement_id_expense_id",
+          "def": "CREATE UNIQUE INDEX uq_settlement_expense_settlement_id_expense_id ON public.settlement_expense USING btree (settlement_id, expense_id)",
+          "table": "public.settlement_expense",
+          "columns": [
+            "settlement_id",
+            "expense_id"
+          ]
+        }
+      ],
+      "constraints": [
+        {
+          "name": "fk_settlement_expense_trip_id",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (trip_id) REFERENCES trip(id)",
+          "table": "public.settlement_expense",
+          "referenced_table": "public.trip",
+          "columns": [
+            "trip_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "fk_settlement_expense_payer_trip_member_id",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (payer_trip_member_id) REFERENCES trip_member(id)",
+          "table": "public.settlement_expense",
+          "referenced_table": "public.trip_member",
+          "columns": [
+            "payer_trip_member_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "fk_settlement_expense_expense_id",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (expense_id) REFERENCES expense(id)",
+          "table": "public.settlement_expense",
+          "referenced_table": "public.expense",
+          "columns": [
+            "expense_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "fk_settlement_expense_settlement_id",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (settlement_id) REFERENCES settlement(id)",
+          "table": "public.settlement_expense",
+          "referenced_table": "public.settlement",
+          "columns": [
+            "settlement_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "pk_settlement_expense",
+          "type": "PRIMARY KEY",
+          "def": "PRIMARY KEY (id)",
+          "table": "public.settlement_expense",
+          "referenced_table": "",
+          "columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "uq_settlement_expense_settlement_id_expense_id",
+          "type": "UNIQUE",
+          "def": "UNIQUE (settlement_id, expense_id)",
+          "table": "public.settlement_expense",
+          "referenced_table": "",
+          "columns": [
+            "settlement_id",
+            "expense_id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "public.transfer",
+      "type": "BASE TABLE",
+      "columns": [
+        {
+          "name": "id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "settlement_id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "trip_id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "sender_trip_member_id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "receiver_trip_member_id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "currency",
+          "type": "character(3)",
+          "nullable": false
+        },
+        {
+          "name": "amount",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "received_at",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        }
+      ],
+      "indexes": [
+        {
+          "name": "pk_transfer",
+          "def": "CREATE UNIQUE INDEX pk_transfer ON public.transfer USING btree (id)",
+          "table": "public.transfer",
+          "columns": [
+            "id"
+          ]
+        }
+      ],
+      "constraints": [
+        {
+          "name": "fk_transfer_trip_id",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (trip_id) REFERENCES trip(id)",
+          "table": "public.transfer",
+          "referenced_table": "public.trip",
+          "columns": [
+            "trip_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "fk_transfer_receiver_trip_member_id",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (receiver_trip_member_id) REFERENCES trip_member(id)",
+          "table": "public.transfer",
+          "referenced_table": "public.trip_member",
+          "columns": [
+            "receiver_trip_member_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "fk_transfer_sender_trip_member_id",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (sender_trip_member_id) REFERENCES trip_member(id)",
+          "table": "public.transfer",
+          "referenced_table": "public.trip_member",
+          "columns": [
+            "sender_trip_member_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "fk_transfer_settlement_id",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (settlement_id) REFERENCES settlement(id)",
+          "table": "public.transfer",
+          "referenced_table": "public.settlement",
+          "columns": [
+            "settlement_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "pk_transfer",
+          "type": "PRIMARY KEY",
+          "def": "PRIMARY KEY (id)",
+          "table": "public.transfer",
+          "referenced_table": "",
+          "columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "public.policy",
+      "type": "BASE TABLE",
+      "columns": [
+        {
+          "name": "id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "type",
+          "type": "policy_type",
+          "nullable": false
+        },
+        {
+          "name": "version",
+          "type": "varchar(20)",
+          "nullable": false
+        },
+        {
+          "name": "title",
+          "type": "varchar(100)",
+          "nullable": false
+        },
+        {
+          "name": "content",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "is_required",
+          "type": "boolean",
+          "nullable": false
+        },
+        {
+          "name": "effective_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        }
+      ],
+      "indexes": [
+        {
+          "name": "pk_policy",
+          "def": "CREATE UNIQUE INDEX pk_policy ON public.policy USING btree (id)",
+          "table": "public.policy",
+          "columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "uq_policy_type_version",
+          "def": "CREATE UNIQUE INDEX uq_policy_type_version ON public.policy USING btree (type, version)",
+          "table": "public.policy",
+          "columns": [
+            "type",
+            "version"
+          ]
+        }
+      ],
+      "constraints": [
+        {
+          "name": "pk_policy",
+          "type": "PRIMARY KEY",
+          "def": "PRIMARY KEY (id)",
+          "table": "public.policy",
+          "referenced_table": "",
+          "columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "uq_policy_type_version",
+          "type": "UNIQUE",
+          "def": "UNIQUE (type, version)",
+          "table": "public.policy",
+          "referenced_table": "",
+          "columns": [
+            "type",
+            "version"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "public.member_consent",
+      "type": "BASE TABLE",
+      "columns": [
+        {
+          "name": "id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "member_id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "policy_id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "channel",
+          "type": "consent_channel",
+          "nullable": true
+        },
+        {
+          "name": "agreed",
+          "type": "boolean",
+          "nullable": false
+        },
+        {
+          "name": "source",
+          "type": "consent_source",
+          "nullable": false
+        },
+        {
+          "name": "platform",
+          "type": "platform_type",
+          "nullable": false
+        },
+        {
+          "name": "app_version",
+          "type": "varchar(20)",
+          "nullable": true
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        }
+      ],
+      "indexes": [
+        {
+          "name": "pk_member_consent",
+          "def": "CREATE UNIQUE INDEX pk_member_consent ON public.member_consent USING btree (id)",
+          "table": "public.member_consent",
+          "columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "idx_member_consent_member_id_policy_id_created_at",
+          "def": "CREATE INDEX idx_member_consent_member_id_policy_id_created_at ON public.member_consent USING btree (member_id, policy_id, created_at)",
+          "table": "public.member_consent",
+          "columns": [
+            "member_id",
+            "policy_id",
+            "created_at"
+          ]
+        }
+      ],
+      "constraints": [
+        {
+          "name": "fk_member_consent_member_id",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (member_id) REFERENCES member(id)",
+          "table": "public.member_consent",
+          "referenced_table": "public.member",
+          "columns": [
+            "member_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "fk_member_consent_policy_id",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (policy_id) REFERENCES policy(id)",
+          "table": "public.member_consent",
+          "referenced_table": "public.policy",
+          "columns": [
+            "policy_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "pk_member_consent",
+          "type": "PRIMARY KEY",
+          "def": "PRIMARY KEY (id)",
+          "table": "public.member_consent",
+          "referenced_table": "",
+          "columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "public.auth_session",
+      "type": "BASE TABLE",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "member_id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "refresh_token_hash",
+          "type": "varchar(64)",
+          "nullable": false
+        },
+        {
+          "name": "refresh_token_expires_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        {
+          "name": "previous_refresh_token_hash",
+          "type": "varchar(64)",
+          "nullable": true
+        },
+        {
+          "name": "refresh_token_rotated_at",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        {
+          "name": "revoked_at",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        {
+          "name": "version",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        }
+      ],
+      "indexes": [
+        {
+          "name": "pk_auth_session",
+          "def": "CREATE UNIQUE INDEX pk_auth_session ON public.auth_session USING btree (id)",
+          "table": "public.auth_session",
+          "columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "idx_auth_session_member_id",
+          "def": "CREATE INDEX idx_auth_session_member_id ON public.auth_session USING btree (member_id)",
+          "table": "public.auth_session",
+          "columns": [
+            "member_id"
+          ]
+        }
+      ],
+      "constraints": [
+        {
+          "name": "fk_auth_session_member_id",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (member_id) REFERENCES member(id)",
+          "table": "public.auth_session",
+          "referenced_table": "public.member",
+          "columns": [
+            "member_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "pk_auth_session",
+          "type": "PRIMARY KEY",
+          "def": "PRIMARY KEY (id)",
+          "table": "public.auth_session",
+          "referenced_table": "",
+          "columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "public.apple_refresh_token",
+      "type": "BASE TABLE",
+      "columns": [
+        {
+          "name": "id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "member_id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "encrypted_refresh_token",
+          "type": "varchar(1024)",
+          "nullable": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        }
+      ],
+      "indexes": [
+        {
+          "name": "pk_apple_refresh_token",
+          "def": "CREATE UNIQUE INDEX pk_apple_refresh_token ON public.apple_refresh_token USING btree (id)",
+          "table": "public.apple_refresh_token",
+          "columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "uq_apple_refresh_token_member_id",
+          "def": "CREATE UNIQUE INDEX uq_apple_refresh_token_member_id ON public.apple_refresh_token USING btree (member_id)",
+          "table": "public.apple_refresh_token",
+          "columns": [
+            "member_id"
+          ]
+        }
+      ],
+      "constraints": [
+        {
+          "name": "fk_apple_refresh_token_member_id",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (member_id) REFERENCES member(id)",
+          "table": "public.apple_refresh_token",
+          "referenced_table": "public.member",
+          "columns": [
+            "member_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "pk_apple_refresh_token",
+          "type": "PRIMARY KEY",
+          "def": "PRIMARY KEY (id)",
+          "table": "public.apple_refresh_token",
+          "referenced_table": "",
+          "columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "uq_apple_refresh_token_member_id",
+          "type": "UNIQUE",
+          "def": "UNIQUE (member_id)",
+          "table": "public.apple_refresh_token",
+          "referenced_table": "",
+          "columns": [
+            "member_id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "public.login_history",
+      "type": "BASE TABLE",
+      "columns": [
+        {
+          "name": "id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "member_id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "login_type",
+          "type": "login_history_type",
+          "nullable": false
+        },
+        {
+          "name": "ip_address",
+          "type": "varchar(45)",
+          "nullable": true
+        },
+        {
+          "name": "occurred_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        }
+      ],
+      "indexes": [
+        {
+          "name": "pk_login_history",
+          "def": "CREATE UNIQUE INDEX pk_login_history ON public.login_history USING btree (id)",
+          "table": "public.login_history",
+          "columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "idx_login_history_member_id",
+          "def": "CREATE INDEX idx_login_history_member_id ON public.login_history USING btree (member_id)",
+          "table": "public.login_history",
+          "columns": [
+            "member_id"
+          ]
+        },
+        {
+          "name": "idx_login_history_occurred_at",
+          "def": "CREATE INDEX idx_login_history_occurred_at ON public.login_history USING btree (occurred_at)",
+          "table": "public.login_history",
+          "columns": [
+            "occurred_at"
+          ]
+        }
+      ],
+      "constraints": [
+        {
+          "name": "fk_login_history_member_id",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (member_id) REFERENCES member(id)",
+          "table": "public.login_history",
+          "referenced_table": "public.member",
+          "columns": [
+            "member_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "pk_login_history",
+          "type": "PRIMARY KEY",
+          "def": "PRIMARY KEY (id)",
+          "table": "public.login_history",
+          "referenced_table": "",
+          "columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "public.reference_exchange_rate",
+      "type": "BASE TABLE",
+      "columns": [
+        {
+          "name": "id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "provider",
+          "type": "varchar(50)",
+          "nullable": false
+        },
+        {
+          "name": "currency",
+          "type": "character(3)",
+          "nullable": false
+        },
+        {
+          "name": "rate_date",
+          "type": "date",
+          "nullable": false
+        },
+        {
+          "name": "base_date",
+          "type": "date",
+          "nullable": false
+        },
+        {
+          "name": "rate",
+          "type": "numeric(24,12)",
+          "nullable": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        }
+      ],
+      "indexes": [
+        {
+          "name": "pk_reference_exchange_rate",
+          "def": "CREATE UNIQUE INDEX pk_reference_exchange_rate ON public.reference_exchange_rate USING btree (id)",
+          "table": "public.reference_exchange_rate",
+          "columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "uq_reference_exchange_rate_provider_currency_rate_date",
+          "def": "CREATE UNIQUE INDEX uq_reference_exchange_rate_provider_currency_rate_date ON public.reference_exchange_rate USING btree (provider, currency, rate_date)",
+          "table": "public.reference_exchange_rate",
+          "columns": [
+            "provider",
+            "currency",
+            "rate_date"
+          ]
+        }
+      ],
+      "constraints": [
+        {
+          "name": "ck_reference_exchange_rate_base_date_range",
+          "type": "CHECK",
+          "def": "CHECK (((base_date \u003c= rate_date) AND (base_date \u003e= (rate_date - 7))))",
+          "table": "public.reference_exchange_rate",
+          "referenced_table": "",
+          "columns": [
+            "base_date",
+            "rate_date"
+          ]
+        },
+        {
+          "name": "pk_reference_exchange_rate",
+          "type": "PRIMARY KEY",
+          "def": "PRIMARY KEY (id)",
+          "table": "public.reference_exchange_rate",
+          "referenced_table": "",
+          "columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "uq_reference_exchange_rate_provider_currency_rate_date",
+          "type": "UNIQUE",
+          "def": "UNIQUE (provider, currency, rate_date)",
+          "table": "public.reference_exchange_rate",
+          "referenced_table": "",
+          "columns": [
+            "provider",
+            "currency",
+            "rate_date"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "public.reference_exchange_rate_collection",
+      "type": "BASE TABLE",
+      "columns": [
+        {
+          "name": "id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "provider",
+          "type": "varchar(50)",
+          "nullable": false
+        },
+        {
+          "name": "rate_date",
+          "type": "date",
+          "nullable": false
+        },
+        {
+          "name": "lease_expires_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        {
+          "name": "completed_at",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        }
+      ],
+      "indexes": [
+        {
+          "name": "pk_reference_exchange_rate_collection",
+          "def": "CREATE UNIQUE INDEX pk_reference_exchange_rate_collection ON public.reference_exchange_rate_collection USING btree (id)",
+          "table": "public.reference_exchange_rate_collection",
+          "columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "uq_reference_exchange_rate_collection_provider_rate_date",
+          "def": "CREATE UNIQUE INDEX uq_reference_exchange_rate_collection_provider_rate_date ON public.reference_exchange_rate_collection USING btree (provider, rate_date)",
+          "table": "public.reference_exchange_rate_collection",
+          "columns": [
+            "provider",
+            "rate_date"
+          ]
+        }
+      ],
+      "constraints": [
+        {
+          "name": "pk_reference_exchange_rate_collection",
+          "type": "PRIMARY KEY",
+          "def": "PRIMARY KEY (id)",
+          "table": "public.reference_exchange_rate_collection",
+          "referenced_table": "",
+          "columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "uq_reference_exchange_rate_collection_provider_rate_date",
+          "type": "UNIQUE",
+          "def": "UNIQUE (provider, rate_date)",
+          "table": "public.reference_exchange_rate_collection",
+          "referenced_table": "",
+          "columns": [
+            "provider",
+            "rate_date"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "public.settlement_expense_share",
+      "type": "BASE TABLE",
+      "columns": [
+        {
+          "name": "id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "settlement_expense_id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "trip_member_id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "amount",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "krw_amount",
+          "type": "bigint",
+          "nullable": false
+        }
+      ],
+      "indexes": [
+        {
+          "name": "pk_settlement_expense_share",
+          "def": "CREATE UNIQUE INDEX pk_settlement_expense_share ON public.settlement_expense_share USING btree (id)",
+          "table": "public.settlement_expense_share",
+          "columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "uq_settlement_expense_share_expense_member",
+          "def": "CREATE UNIQUE INDEX uq_settlement_expense_share_expense_member ON public.settlement_expense_share USING btree (settlement_expense_id, trip_member_id)",
+          "table": "public.settlement_expense_share",
+          "columns": [
+            "settlement_expense_id",
+            "trip_member_id"
+          ]
+        },
+        {
+          "name": "idx_settlement_expense_share_trip_member_id",
+          "def": "CREATE INDEX idx_settlement_expense_share_trip_member_id ON public.settlement_expense_share USING btree (trip_member_id)",
+          "table": "public.settlement_expense_share",
+          "columns": [
+            "trip_member_id"
+          ]
+        }
+      ],
+      "constraints": [
+        {
+          "name": "fk_settlement_expense_share_trip_member_id",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (trip_member_id) REFERENCES trip_member(id)",
+          "table": "public.settlement_expense_share",
+          "referenced_table": "public.trip_member",
+          "columns": [
+            "trip_member_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "fk_settlement_expense_share_settlement_expense_id",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (settlement_expense_id) REFERENCES settlement_expense(id)",
+          "table": "public.settlement_expense_share",
+          "referenced_table": "public.settlement_expense",
+          "columns": [
+            "settlement_expense_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "pk_settlement_expense_share",
+          "type": "PRIMARY KEY",
+          "def": "PRIMARY KEY (id)",
+          "table": "public.settlement_expense_share",
+          "referenced_table": "",
+          "columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "uq_settlement_expense_share_expense_member",
+          "type": "UNIQUE",
+          "def": "UNIQUE (settlement_expense_id, trip_member_id)",
+          "table": "public.settlement_expense_share",
+          "referenced_table": "",
+          "columns": [
+            "settlement_expense_id",
+            "trip_member_id"
+          ]
+        }
+      ]
+    }
+  ],
+  "relations": [
+    {
+      "table": "public.member_pain_point",
+      "columns": [
+        "member_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.member",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (member_id) REFERENCES member(id)"
+    },
+    {
+      "table": "public.trip_member",
+      "columns": [
+        "member_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.member",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "zero_or_one",
+      "def": "FOREIGN KEY (member_id) REFERENCES member(id)"
+    },
+    {
+      "table": "public.trip_member",
+      "columns": [
+        "trip_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.trip",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (trip_id) REFERENCES trip(id)"
+    },
+    {
+      "table": "public.expense",
+      "columns": [
+        "trip_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.trip",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (trip_id) REFERENCES trip(id)"
+    },
+    {
+      "table": "public.expense",
+      "columns": [
+        "created_by_trip_member_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.trip_member",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (created_by_trip_member_id) REFERENCES trip_member(id)"
+    },
+    {
+      "table": "public.expense",
+      "columns": [
+        "edit_lock_owner_trip_member_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.trip_member",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "zero_or_one",
+      "def": "FOREIGN KEY (edit_lock_owner_trip_member_id) REFERENCES trip_member(id)"
+    },
+    {
+      "table": "public.expense",
+      "columns": [
+        "payer_trip_member_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.trip_member",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (payer_trip_member_id) REFERENCES trip_member(id)"
+    },
+    {
+      "table": "public.expense",
+      "columns": [
+        "settlement_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.settlement",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "zero_or_one",
+      "def": "FOREIGN KEY (settlement_id) REFERENCES settlement(id)"
+    },
+    {
+      "table": "public.expense_share_amount",
+      "columns": [
+        "trip_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.trip",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (trip_id) REFERENCES trip(id)"
+    },
+    {
+      "table": "public.expense_share_amount",
+      "columns": [
+        "trip_member_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.trip_member",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (trip_member_id) REFERENCES trip_member(id)"
+    },
+    {
+      "table": "public.expense_share_amount",
+      "columns": [
+        "expense_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.expense",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (expense_id) REFERENCES expense(id)"
+    },
+    {
+      "table": "public.expense_item",
+      "columns": [
+        "expense_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.expense",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (expense_id) REFERENCES expense(id)"
+    },
+    {
+      "table": "public.expense_item_member",
+      "columns": [
+        "trip_member_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.trip_member",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (trip_member_id) REFERENCES trip_member(id)"
+    },
+    {
+      "table": "public.expense_item_member",
+      "columns": [
+        "expense_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.expense",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (expense_id) REFERENCES expense(id)"
+    },
+    {
+      "table": "public.expense_item_member",
+      "columns": [
+        "expense_item_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.expense_item",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (expense_item_id) REFERENCES expense_item(id)"
+    },
+    {
+      "table": "public.manual_exchange_rate",
+      "columns": [
+        "trip_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.trip",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (trip_id) REFERENCES trip(id)"
+    },
+    {
+      "table": "public.manual_exchange_rate",
+      "columns": [
+        "created_by_trip_member_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.trip_member",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (created_by_trip_member_id) REFERENCES trip_member(id)"
+    },
+    {
+      "table": "public.settlement",
+      "columns": [
+        "trip_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.trip",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (trip_id) REFERENCES trip(id)"
+    },
+    {
+      "table": "public.settlement",
+      "columns": [
+        "preparation_lock_owner_trip_member_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.trip_member",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "zero_or_one",
+      "def": "FOREIGN KEY (preparation_lock_owner_trip_member_id) REFERENCES trip_member(id)"
+    },
+    {
+      "table": "public.settlement_expense",
+      "columns": [
+        "trip_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.trip",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (trip_id) REFERENCES trip(id)"
+    },
+    {
+      "table": "public.settlement_expense",
+      "columns": [
+        "payer_trip_member_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.trip_member",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (payer_trip_member_id) REFERENCES trip_member(id)"
+    },
+    {
+      "table": "public.settlement_expense",
+      "columns": [
+        "expense_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.expense",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (expense_id) REFERENCES expense(id)"
+    },
+    {
+      "table": "public.settlement_expense",
+      "columns": [
+        "settlement_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.settlement",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (settlement_id) REFERENCES settlement(id)"
+    },
+    {
+      "table": "public.transfer",
+      "columns": [
+        "trip_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.trip",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (trip_id) REFERENCES trip(id)"
+    },
+    {
+      "table": "public.transfer",
+      "columns": [
+        "receiver_trip_member_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.trip_member",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (receiver_trip_member_id) REFERENCES trip_member(id)"
+    },
+    {
+      "table": "public.transfer",
+      "columns": [
+        "sender_trip_member_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.trip_member",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (sender_trip_member_id) REFERENCES trip_member(id)"
+    },
+    {
+      "table": "public.transfer",
+      "columns": [
+        "settlement_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.settlement",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (settlement_id) REFERENCES settlement(id)"
+    },
+    {
+      "table": "public.member_consent",
+      "columns": [
+        "member_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.member",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (member_id) REFERENCES member(id)"
+    },
+    {
+      "table": "public.member_consent",
+      "columns": [
+        "policy_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.policy",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (policy_id) REFERENCES policy(id)"
+    },
+    {
+      "table": "public.auth_session",
+      "columns": [
+        "member_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.member",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (member_id) REFERENCES member(id)"
+    },
+    {
+      "table": "public.apple_refresh_token",
+      "columns": [
+        "member_id"
+      ],
+      "cardinality": "zero_or_one",
+      "parent_table": "public.member",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (member_id) REFERENCES member(id)"
+    },
+    {
+      "table": "public.login_history",
+      "columns": [
+        "member_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.member",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (member_id) REFERENCES member(id)"
+    },
+    {
+      "table": "public.settlement_expense_share",
+      "columns": [
+        "trip_member_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.trip_member",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (trip_member_id) REFERENCES trip_member(id)"
+    },
+    {
+      "table": "public.settlement_expense_share",
+      "columns": [
+        "settlement_expense_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.settlement_expense",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (settlement_expense_id) REFERENCES settlement_expense(id)"
+    }
+  ],
+  "enums": [
+    {
+      "name": "public.auth_provider",
+      "values": [
+        "GOOGLE",
+        "APPLE",
+        "KAKAO"
+      ]
+    },
+    {
+      "name": "public.member_status",
+      "values": [
+        "PENDING",
+        "ACTIVE",
+        "WITHDRAWN"
+      ]
+    },
+    {
+      "name": "public.trip_member_role",
+      "values": [
+        "ADMIN",
+        "MEMBER"
+      ]
+    },
+    {
+      "name": "public.payment_method",
+      "values": [
+        "CARD",
+        "CASH",
+        "TRAVEL_CARD"
+      ]
+    },
+    {
+      "name": "public.rate_source",
+      "values": [
+        "AUTO",
+        "MANUAL"
+      ]
+    },
+    {
+      "name": "public.settlement_status",
+      "values": [
+        "DRAFT",
+        "IN_PROGRESS",
+        "COMPLETED",
+        "CANCELED"
+      ]
+    },
+    {
+      "name": "public.settlement_method",
+      "values": [
+        "SINGLE_CURRENCY",
+        "BY_CURRENCY"
+      ]
+    },
+    {
+      "name": "public.split_type",
+      "values": [
+        "EQUAL",
+        "ITEM"
+      ]
+    },
+    {
+      "name": "public.exchange_method",
+      "values": [
+        "CASH",
+        "TRAVEL_CARD"
+      ]
+    },
+    {
+      "name": "public.gender",
+      "values": [
+        "MALE",
+        "FEMALE"
+      ]
+    },
+    {
+      "name": "public.pain_point",
+      "values": [
+        "SHARE_CALCULATION",
+        "PAYMENT_HISTORY",
+        "COMPLEX_RELATION",
+        "ETC"
+      ]
+    },
+    {
+      "name": "public.withdrawal_reason_type",
+      "values": [
+        "SETTLEMENT_DONE",
+        "NO_CURRENCY",
+        "NO_FEATURE",
+        "OTHER_SERVICE",
+        "ETC"
+      ]
+    },
+    {
+      "name": "public.policy_type",
+      "values": [
+        "TERMS",
+        "PRIVACY",
+        "MARKETING",
+        "OCR"
+      ]
+    },
+    {
+      "name": "public.consent_channel",
+      "values": [
+        "PUSH",
+        "NIGHT_PUSH"
+      ]
+    },
+    {
+      "name": "public.consent_source",
+      "values": [
+        "SIGNUP",
+        "SETTINGS",
+        "RECONSENT",
+        "RECONFIRM"
+      ]
+    },
+    {
+      "name": "public.platform_type",
+      "values": [
+        "IOS",
+        "ANDROID"
+      ]
+    },
+    {
+      "name": "public.trip_status",
+      "values": [
+        "UNCONFIRMED",
+        "CONFIRMED"
+      ]
+    },
+    {
+      "name": "public.login_history_type",
+      "values": [
+        "LOGIN",
+        "TOKEN_REFRESH"
+      ]
+    },
+    {
+      "name": "public.trip_member_status",
+      "values": [
+        "MEMBER",
+        "GUEST",
+        "LEFT",
+        "WITHDRAWN"
+      ]
+    }
+  ],
+  "driver": {
+    "name": "postgres",
+    "database_version": "PostgreSQL 17.12 on aarch64-unknown-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit",
+    "meta": {
+      "current_schema": "public",
+      "search_paths": [
+        "postgres",
+        "public"
+      ],
+      "dict": {
+        "Functions": "Stored procedures and functions"
+      }
+    }
+  },
+  "viewpoints": [
+    {
+      "name": "회원",
+      "desc": "회원, 회원 pain point, 약관과 동의 이력, 탈퇴 사유",
+      "tables": [
+        "public.member",
+        "public.member_pain_point",
+        "public.member_consent",
+        "public.policy",
+        "public.withdrawal_reason"
+      ]
+    },
+    {
+      "name": "인증",
+      "desc": "로그인 세션, Apple refresh token과 로그인 이력",
+      "tables": [
+        "public.auth_session",
+        "public.apple_refresh_token",
+        "public.login_history",
+        "public.member"
+      ],
+      "groups": [
+        {
+          "name": "인증",
+          "desc": "인증 업무가 소유하는 테이블",
+          "tables": [
+            "public.auth_session",
+            "public.apple_refresh_token",
+            "public.login_history"
+          ]
+        },
+        {
+          "name": "다른 업무",
+          "desc": "외래 키로 참조하는 다른 업무의 테이블",
+          "tables": [
+            "public.member"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "여행",
+      "desc": "여행과 여행 참여자",
+      "tables": [
+        "public.trip",
+        "public.trip_member",
+        "public.member"
+      ],
+      "groups": [
+        {
+          "name": "여행",
+          "desc": "여행 업무가 소유하는 테이블",
+          "tables": [
+            "public.trip",
+            "public.trip_member"
+          ]
+        },
+        {
+          "name": "다른 업무",
+          "desc": "외래 키로 참조하는 다른 업무의 테이블",
+          "tables": [
+            "public.member"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "지출",
+      "desc": "지출, 지출 항목과 참여자별 부담 금액",
+      "tables": [
+        "public.expense",
+        "public.expense_item",
+        "public.expense_item_member",
+        "public.expense_share_amount",
+        "public.trip",
+        "public.trip_member",
+        "public.settlement"
+      ],
+      "groups": [
+        {
+          "name": "지출",
+          "desc": "지출 업무가 소유하는 테이블",
+          "tables": [
+            "public.expense",
+            "public.expense_item",
+            "public.expense_item_member",
+            "public.expense_share_amount"
+          ]
+        },
+        {
+          "name": "다른 업무",
+          "desc": "외래 키로 참조하는 다른 업무의 테이블",
+          "tables": [
+            "public.trip",
+            "public.trip_member",
+            "public.settlement"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "환율",
+      "desc": "수동 환율과 기준 환율 수집",
+      "tables": [
+        "public.manual_exchange_rate",
+        "public.reference_exchange_rate",
+        "public.reference_exchange_rate_collection",
+        "public.trip",
+        "public.trip_member"
+      ],
+      "groups": [
+        {
+          "name": "환율",
+          "desc": "환율 업무가 소유하는 테이블",
+          "tables": [
+            "public.manual_exchange_rate",
+            "public.reference_exchange_rate",
+            "public.reference_exchange_rate_collection"
+          ]
+        },
+        {
+          "name": "다른 업무",
+          "desc": "외래 키로 참조하는 다른 업무의 테이블",
+          "tables": [
+            "public.trip",
+            "public.trip_member"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "정산",
+      "desc": "정산, 정산 대상 지출의 스냅숏과 송금 관계",
+      "tables": [
+        "public.settlement",
+        "public.settlement_expense",
+        "public.settlement_expense_share",
+        "public.transfer",
+        "public.trip",
+        "public.trip_member",
+        "public.expense"
+      ],
+      "groups": [
+        {
+          "name": "정산",
+          "desc": "정산 업무가 소유하는 테이블",
+          "tables": [
+            "public.settlement",
+            "public.settlement_expense",
+            "public.settlement_expense_share",
+            "public.transfer"
+          ]
+        },
+        {
+          "name": "다른 업무",
+          "desc": "외래 키로 참조하는 다른 업무의 테이블",
+          "tables": [
+            "public.trip",
+            "public.trip_member",
+            "public.expense"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -64,6 +64,19 @@ Flyway 이력이 없는 기존 DB에 적용할 때는 스키마, 보존 데이�
 
 타임스탬프는 버전 중복을 줄이는 수단이며 병합 순서와 SQL 충돌을 보장하지 않습니다. PR은 최신 대상 브랜치를 합친 결과로 검증하고, 대상 브랜치가 바뀌면 다시 검증합니다.
 
+## 스키마 문서
+
+[스키마 문서](../schema/README.md)는 migration을 적용한 DB에서 [tbls](https://github.com/k1LoW/tbls)로 생성한 테이블 정의와 ERD입니다. 직접 수정하지 않습니다. 생성 설정은 [`tbls.yml`](../../tbls.yml)에서 관리합니다.
+
+migration이나 `tbls.yml`을 변경하면 Docker를 실행한 상태로 저장소 루트에서 문서를 다시 생성하고 같은 PR에 포함합니다.
+
+```bash
+scripts/schema-docs.sh
+```
+
+- 테이블을 추가하면 `tbls.yml`의 `viewpoints`에서 소유 업무의 `tables`와 소유 그룹에 넣습니다. 다른 업무의 테이블을 외래 키로 참조하면 그 테이블을 `tables`와 `다른 업무` 그룹에 넣습니다.
+- PR의 `Schema Docs` 워크플로가 `scripts/schema-docs.sh check`로 문서가 migration 결과와 일치하는지 검사합니다.
+
 ## Base Entity
 
 생성과 수정 시각을 공통으로 관리하는 Entity는 `@MappedSuperclass`로 선언한 추상 `BaseEntity`를 상속합니다. BaseEntity는 생성과 수정 시각의 자동 기록을 담당합니다. 삭제 시각과 삭제 여부 확인, 삭제의 업무 규칙과 상태 변경은 해당 업무의 Entity와 유스케이스에서 관리합니다. 공통 필드 전체가 필요하지 않은 Entity에 상속을 강제하지 않습니다.

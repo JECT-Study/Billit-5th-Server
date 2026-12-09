@@ -1,0 +1,129 @@
+# DB 스키마 문서 생성 설정입니다. 생성 방법은 docs/contributing/persistence.md#스키마-문서를 따릅니다.
+dsn: ${TBLS_DSN}
+docPath: docs/schema
+
+format:
+  adjust: true
+  hideColumnsWithoutValues:
+    - Parents
+    - Children
+
+er:
+  format: mermaid
+  comment: true
+
+exclude:
+  - flyway_schema_history
+
+# 업무별 ERD입니다. tables에는 업무가 소유하는 테이블과, 그 테이블이 외래 키로 참조하는 다른 업무의 테이블을 둡니다.
+viewpoints:
+  - name: 회원
+    desc: 회원, 회원 pain point, 약관과 동의 이력, 탈퇴 사유
+    tables:
+      - member
+      - member_pain_point
+      - member_consent
+      - policy
+      - withdrawal_reason
+  - name: 인증
+    desc: 로그인 세션, Apple refresh token과 로그인 이력
+    tables:
+      - auth_session
+      - apple_refresh_token
+      - login_history
+      - member
+    groups:
+      - name: 인증
+        desc: 인증 업무가 소유하는 테이블
+        tables:
+          - auth_session
+          - apple_refresh_token
+          - login_history
+      - name: 다른 업무
+        desc: 외래 키로 참조하는 다른 업무의 테이블
+        tables:
+          - member
+  - name: 여행
+    desc: 여행과 여행 참여자
+    tables:
+      - trip
+      - trip_member
+      - member
+    groups:
+      - name: 여행
+        desc: 여행 업무가 소유하는 테이블
+        tables:
+          - trip
+          - trip_member
+      - name: 다른 업무
+        desc: 외래 키로 참조하는 다른 업무의 테이블
+        tables:
+          - member
+  - name: 지출
+    desc: 지출, 지출 항목과 참여자별 부담 금액
+    tables:
+      - expense
+      - expense_item
+      - expense_item_member
+      - expense_share_amount
+      - trip
+      - trip_member
+      - settlement
+    groups:
+      - name: 지출
+        desc: 지출 업무가 소유하는 테이블
+        tables:
+          - expense
+          - expense_item
+          - expense_item_member
+          - expense_share_amount
+      - name: 다른 업무
+        desc: 외래 키로 참조하는 다른 업무의 테이블
+        tables:
+          - trip
+          - trip_member
+          - settlement
+  - name: 환율
+    desc: 수동 환율과 기준 환율 수집
+    tables:
+      - manual_exchange_rate
+      - reference_exchange_rate
+      - reference_exchange_rate_collection
+      - trip
+      - trip_member
+    groups:
+      - name: 환율
+        desc: 환율 업무가 소유하는 테이블
+        tables:
+          - manual_exchange_rate
+          - reference_exchange_rate
+          - reference_exchange_rate_collection
+      - name: 다른 업무
+        desc: 외래 키로 참조하는 다른 업무의 테이블
+        tables:
+          - trip
+          - trip_member
+  - name: 정산
+    desc: 정산, 정산 대상 지출의 스냅숏과 송금 관계
+    tables:
+      - settlement
+      - settlement_expense
+      - settlement_expense_share
+      - transfer
+      - trip
+      - trip_member
+      - expense
+    groups:
+      - name: 정산
+        desc: 정산 업무가 소유하는 테이블
+        tables:
+          - settlement
+          - settlement_expense
+          - settlement_expense_share
+          - transfer
+      - name: 다른 업무
+        desc: 외래 키로 참조하는 다른 업무의 테이블
+        tables:
+          - trip
+          - trip_member
+          - expense
