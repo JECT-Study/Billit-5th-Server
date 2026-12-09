@@ -101,6 +101,8 @@ class ExpenseRepositoryAdapter(
         return expenseJpaRepository.findBySettlementIdOrderById(settlementId).map { expense ->
             ExpenseAmountResult(
                 expenseId = checkNotNull(expense.id),
+                name = expense.name,
+                paidDate = expense.paidDate,
                 currency = expense.currency,
                 amount = expense.amount,
                 krwAmount = expense.krwAmount,

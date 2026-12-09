@@ -75,6 +75,7 @@ internal fun SettlementStatementResult.toResponse(): SettlementStatementResponse
                     shareAmount = amount(it.shareAmount),
                     amountKrw = amount(it.amountKrw),
                     shareAmountKrw = amount(it.shareAmountKrw),
+                    payerTripMemberId = it.payerTripMemberId.toString(),
                 )
             },
     )

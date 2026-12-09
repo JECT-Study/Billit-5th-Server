@@ -673,6 +673,21 @@ paths:
                         shareAmount: '0.00'
                         balance: '12000.00'
                         shareDetails: []
+                        expenses:
+                        - expenseId: '501'
+                          name: 저녁 식사
+                          paidDate: '2026-11-05'
+                          currency: KRW
+                          shareAmount: '0.00'
+                          shareAmountKrw: '0.00'
+                          payerTripMemberId: '11'
+                        - expenseId: '502'
+                          name: 택시
+                          paidDate: '2026-11-06'
+                          currency: USD
+                          shareAmount: '0.00'
+                          shareAmountKrw: '0.00'
+                          payerTripMemberId: '12'
                       - tripMemberId: '12'
                         currency: KRW
                         paidAmount: '28700.00'
@@ -685,6 +700,21 @@ paths:
                         - currency: USD
                           shareAmount: '10.25'
                           shareAmountKrw: '14350.00'
+                        expenses:
+                        - expenseId: '501'
+                          name: 저녁 식사
+                          paidDate: '2026-11-05'
+                          currency: KRW
+                          shareAmount: '6000.00'
+                          shareAmountKrw: '6000.00'
+                          payerTripMemberId: '11'
+                        - expenseId: '502'
+                          name: 택시
+                          paidDate: '2026-11-06'
+                          currency: USD
+                          shareAmount: '10.25'
+                          shareAmountKrw: '14350.00'
+                          payerTripMemberId: '12'
                       - tripMemberId: '13'
                         currency: KRW
                         paidAmount: '0.00'
@@ -697,6 +727,21 @@ paths:
                         - currency: USD
                           shareAmount: '10.25'
                           shareAmountKrw: '14350.00'
+                        expenses:
+                        - expenseId: '501'
+                          name: 저녁 식사
+                          paidDate: '2026-11-05'
+                          currency: KRW
+                          shareAmount: '6000.00'
+                          shareAmountKrw: '6000.00'
+                          payerTripMemberId: '11'
+                        - expenseId: '502'
+                          name: 택시
+                          paidDate: '2026-11-06'
+                          currency: USD
+                          shareAmount: '10.25'
+                          shareAmountKrw: '14350.00'
+                          payerTripMemberId: '12'
                       transfers:
                       - senderTripMemberId: '13'
                         receiverTripMemberId: '11'
@@ -728,26 +773,101 @@ paths:
                         paidAmount: '12000.00'
                         shareAmount: '0.00'
                         balance: '12000.00'
+                        expenses:
+                        - expenseId: '501'
+                          name: 저녁 식사
+                          paidDate: '2026-11-05'
+                          currency: KRW
+                          shareAmount: '0.00'
+                          shareAmountKrw: '0.00'
+                          payerTripMemberId: '11'
+                        - expenseId: '502'
+                          name: 택시
+                          paidDate: '2026-11-06'
+                          currency: USD
+                          shareAmount: '0.00'
+                          shareAmountKrw: '0.00'
+                          payerTripMemberId: '12'
                       - tripMemberId: '12'
                         currency: KRW
                         paidAmount: '0.00'
                         shareAmount: '6000.00'
                         balance: '-6000.00'
+                        expenses:
+                        - expenseId: '501'
+                          name: 저녁 식사
+                          paidDate: '2026-11-05'
+                          currency: KRW
+                          shareAmount: '6000.00'
+                          shareAmountKrw: '6000.00'
+                          payerTripMemberId: '11'
+                        - expenseId: '502'
+                          name: 택시
+                          paidDate: '2026-11-06'
+                          currency: USD
+                          shareAmount: '10.25'
+                          shareAmountKrw: '14350.00'
+                          payerTripMemberId: '12'
                       - tripMemberId: '12'
                         currency: USD
                         paidAmount: '20.50'
                         shareAmount: '10.25'
                         balance: '10.25'
+                        expenses:
+                        - expenseId: '501'
+                          name: 저녁 식사
+                          paidDate: '2026-11-05'
+                          currency: KRW
+                          shareAmount: '6000.00'
+                          shareAmountKrw: '6000.00'
+                          payerTripMemberId: '11'
+                        - expenseId: '502'
+                          name: 택시
+                          paidDate: '2026-11-06'
+                          currency: USD
+                          shareAmount: '10.25'
+                          shareAmountKrw: '14350.00'
+                          payerTripMemberId: '12'
                       - tripMemberId: '13'
                         currency: KRW
                         paidAmount: '0.00'
                         shareAmount: '6000.00'
                         balance: '-6000.00'
+                        expenses:
+                        - expenseId: '501'
+                          name: 저녁 식사
+                          paidDate: '2026-11-05'
+                          currency: KRW
+                          shareAmount: '6000.00'
+                          shareAmountKrw: '6000.00'
+                          payerTripMemberId: '11'
+                        - expenseId: '502'
+                          name: 택시
+                          paidDate: '2026-11-06'
+                          currency: USD
+                          shareAmount: '10.25'
+                          shareAmountKrw: '14350.00'
+                          payerTripMemberId: '12'
                       - tripMemberId: '13'
                         currency: USD
                         paidAmount: '0.00'
                         shareAmount: '10.25'
                         balance: '-10.25'
+                        expenses:
+                        - expenseId: '501'
+                          name: 저녁 식사
+                          paidDate: '2026-11-05'
+                          currency: KRW
+                          shareAmount: '6000.00'
+                          shareAmountKrw: '6000.00'
+                          payerTripMemberId: '11'
+                        - expenseId: '502'
+                          name: 택시
+                          paidDate: '2026-11-06'
+                          currency: USD
+                          shareAmount: '10.25'
+                          shareAmountKrw: '14350.00'
+                          payerTripMemberId: '12'
                       transfers:
                       - senderTripMemberId: '12'
                         receiverTripMemberId: '11'
@@ -1643,6 +1763,7 @@ paths:
                         shareAmount: '6000.00'
                         amountKrw: '12000.00'
                         shareAmountKrw: '6000.00'
+                        payerTripMemberId: '201'
                       - expenseId: '102'
                         name: 택시
                         paidDate: '2026-11-06'
@@ -1653,6 +1774,7 @@ paths:
                         shareAmount: '0.00'
                         amountKrw: '12000.00'
                         shareAmountKrw: '0.00'
+                        payerTripMemberId: '201'
         '400':
           description: |
             tripId, settlementId나 tripMemberId가 숫자 ID가 아닙니다.
@@ -2008,6 +2130,7 @@ components:
       - shareAmount
       - balance
       - shareDetails
+      - expenses
       additionalProperties: false
       properties:
         tripMemberId:
@@ -2037,6 +2160,11 @@ components:
           description: 그 참여자의 결제 통화별 부담액과 원화 부담액입니다. 결제 통화 부담액이 0보다 큰 통화만 담습니다. 담을 통화가 없으면 빈 배열입니다. KRW, JPY, USD, EUR, CNY 순입니다.
           items:
             "$ref": "./settlement.yml#/components/schemas/ShareDetail"
+        expenses:
+          type: array
+          description: 정산 준비에 포함한 지출 전체와 그 참여자의 지출별 부담액입니다. 그 참여자가 부담하지 않은 지출의 부담액은 0.00입니다. 결제 날짜 오름차순, 같으면 지출 ID 오름차순입니다.
+          items:
+            "$ref": "./settlement.yml#/components/schemas/PreviewExpense"
     ByCurrencyPreviewBalance:
       type: object
       description: 통화별 정산에서 참여자 한 명의 한 통화 잔액입니다.
@@ -2046,6 +2174,7 @@ components:
       - paidAmount
       - shareAmount
       - balance
+      - expenses
       additionalProperties: false
       properties:
         tripMemberId:
@@ -2069,6 +2198,11 @@ components:
           - "$ref": "../common/components.yml#/schemas/DecimalString"
           description: 결제 합계에서 부담 합계를 뺀 정산 잔액입니다. 받을 돈은 양수, 보낼 돈은 -로 시작하는 음수이며 계좌 잔고를 뜻하지 않습니다. KRW와 JPY는 소수 부분이 .00입니다.
           example: '-10.25'
+        expenses:
+          type: array
+          description: 정산 준비에 포함한 지출 전체와 그 참여자의 지출별 부담액입니다. 잔액의 통화와 관계없이 모든 결제 통화의 지출을 담으므로 같은 참여자의 잔액은 같은 목록을 가집니다. 그 참여자가 부담하지 않은 지출의 부담액은 0.00입니다. 결제 날짜 오름차순, 같으면 지출 ID 오름차순입니다.
+          items:
+            "$ref": "./settlement.yml#/components/schemas/PreviewExpense"
     ShareDetail:
       type: object
       description: 참여자 한 명이 한 결제 통화의 지출에서 부담한 금액입니다.
@@ -2090,6 +2224,48 @@ components:
           allOf:
           - "$ref": "../common/components.yml#/schemas/DecimalString"
           description: 그 통화로 결제한 지출의 원화 부담액 합계입니다. 0 이상이고 1원 단위라 소수 부분은 .00입니다.
+    PreviewExpense:
+      type: object
+      description: 정산 준비에 포함한 지출 한 건과 잔액을 가진 참여자의 부담액입니다. 지출에 저장한 금액을 씁니다.
+      required:
+      - expenseId
+      - name
+      - paidDate
+      - currency
+      - shareAmount
+      - shareAmountKrw
+      - payerTripMemberId
+      additionalProperties: false
+      properties:
+        expenseId:
+          allOf:
+          - "$ref": "../common/components.yml#/schemas/ResourceId"
+          description: 지출 ID입니다.
+        name:
+          type: string
+          description: 지출명입니다.
+          example: 저녁 식사
+        paidDate:
+          type: string
+          format: date
+          description: 결제 날짜입니다.
+          example: '2026-11-05'
+        currency:
+          allOf:
+          - "$ref": "./expense.yml#/components/schemas/ExpenseCurrency"
+          description: 결제 통화입니다.
+        shareAmount:
+          allOf:
+          - "$ref": "../common/components.yml#/schemas/DecimalString"
+          description: 그 참여자가 결제 통화로 부담한 금액입니다. 부담하지 않은 지출이면 0.00입니다. KRW와 JPY는 소수 부분이 .00입니다.
+        shareAmountKrw:
+          allOf:
+          - "$ref": "../common/components.yml#/schemas/DecimalString"
+          description: 그 참여자의 원화 부담액입니다. 부담하지 않은 지출이면 0.00입니다. 1원 단위라 소수 부분은 .00입니다.
+        payerTripMemberId:
+          allOf:
+          - "$ref": "../common/components.yml#/schemas/ResourceId"
+          description: 지출을 결제한 여행 참여자 ID입니다.
     TransferPreview:
       type: object
       description: 발행 전에 계산한 송금 관계 하나입니다.
@@ -2508,7 +2684,7 @@ components:
           description: 정산서 참여자의 여행 참여자 ID입니다.
         participants:
           type: array
-          description: 정산서 참여자와 transfers의 송금인, 수령인입니다. 여행 참여자 ID 오름차순입니다.
+          description: 정산서 참여자, transfers의 송금인과 수령인, expenses의 결제자입니다. 여행 참여자 ID 오름차순입니다.
           minItems: 1
           items:
             "$ref": "./settlement.yml#/components/schemas/SettlementParticipant"
@@ -2543,6 +2719,7 @@ components:
       - shareAmount
       - amountKrw
       - shareAmountKrw
+      - payerTripMemberId
       additionalProperties: false
       properties:
         expenseId:
@@ -2584,3 +2761,7 @@ components:
           allOf:
           - "$ref": "../common/components.yml#/schemas/DecimalString"
           description: 정산서 참여자의 원화 부담액입니다. 부담하지 않은 지출이면 0.00입니다.
+        payerTripMemberId:
+          allOf:
+          - "$ref": "../common/components.yml#/schemas/ResourceId"
+          description: 정산을 확정할 때 지출을 결제한 여행 참여자 ID입니다. 이 참여자는 participants에 있습니다.

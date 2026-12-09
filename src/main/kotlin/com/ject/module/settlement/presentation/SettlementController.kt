@@ -45,6 +45,7 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
+import java.math.BigDecimal
 import java.net.URI
 import java.util.UUID
 
@@ -268,6 +269,23 @@ class SettlementController(
         val preview =
             previewSettlementUseCase.preview(memberId(accessToken), tripId, settlementId, UUID.fromString(lockToken), settlementMethod)
 
+        // 참여자의 잔액마다 대상 지출 전체를 담고, 그 참여자가 부담하지 않은 지출의 부담액은 0으로 담습니다. 통화별 정산이면 같은 참여자의 잔액들이 같은 목록을 씁니다.
+        val expensesByTripMemberId =
+            preview.balances.map { it.tripMemberId }.distinct().associateWith { tripMemberId ->
+                preview.expenses.map { expense ->
+                    val share = expense.shares.firstOrNull { it.tripMemberId == tripMemberId }
+                    SettlementPreviewResponse.Expense(
+                        expenseId = expense.expenseId.toString(),
+                        name = expense.name,
+                        paidDate = expense.paidDate,
+                        currency = expense.currency,
+                        shareAmount = amount(share?.shareAmount ?: BigDecimal.ZERO),
+                        shareAmountKrw = amount(share?.shareAmountKrw ?: BigDecimal.ZERO),
+                        payerTripMemberId = expense.payerTripMemberId.toString(),
+                    )
+                }
+            }
+
         return ResponseEntity.ok(
             ApiResponse(
                 SettlementPreviewResponse(
@@ -301,6 +319,7 @@ class SettlementController(
                                                     shareAmountKrw = amount(share.shareAmountKrw),
                                                 )
                                             },
+                                        expenses = expensesByTripMemberId.getValue(it.tripMemberId),
                                     )
                                 }
                             }
@@ -313,6 +332,7 @@ class SettlementController(
                                         paidAmount = amount(it.paidAmount),
                                         shareAmount = amount(it.shareAmount),
                                         balance = amount(it.balance),
+                                        expenses = expensesByTripMemberId.getValue(it.tripMemberId),
                                     )
                                 }
                             }

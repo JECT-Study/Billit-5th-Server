@@ -39,6 +39,7 @@ class PreviewSettlementUseCase(
      * 3. 잠금을 얻은 뒤의 서버 시각으로, 논리 삭제됐거나 `DRAFT`가 아니거나, 요청한 관리자가 시작한 준비가 아니거나, [lockToken]이 다르거나,
      *    만료 시각이 현재 시각 이하이면 409 `SETTLEMENT_PREPARATION_INVALID`입니다.
      * 4. 이 정산이 점유한 지출의 결제액과 부담액을 읽어 [settlementMethod]로 계산합니다. 지출에 저장된 금액만 쓰고 새 환율을 적용하지 않습니다.
+     *    같은 조회 결과로 지출 내역을 결제 날짜 오름차순, 같으면 지출 ID 순으로 담습니다.
      *    정산 행을 잠근 동안에는 취소와 만료 정리가 점유를 풀지 못하고 점유된 지출은 수정하거나 삭제할 수 없으므로, 읽는 값이 계산 도중에 바뀌지 않습니다.
      * 5. 저장된 정산 방식이 [settlementMethod]와 다를 때만 정산 방식과 정산 통화(원화 통합은 KRW, 통화별은 없음)를 바꾸고 수정 시각을 기록합니다.
      *    준비 잠금의 만료 시각은 늦추지 않고, 포함 지출 연결과 송금 관계는 저장하지 않으며 정산을 발행하지 않습니다.
@@ -74,8 +75,9 @@ class PreviewSettlementUseCase(
             throw BusinessException(SettlementErrorCode.PREPARATION_INVALID)
         }
 
+        val expenseAmounts = expenseRepository.findExpenseAmountsBySettlementId(settlementId)
         val expenses =
-            expenseRepository.findExpenseAmountsBySettlementId(settlementId).map { expense ->
+            expenseAmounts.map { expense ->
                 SettlementTargetExpense(
                     expenseId = expense.expenseId,
                     currency = expense.currency,
@@ -141,6 +143,26 @@ class PreviewSettlementUseCase(
                         amount = BigDecimal.valueOf(it.amount, it.currency.fractionDigits),
                     )
                 },
+            expenses =
+                expenseAmounts
+                    .sortedWith(compareBy({ it.paidDate }, { it.expenseId }))
+                    .map { expense ->
+                        SettlementPreviewResult.Expense(
+                            expenseId = expense.expenseId,
+                            name = expense.name,
+                            paidDate = expense.paidDate,
+                            currency = expense.currency,
+                            payerTripMemberId = expense.payerTripMemberId,
+                            shares =
+                                expense.shares.map {
+                                    SettlementPreviewResult.Share(
+                                        tripMemberId = it.tripMemberId,
+                                        shareAmount = BigDecimal.valueOf(it.amount, expense.currency.fractionDigits),
+                                        shareAmountKrw = BigDecimal.valueOf(it.krwAmount),
+                                    )
+                                },
+                        )
+                    },
         )
     }
 }

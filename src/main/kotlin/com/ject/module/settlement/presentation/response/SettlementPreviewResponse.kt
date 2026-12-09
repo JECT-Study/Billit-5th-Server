@@ -2,6 +2,7 @@ package com.ject.module.settlement.presentation.response
 
 import com.ject.module.expense.domain.ExpenseCurrency
 import com.ject.module.settlement.presentation.SettlementMethodType
+import java.time.LocalDate
 
 /**
  * 명세의 `SettlementPreview`입니다. ID는 문자열, 금액은 소수점 2자리 문자열입니다.
@@ -39,6 +40,7 @@ data class SettlementPreviewResponse(
         val shareAmount: String,
         val balance: String,
         val shareDetails: List<ShareDetail>,
+        val expenses: List<Expense>,
     ) : Balance
 
     /** 명세의 `ByCurrencyPreviewBalance`입니다. [balance]는 받을 돈이면 양수, 보낼 돈이면 `-`로 시작하는 음수입니다. */
@@ -48,6 +50,7 @@ data class SettlementPreviewResponse(
         val paidAmount: String,
         val shareAmount: String,
         val balance: String,
+        val expenses: List<Expense>,
     ) : Balance
 
     /** 명세의 `ShareDetail`입니다. */
@@ -55,6 +58,17 @@ data class SettlementPreviewResponse(
         val currency: ExpenseCurrency,
         val shareAmount: String,
         val shareAmountKrw: String,
+    )
+
+    /** 명세의 `PreviewExpense`입니다. [shareAmount]와 [shareAmountKrw]는 그 잔액의 참여자가 부담한 금액이며, 부담하지 않았으면 `0.00`입니다. */
+    data class Expense(
+        val expenseId: String,
+        val name: String,
+        val paidDate: LocalDate,
+        val currency: ExpenseCurrency,
+        val shareAmount: String,
+        val shareAmountKrw: String,
+        val payerTripMemberId: String,
     )
 
     /** 명세의 `TransferPreview`입니다. */

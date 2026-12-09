@@ -52,5 +52,6 @@ data class SettlementStatementResponse(
         val shareAmount: String,
         val amountKrw: String,
         val shareAmountKrw: String,
+        val payerTripMemberId: String,
     )
 }
