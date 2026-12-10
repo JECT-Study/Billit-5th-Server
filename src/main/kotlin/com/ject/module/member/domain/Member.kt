@@ -36,6 +36,8 @@ class Member(
     val status: MemberStatus,
     @field:Column(name = "withdrawn_at", nullable = true)
     val withdrawnAt: Instant?,
+    @field:Column(name = "profile_image_key", nullable = true)
+    val profileImageKey: String?,
 ) : BaseEntity() {
     @field:Id
     @field:GeneratedValue(strategy = GenerationType.IDENTITY)

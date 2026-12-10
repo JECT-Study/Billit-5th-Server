@@ -26,16 +26,6 @@
           "nullable": true
         },
         {
-          "name": "gender",
-          "type": "gender",
-          "nullable": true
-        },
-        {
-          "name": "is_treasurer",
-          "type": "boolean",
-          "nullable": true
-        },
-        {
           "name": "marketing_push_agreed_at",
           "type": "timestamp with time zone",
           "nullable": true
@@ -69,6 +59,11 @@
           "name": "updated_at",
           "type": "timestamp with time zone",
           "nullable": false
+        },
+        {
+          "name": "profile_image_key",
+          "type": "varchar(255)",
+          "nullable": true
         }
       ],
       "indexes": [
@@ -110,97 +105,6 @@
           "columns": [
             "social_provider",
             "social_provider_user_id"
-          ]
-        }
-      ]
-    },
-    {
-      "name": "public.member_pain_point",
-      "type": "BASE TABLE",
-      "columns": [
-        {
-          "name": "id",
-          "type": "bigint",
-          "nullable": false
-        },
-        {
-          "name": "member_id",
-          "type": "bigint",
-          "nullable": false
-        },
-        {
-          "name": "pain_point",
-          "type": "pain_point",
-          "nullable": false
-        },
-        {
-          "name": "other_reason_text",
-          "type": "varchar(255)",
-          "nullable": true
-        },
-        {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "nullable": false
-        },
-        {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "nullable": false
-        }
-      ],
-      "indexes": [
-        {
-          "name": "pk_member_pain_point",
-          "def": "CREATE UNIQUE INDEX pk_member_pain_point ON public.member_pain_point USING btree (id)",
-          "table": "public.member_pain_point",
-          "columns": [
-            "id"
-          ]
-        },
-        {
-          "name": "uq_member_pain_point_member_id_pain_point",
-          "def": "CREATE UNIQUE INDEX uq_member_pain_point_member_id_pain_point ON public.member_pain_point USING btree (member_id, pain_point)",
-          "table": "public.member_pain_point",
-          "columns": [
-            "member_id",
-            "pain_point"
-          ]
-        }
-      ],
-      "constraints": [
-        {
-          "name": "fk_member_pain_point_member_id",
-          "type": "FOREIGN KEY",
-          "def": "FOREIGN KEY (member_id) REFERENCES member(id)",
-          "table": "public.member_pain_point",
-          "referenced_table": "public.member",
-          "columns": [
-            "member_id"
-          ],
-          "referenced_columns": [
-            "id"
-          ]
-        },
-        {
-          "name": "pk_member_pain_point",
-          "type": "PRIMARY KEY",
-          "def": "PRIMARY KEY (id)",
-          "table": "public.member_pain_point",
-          "referenced_table": "",
-          "columns": [
-            "id"
-          ]
-        },
-        {
-          "name": "uq_member_pain_point_member_id_pain_point",
-          "type": "UNIQUE",
-          "def": "UNIQUE (member_id, pain_point)",
-          "table": "public.member_pain_point",
-          "referenced_table": "",
-          "columns": [
-            "member_id",
-            "pain_point"
           ]
         }
       ]
@@ -2443,19 +2347,6 @@
   ],
   "relations": [
     {
-      "table": "public.member_pain_point",
-      "columns": [
-        "member_id"
-      ],
-      "cardinality": "zero_or_more",
-      "parent_table": "public.member",
-      "parent_columns": [
-        "id"
-      ],
-      "parent_cardinality": "exactly_one",
-      "def": "FOREIGN KEY (member_id) REFERENCES member(id)"
-    },
-    {
       "table": "public.trip_member",
       "columns": [
         "member_id"
@@ -2955,22 +2846,6 @@
       ]
     },
     {
-      "name": "public.gender",
-      "values": [
-        "MALE",
-        "FEMALE"
-      ]
-    },
-    {
-      "name": "public.pain_point",
-      "values": [
-        "SHARE_CALCULATION",
-        "PAYMENT_HISTORY",
-        "COMPLEX_RELATION",
-        "ETC"
-      ]
-    },
-    {
       "name": "public.withdrawal_reason_type",
       "values": [
         "SETTLEMENT_DONE",
@@ -3053,10 +2928,9 @@
   "viewpoints": [
     {
       "name": "회원",
-      "desc": "회원, 회원 pain point, 약관과 동의 이력, 탈퇴 사유",
+      "desc": "회원, 약관과 동의 이력, 탈퇴 사유",
       "tables": [
         "public.member",
-        "public.member_pain_point",
         "public.member_consent",
         "public.policy",
         "public.withdrawal_reason"

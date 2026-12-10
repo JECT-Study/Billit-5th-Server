@@ -2,14 +2,13 @@
 
 ## Description
 
-회원, 회원 pain point, 약관과 동의 이력, 탈퇴 사유
+회원, 약관과 동의 이력, 탈퇴 사유
 
 ## Tables
 
 | Name                                                    | Columns | Comment | Type       |
 | ------------------------------------------------------- | ------- | ------- | ---------- |
-| [public.member](public.member.md)                       | 13      |         | BASE TABLE |
-| [public.member_pain_point](public.member_pain_point.md) | 6       |         | BASE TABLE |
+| [public.member](public.member.md)                       | 12      |         | BASE TABLE |
 | [public.withdrawal_reason](public.withdrawal_reason.md) | 4       |         | BASE TABLE |
 | [public.policy](public.policy.md)                       | 8       |         | BASE TABLE |
 | [public.member_consent](public.member_consent.md)       | 9       |         | BASE TABLE |
@@ -19,7 +18,6 @@
 ```mermaid
 erDiagram
 
-"public.member_pain_point" }o--|| "public.member" : "FOREIGN KEY (member_id) REFERENCES member(id)"
 "public.member_consent" }o--|| "public.member" : "FOREIGN KEY (member_id) REFERENCES member(id)"
 "public.member_consent" }o--|| "public.policy" : "FOREIGN KEY (policy_id) REFERENCES policy(id)"
 
@@ -28,8 +26,6 @@ erDiagram
   auth_provider social_provider ""
   varchar_255_ social_provider_user_id ""
   varchar_10_ nickname ""
-  gender gender ""
-  boolean is_treasurer ""
   timestamp_with_time_zone marketing_push_agreed_at ""
   timestamp_with_time_zone marketing_night_push_agreed_at ""
   timestamp_with_time_zone ocr_agreed_at ""
@@ -37,14 +33,7 @@ erDiagram
   timestamp_with_time_zone withdrawn_at ""
   timestamp_with_time_zone created_at ""
   timestamp_with_time_zone updated_at ""
-}
-"public.member_pain_point" {
-  bigint id ""
-  bigint member_id ""
-  pain_point pain_point ""
-  varchar_255_ other_reason_text ""
-  timestamp_with_time_zone created_at ""
-  timestamp_with_time_zone updated_at ""
+  varchar_255_ profile_image_key ""
 }
 "public.withdrawal_reason" {
   bigint id ""
