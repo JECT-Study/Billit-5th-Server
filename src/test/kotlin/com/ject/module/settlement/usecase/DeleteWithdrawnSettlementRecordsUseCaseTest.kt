@@ -1,0 +1,269 @@
+package com.ject.module.settlement.usecase
+
+import com.ject.support.IntegrationTestSupport
+import io.kotest.assertions.assertSoftly
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
+import io.kotest.matchers.shouldBe
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.test.context.bean.override.convention.TestBean
+import java.sql.Timestamp
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
+import java.util.UUID
+
+class DeleteWithdrawnSettlementRecordsUseCaseTest : IntegrationTestSupport() {
+    @Autowired
+    private lateinit var deleteWithdrawnSettlementRecordsUseCase: DeleteWithdrawnSettlementRecordsUseCase
+
+    @TestBean(methodName = "fixedClock")
+    private lateinit var clock: Clock
+
+    private val memberIds = mutableListOf<Long>()
+    private val tripIds = mutableListOf<Long>()
+
+    init {
+        afterEach {
+            tripIds.forEach { id ->
+                jdbc.update("DELETE FROM transfer WHERE trip_id = ?", id)
+                jdbc.update(
+                    "DELETE FROM settlement_expense_share WHERE settlement_expense_id IN (SELECT id FROM settlement_expense WHERE trip_id = ?)",
+                    id,
+                )
+                jdbc.update("DELETE FROM settlement_expense WHERE trip_id = ?", id)
+                jdbc.update("DELETE FROM expense WHERE trip_id = ?", id)
+                jdbc.update("DELETE FROM settlement WHERE trip_id = ?", id)
+                jdbc.update("DELETE FROM trip_member WHERE trip_id = ?", id)
+                jdbc.update("DELETE FROM trip WHERE id = ?", id)
+            }
+            tripIds.clear()
+            memberIds.forEach { jdbc.update("DELETE FROM member WHERE id = ?", it) }
+            memberIds.clear()
+        }
+
+        test("탈퇴 뒤 완료된 정산은 탈퇴 회원의 기록을 지우고 처음 기록한 삭제 시각을 유지한다") {
+            // given
+            val tripId = createTrip()
+            val withdrawn = addTripMember(tripId, createMember(withdrawnAt = NOW.minusSeconds(DAY)), "WITHDRAWN")
+            val admin = addTripMember(tripId, createMember(withdrawnAt = null), "MEMBER")
+            val third = addTripMember(tripId, createMember(withdrawnAt = null), "MEMBER")
+
+            val completed = createSettlement(tripId, "COMPLETED", admin)
+            includeExpense(tripId, completed, payer = withdrawn, shares = listOf(withdrawn, admin))
+            val adminExpense = includeExpense(tripId, completed, payer = admin, shares = listOf(withdrawn, admin, third))
+            insertTransfer(tripId, completed, sender = admin, receiver = withdrawn)
+            val keptTransfer = insertTransfer(tripId, completed, sender = third, receiver = admin)
+
+            val earlier = createSettlement(tripId, "CANCELED", admin)
+            insertTransfer(tripId, earlier, sender = withdrawn, receiver = admin)
+            val firstDeletedAt = Instant.parse("2026-12-01T00:00:00Z")
+            jdbc.update("UPDATE settlement SET records_deleted_at = ? WHERE id = ?", Timestamp.from(firstDeletedAt), earlier)
+
+            // when
+            deleteWithdrawnSettlementRecordsUseCase.delete()
+
+            // then
+            assertSoftly {
+                findShares(tripId) shouldContainExactlyInAnyOrder listOf(adminExpense to admin, adminExpense to third)
+                findSnapshotExpenseIds(tripId) shouldBe listOf(adminExpense)
+                findTransferIds(tripId) shouldBe listOf(keptTransfer)
+                findRecordsDeletedAt(completed) shouldBe NOW
+                findRecordsDeletedAt(earlier) shouldBe firstDeletedAt
+            }
+        }
+
+        test("정산중 정산은 탈퇴일로부터 90일이 지난 회원의 기록만 지우고 최근 탈퇴 회원의 기록은 남긴다") {
+            // given
+            val tripId = createTrip()
+            val old = addTripMember(tripId, createMember(withdrawnAt = NOW.minusSeconds(91 * DAY)), "WITHDRAWN")
+            val recent = addTripMember(tripId, createMember(withdrawnAt = NOW.minusSeconds(10 * DAY)), "WITHDRAWN")
+            val admin = addTripMember(tripId, createMember(withdrawnAt = null), "MEMBER")
+
+            val inProgress = createSettlement(tripId, "IN_PROGRESS", admin)
+            includeExpense(tripId, inProgress, payer = old, shares = listOf(old, admin))
+            val recentExpense = includeExpense(tripId, inProgress, payer = recent, shares = listOf(old, recent, admin))
+            insertTransfer(tripId, inProgress, sender = admin, receiver = old)
+            val recentTransfer = insertTransfer(tripId, inProgress, sender = admin, receiver = recent)
+
+            val recentOnly = createSettlement(tripId, "IN_PROGRESS", admin)
+            val recentOnlyExpense = includeExpense(tripId, recentOnly, payer = recent, shares = listOf(recent, admin))
+            val recentOnlyTransfer = insertTransfer(tripId, recentOnly, sender = admin, receiver = recent)
+
+            // when
+            deleteWithdrawnSettlementRecordsUseCase.delete()
+
+            // then
+            assertSoftly {
+                findShares(tripId) shouldContainExactlyInAnyOrder
+                    listOf(
+                        recentExpense to recent,
+                        recentExpense to admin,
+                        recentOnlyExpense to recent,
+                        recentOnlyExpense to admin,
+                    )
+                findSnapshotExpenseIds(tripId) shouldContainExactlyInAnyOrder listOf(recentExpense, recentOnlyExpense)
+                findTransferIds(tripId) shouldContainExactlyInAnyOrder listOf(recentTransfer, recentOnlyTransfer)
+                findRecordsDeletedAt(inProgress) shouldBe NOW
+                findRecordsDeletedAt(recentOnly) shouldBe null
+            }
+        }
+    }
+
+    private fun createMember(withdrawnAt: Instant?): Long {
+        val id =
+            checkNotNull(
+                jdbc.queryForObject(
+                    "INSERT INTO member (social_provider, status, withdrawn_at, created_at, updated_at) " +
+                        "VALUES ('GOOGLE', ?::member_status, ?, now(), now()) RETURNING id",
+                    Long::class.java,
+                    if (withdrawnAt == null) "ACTIVE" else "WITHDRAWN",
+                    withdrawnAt?.let { Timestamp.from(it) },
+                ),
+            )
+        memberIds.add(id)
+        return id
+    }
+
+    private fun createTrip(): Long {
+        val key = UUID.randomUUID()
+        val tripId =
+            checkNotNull(
+                jdbc.queryForObject(
+                    "INSERT INTO trip (name, start_date, end_date, country_code, base_currency, member_capacity, status, invite_code, " +
+                        "idempotency_key, created_at, updated_at) " +
+                        "VALUES ('도쿄 여행', '2026-11-05', '2026-11-07', 'JP', 'JPY', 4, 'CONFIRMED', ?, ?, now(), now()) RETURNING id",
+                    Long::class.java,
+                    key.toString().replace("-", "").take(20),
+                    key,
+                ),
+            )
+        tripIds.add(tripId)
+        return tripId
+    }
+
+    private fun addTripMember(
+        tripId: Long,
+        memberId: Long,
+        status: String,
+    ): Long =
+        checkNotNull(
+            jdbc.queryForObject(
+                "INSERT INTO trip_member (trip_id, member_id, trip_nickname, role, status, created_at, updated_at) " +
+                    "VALUES (?, ?, ?, 'MEMBER'::trip_member_role, ?::trip_member_status, now(), now()) RETURNING id",
+                Long::class.java,
+                tripId,
+                memberId,
+                if (status == "WITHDRAWN") null else "참여자$memberId".take(10),
+                status,
+            ),
+        )
+
+    private fun createSettlement(
+        tripId: Long,
+        status: String,
+        adminTripMemberId: Long,
+    ): Long =
+        checkNotNull(
+            jdbc.queryForObject(
+                "INSERT INTO settlement (trip_id, status, settlement_method, settlement_currency, preparation_lock_owner_trip_member_id, " +
+                    "created_at, updated_at) VALUES (?, ?::settlement_status, 'SINGLE_CURRENCY', 'KRW', ?, now(), now()) RETURNING id",
+                Long::class.java,
+                tripId,
+                status,
+                adminTripMemberId,
+            ),
+        )
+
+    /** [payer]가 결제하고 [shares]가 100원씩 부담한 지출을 넣고, 확정할 때처럼 정산의 포함 지출과 부담액 스냅샷으로 복사합니다. */
+    private fun includeExpense(
+        tripId: Long,
+        settlementId: Long,
+        payer: Long,
+        shares: List<Long>,
+    ): Long {
+        val amount = 100L * shares.size
+        val expenseId =
+            checkNotNull(
+                jdbc.queryForObject(
+                    "INSERT INTO expense (trip_id, idempotency_key, name, split_type, original_amount, discount_amount, amount, " +
+                        "currency, paid_date, payer_trip_member_id, created_by_trip_member_id, payment_method, exchange_rate, " +
+                        "exchange_rate_source, krw_amount, settlement_id, created_at, updated_at) " +
+                        "VALUES (?, ?, '식사', 'EQUAL', ?, 0, ?, 'KRW', '2026-11-05', ?, ?, 'CARD', 1, 'MANUAL', ?, ?, now(), now()) " +
+                        "RETURNING id",
+                    Long::class.java,
+                    tripId,
+                    UUID.randomUUID(),
+                    amount,
+                    amount,
+                    payer,
+                    payer,
+                    amount,
+                    settlementId,
+                ),
+            )
+        val settlementExpenseId =
+            checkNotNull(
+                jdbc.queryForObject(
+                    "INSERT INTO settlement_expense (settlement_id, trip_id, expense_id, name, paid_date, payment_method, " +
+                        "payer_trip_member_id, currency, amount, exchange_rate, krw_amount, created_at, updated_at) " +
+                        "SELECT ?, trip_id, id, name, paid_date, payment_method, payer_trip_member_id, currency, amount, exchange_rate, " +
+                        "krw_amount, now(), now() FROM expense WHERE id = ? RETURNING id",
+                    Long::class.java,
+                    settlementId,
+                    expenseId,
+                ),
+            )
+        shares.forEach {
+            jdbc.update(
+                "INSERT INTO settlement_expense_share (settlement_expense_id, trip_member_id, amount, krw_amount) VALUES (?, ?, 100, 100)",
+                settlementExpenseId,
+                it,
+            )
+        }
+        return expenseId
+    }
+
+    private fun insertTransfer(
+        tripId: Long,
+        settlementId: Long,
+        sender: Long,
+        receiver: Long,
+    ): Long =
+        checkNotNull(
+            jdbc.queryForObject(
+                "INSERT INTO transfer (settlement_id, trip_id, sender_trip_member_id, receiver_trip_member_id, currency, amount, " +
+                    "created_at, updated_at) VALUES (?, ?, ?, ?, 'KRW', 100, now(), now()) RETURNING id",
+                Long::class.java,
+                settlementId,
+                tripId,
+                sender,
+                receiver,
+            ),
+        )
+
+    /** 여행의 부담액 스냅샷을 (지출 ID, 부담자) 쌍으로 조회합니다. */
+    private fun findShares(tripId: Long): List<Pair<Long, Long>> =
+        jdbc.query(
+            "SELECT se.expense_id, sh.trip_member_id FROM settlement_expense_share sh " +
+                "JOIN settlement_expense se ON se.id = sh.settlement_expense_id WHERE se.trip_id = ?",
+            { rs, _ -> rs.getLong("expense_id") to rs.getLong("trip_member_id") },
+            tripId,
+        )
+
+    private fun findSnapshotExpenseIds(tripId: Long): List<Long?> =
+        jdbc.queryForList("SELECT expense_id FROM settlement_expense WHERE trip_id = ?", Long::class.java, tripId)
+
+    private fun findTransferIds(tripId: Long): List<Long?> =
+        jdbc.queryForList("SELECT id FROM transfer WHERE trip_id = ?", Long::class.java, tripId)
+
+    private fun findRecordsDeletedAt(settlementId: Long): Instant? =
+        jdbc.queryForObject("SELECT records_deleted_at FROM settlement WHERE id = ?", Timestamp::class.java, settlementId)?.toInstant()
+
+    companion object {
+        private val NOW: Instant = Instant.parse("2026-12-10T03:50:00+09:00")
+        private const val DAY = 24 * 60 * 60L
+
+        @JvmStatic
+        fun fixedClock(): Clock = Clock.fixed(NOW, ZoneOffset.UTC)
+    }
+}

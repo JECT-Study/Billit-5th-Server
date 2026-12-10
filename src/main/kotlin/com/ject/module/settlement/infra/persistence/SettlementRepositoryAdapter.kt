@@ -5,10 +5,12 @@ import com.ject.module.settlement.domain.SettlementMethod
 import com.ject.module.settlement.domain.SettlementRepository
 import com.ject.module.settlement.domain.SettlementStatus
 import com.ject.module.settlement.domain.Transfer
+import com.ject.module.settlement.domain.WithdrawnSettlementRecordResult
 import com.ject.module.settlement.infra.persistence.jpa.SettlementExpenseJpaRepository
 import com.ject.module.settlement.infra.persistence.jpa.SettlementExpenseShareJpaRepository
 import com.ject.module.settlement.infra.persistence.jpa.SettlementJpaRepository
 import com.ject.module.settlement.infra.persistence.jpa.TransferJpaRepository
+import com.ject.module.trip.domain.TripMemberStatus
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Repository
 import java.time.Instant
@@ -145,11 +147,33 @@ class SettlementRepositoryAdapter(
             return emptyList()
         }
         // 잠근 정산은 모두 탈퇴 회원의 기록이 있어 찾은 것이므로, 지운 행 수를 세지 않고 모든 정산에 삭제 시각을 기록합니다.
+        deleteRecords(settlementIds, tripMemberIds, now)
+        return settlementIds
+    }
+
+    override fun findWithdrawnMemberRecords(cutoff: Instant): List<WithdrawnSettlementRecordResult> =
+        settlementJpaRepository.findWithdrawnMemberRecords(
+            TripMemberStatus.WITHDRAWN,
+            listOf(SettlementStatus.COMPLETED, SettlementStatus.CANCELED),
+            SettlementStatus.IN_PROGRESS,
+            cutoff,
+        )
+
+    override fun deleteWithdrawnMemberRecords(
+        settlementId: Long,
+        tripMemberIds: Collection<Long>,
+        now: Instant,
+    ) = deleteRecords(listOf(settlementId), tripMemberIds, now)
+
+    private fun deleteRecords(
+        settlementIds: Collection<Long>,
+        tripMemberIds: Collection<Long>,
+        now: Instant,
+    ) {
         transferJpaRepository.deleteByParticipants(settlementIds, tripMemberIds)
         settlementExpenseShareJpaRepository.deleteByParticipants(settlementIds, tripMemberIds)
         settlementExpenseJpaRepository.deleteByPayers(settlementIds, tripMemberIds)
         settlementJpaRepository.recordRecordsDeleted(settlementIds, now)
-        return settlementIds
     }
 
     companion object {

@@ -164,4 +164,20 @@ interface SettlementRepository {
         tripMemberIds: Collection<Long>,
         now: Instant,
     ): List<Long>
+
+    /**
+     * 탈퇴(`WITHDRAWN`) 참여자의 기록이 남은 삭제되지 않은 정산을 행을 잠그지 않고 정산 ID, 참여자 ID 오름차순으로 조회합니다.
+     * `COMPLETED`, `CANCELED` 정산은 모든 탈퇴 참여자를, `IN_PROGRESS` 정산은 회원의 탈퇴 시각이 [cutoff] 이하인 참여자만 반환합니다.
+     */
+    fun findWithdrawnMemberRecords(cutoff: Instant): List<WithdrawnSettlementRecordResult>
+
+    /**
+     * 정산 [settlementId] 하나에서 [tripMemberIds]의 기록을 [deleteWithdrawnMemberRecords]와 같은 범위로 지우고 `records_deleted_at`을 기록합니다.
+     * 호출하는 쪽이 같은 트랜잭션에서 [findSettlementForUpdate]로 행을 잠그고 지울 수 있는 정산인지 확인한 뒤에만 부릅니다.
+     */
+    fun deleteWithdrawnMemberRecords(
+        settlementId: Long,
+        tripMemberIds: Collection<Long>,
+        now: Instant,
+    )
 }
