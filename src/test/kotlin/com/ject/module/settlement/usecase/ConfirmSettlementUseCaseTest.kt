@@ -161,6 +161,7 @@ class ConfirmSettlementUseCaseTest : IntegrationTestSupport() {
                         expenseCount = 3,
                         createdAt = confirmed.createdAt,
                         totals = listOf(total(ExpenseCurrency.KRW, "99000")),
+                        hasDeletedRecords = false,
                         tripMemberIds = listOf(trip.adminId, trip.recorderId, trip.guestId, trip.leftId),
                         transfers =
                             listOf(
@@ -265,6 +266,7 @@ class ConfirmSettlementUseCaseTest : IntegrationTestSupport() {
                                 total(ExpenseCurrency.JPY, "3000"),
                                 total(ExpenseCurrency.USD, "30.00"),
                             ),
+                        hasDeletedRecords = false,
                         tripMemberIds = listOf(trip.adminId, trip.recorderId, trip.guestId, trip.leftId),
                         transfers =
                             listOf(
@@ -347,6 +349,7 @@ class ConfirmSettlementUseCaseTest : IntegrationTestSupport() {
                         expenseCount = 2,
                         createdAt = krwUnified.createdAt,
                         totals = listOf(total(ExpenseCurrency.KRW, "20000")),
+                        hasDeletedRecords = false,
                         tripMemberIds = listOf(trip.adminId, trip.recorderId),
                         transfers = emptyList(),
                     )
@@ -359,6 +362,7 @@ class ConfirmSettlementUseCaseTest : IntegrationTestSupport() {
                         expenseCount = 1,
                         createdAt = byCurrency.createdAt,
                         totals = listOf(total(ExpenseCurrency.USD, "5.00")),
+                        hasDeletedRecords = false,
                         tripMemberIds = listOf(trip.adminId),
                         transfers = emptyList(),
                     )
@@ -505,6 +509,7 @@ class ConfirmSettlementUseCaseTest : IntegrationTestSupport() {
                         expenseCount = 1,
                         createdAt = confirmed.createdAt,
                         totals = listOf(total(ExpenseCurrency.KRW, "0")),
+                        hasDeletedRecords = false,
                         tripMemberIds = listOf(trip.adminId, trip.recorderId),
                         transfers = emptyList(),
                     )

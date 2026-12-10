@@ -88,6 +88,7 @@ class GetSettlementDetailUseCase(
                 calculation.totals.map {
                     SettlementDetailResult.Total(currency = it.currency, amount = BigDecimal.valueOf(it.amount, it.currency.fractionDigits))
                 },
+            hasDeletedRecords = settlement.recordsDeletedAt != null,
             tripMemberIds =
                 calculation.balances
                     .map { it.tripMemberId }

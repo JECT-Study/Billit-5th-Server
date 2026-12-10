@@ -93,6 +93,7 @@ class SettlementStatementReader(
                 calculation.totals.map {
                     SettlementDetailResult.Total(currency = it.currency, amount = amount(it.currency, it.amount))
                 },
+            hasDeletedRecords = settlement.recordsDeletedAt != null,
             tripMemberId = tripMemberId,
             participants =
                 shownTripMemberIds.map {

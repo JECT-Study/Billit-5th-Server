@@ -14,7 +14,7 @@ class SettlementSummaryReader(
     private val settlementStatementRepository: SettlementStatementRepository,
 ) {
     /**
-     * [settlements]의 순서대로 건수, 총액과 송금 총액을 만듭니다. 송금 총액은 송금인이 [senderTripMemberIds] 중 하나인 송금 관계를 더합니다.
+     * [settlements]의 순서대로 건수, 총액과 송금 총액을 만듭니다. 송금 총액은 송금인이 [senderTripMemberIds] 중 하나인 송금 관계를 더하며, 일부 기록을 삭제한 정산이면 `null`입니다.
      *
      * 총액은 포함 지출 스냅샷으로 계산하며, 원화 통합이면 원화 환산액을 더한 KRW 하나, 통화별이면 결제 통화마다 결제액을 더합니다.
      * 정산 수와 관계없이 조회는 두 번입니다. 같은 시점을 보려면 호출하는 쪽이 `REPEATABLE READ` 트랜잭션에서 부릅니다.
@@ -50,10 +50,14 @@ class SettlementSummaryReader(
                 createdAt = checkNotNull(settlement.createdAt),
                 totals = totals,
                 mySendTotals =
-                    sendTotals[settlementId]
-                        .orEmpty()
-                        .map { amount(ExpenseCurrency.valueOf(it.currency), it.amount) }
-                        .sortedBy { it.currency },
+                    if (settlement.recordsDeletedAt != null) {
+                        null
+                    } else {
+                        sendTotals[settlementId]
+                            .orEmpty()
+                            .map { amount(ExpenseCurrency.valueOf(it.currency), it.amount) }
+                            .sortedBy { it.currency }
+                    },
             )
         }
     }

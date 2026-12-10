@@ -14,7 +14,7 @@ data class SettlementListResult(
      * [expenseCount]는 정산에 포함한 지출 건수이고 [createdAt]은 정산을 확정해 발행한 시각입니다.
      *
      * - [totals]는 정산 통화별 총액이며 통화 순입니다. 원화 통합이면 KRW 하나입니다.
-     * - [mySendTotals]는 요청자가 송금인인 송금 관계의 통화별 합계이며 통화 순입니다. 수령 확인한 송금도 더하고, 보낼 송금이 없으면 비어 있습니다.
+     * - [mySendTotals]는 요청자가 송금인인 송금 관계의 통화별 합계이며 통화 순입니다. 수령 확인한 송금도 더하고, 보낼 송금이 없으면 비어 있고, 일부 기록을 삭제한 정산이면 `null`입니다.
      */
     data class Item(
         val settlementId: Long,
@@ -24,7 +24,7 @@ data class SettlementListResult(
         val expenseCount: Int,
         val createdAt: Instant,
         val totals: List<CurrencyAmount>,
-        val mySendTotals: List<CurrencyAmount>,
+        val mySendTotals: List<CurrencyAmount>?,
     )
 
     data class CurrencyAmount(

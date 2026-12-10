@@ -142,6 +142,7 @@ class ConfirmSettlementUseCase(
                         amount = BigDecimal.valueOf(it.amount, it.currency.fractionDigits),
                     )
                 },
+            hasDeletedRecords = false,
             tripMemberIds =
                 calculation.balances
                     .map { it.tripMemberId }

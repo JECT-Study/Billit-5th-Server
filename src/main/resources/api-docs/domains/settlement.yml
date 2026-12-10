@@ -1020,6 +1020,7 @@ paths:
                       totals:
                       - currency: KRW
                         amount: '40700.00'
+                      hasDeletedRecords: false
                       tripMemberIds:
                       - '11'
                       - '12'
@@ -1054,6 +1055,7 @@ paths:
                         amount: '12000.00'
                       - currency: USD
                         amount: '20.50'
+                      hasDeletedRecords: false
                       tripMemberIds:
                       - '11'
                       - '12'
@@ -1093,6 +1095,7 @@ paths:
                       totals:
                       - currency: KRW
                         amount: '12000.00'
+                      hasDeletedRecords: false
                       tripMemberIds:
                       - '11'
                       transfers: []
@@ -1619,6 +1622,7 @@ paths:
                       totals:
                       - currency: KRW
                         amount: '12000.00'
+                      hasDeletedRecords: false
                       tripMemberIds:
                       - '201'
                       - '202'
@@ -1731,6 +1735,7 @@ paths:
                       totals:
                       - currency: KRW
                         amount: '24000.00'
+                      hasDeletedRecords: false
                       tripMemberId: '202'
                       participants:
                       - tripMemberId: '201'
@@ -2304,6 +2309,7 @@ components:
       - expenseCount
       - createdAt
       - totals
+      - hasDeletedRecords
       - tripMemberIds
       - transfers
       additionalProperties: false
@@ -2340,6 +2346,10 @@ components:
           minItems: 1
           items:
             "$ref": "./settlement.yml#/components/schemas/CurrencyTotal"
+        hasDeletedRecords:
+          type: boolean
+          description: 탈퇴 회원의 정산서 스냅샷이나 송금 관계를 일부 삭제한 정산이면 true입니다. true이면 앱은 일부 기록이 삭제됐다고 안내합니다.
+          example: false
         tripMemberIds:
           type: array
           description: 정산서를 조회할 여행 참여자 ID입니다. 정산에 포함한 지출의 결제자이거나 부담자인 참여자 중 탈퇴하지 않은 참여자이며, 주고받을 금액이 없는 참여자도 담습니다. 결제자와 부담자가 모두 탈퇴했으면 빈 배열입니다. 여행 참여자 ID 오름차순입니다.
@@ -2502,7 +2512,8 @@ components:
             "$ref": "./settlement.yml#/components/schemas/CurrencyTotal"
         mySendTotals:
           type: array
-          description: 요청자가 보내야 할 송금 총액입니다. 요청자가 송금인인 송금 관계를 통화별로 더하며 수령 확인한 송금도 더하고, 받을 금액과 상계하지 않습니다. KRW, JPY, USD, EUR, CNY 순이며 보낼 송금이 없으면 빈 배열입니다.
+          nullable: true
+          description: 요청자가 보내야 할 송금 총액입니다. 요청자가 송금인인 송금 관계를 통화별로 더하며 수령 확인한 송금도 더하고, 받을 금액과 상계하지 않습니다. KRW, JPY, USD, EUR, CNY 순이며 보낼 송금이 없으면 빈 배열입니다. 탈퇴 회원의 기록을 일부 삭제한 정산이면 총 송금액을 숨겨 null입니다.
           items:
             "$ref": "./settlement.yml#/components/schemas/CurrencyTotal"
     StatementSummary:
@@ -2573,7 +2584,8 @@ components:
           description: 요청자의 이 여행 참여자 ID입니다.
         mySendTotals:
           type: array
-          description: 요청자가 보내야 할 송금 총액입니다. 수령 확인한 송금도 더하고 받을 금액과 상계하지 않습니다. 보낼 송금이 없으면 빈 배열입니다.
+          nullable: true
+          description: 요청자가 보내야 할 송금 총액입니다. 수령 확인한 송금도 더하고 받을 금액과 상계하지 않습니다. 보낼 송금이 없으면 빈 배열입니다. 탈퇴 회원의 기록을 일부 삭제한 정산이면 총 송금액을 숨겨 null입니다.
           items:
             "$ref": "./settlement.yml#/components/schemas/CurrencyTotal"
     SettlementParticipant:
@@ -2638,6 +2650,7 @@ components:
       - expenseCount
       - createdAt
       - totals
+      - hasDeletedRecords
       - tripMemberId
       - participants
       - balances
@@ -2679,6 +2692,10 @@ components:
           minItems: 1
           items:
             "$ref": "./settlement.yml#/components/schemas/CurrencyTotal"
+        hasDeletedRecords:
+          type: boolean
+          description: 탈퇴 회원의 정산서 스냅샷이나 송금 관계를 일부 삭제한 정산이면 true입니다. true이면 앱은 일부 기록이 삭제됐다고 안내합니다.
+          example: false
         tripMemberId:
           allOf:
           - "$ref": "../common/components.yml#/schemas/ResourceId"
