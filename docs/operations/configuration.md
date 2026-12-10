@@ -140,7 +140,7 @@ timeout은 결제일 기준 환율 조회와 일일 수집의 외부 호출에 �
 - 값이 없거나 base64가 아니거나 64바이트보다 짧으면 기동이 실패합니다.
 - 세션과 Refresh Token 해시는 PostgreSQL `auth_session`에 저장하며 Redis에 두지 않습니다.
 - `app.auth.token-encryption.key`(`AUTH_TOKEN_ENCRYPTION_KEY`)는 외부 제공자 토큰(애플 Refresh Token)을 저장할 때 쓰는 AES-256-GCM 키입니다. 32바이트 임의 값을 base64로 인코딩해 넣습니다. 예: `openssl rand -base64 32`. local은 개발용 기본값, test는 설정 파일의 테스트 전용 값, dev와 prod는 기본값 없이 필수이며 환경별로 다른 값을 씁니다. 값이 없거나 32바이트가 아니면 기동이 실패합니다.
-- 토큰 암호화 키를 바꾸면 이전 키로 저장한 애플 Refresh Token을 복호화할 수 없습니다. 키를 교체하는 절차는 아직 없으므로 한 번 넣은 값을 유지합니다. 복호화하지 못한 토큰은 `apple_refresh_token_undecryptable` ERROR 로그(저장값과 키 제외)를 남기고, 애플 연결 해제는 애플을 호출하지 않고 그 행을 지운 뒤 `apple_refresh_token_undecryptable_deleted` ERROR 로그를 남깁니다.
+- 토큰 암호화 키를 바꾸면 이전 키로 저장한 애플 Refresh Token을 복호화할 수 없습니다. 키를 교체하는 절차는 아직 없으므로 한 번 넣은 값을 유지합니다. 복호화하지 못한 토큰은 `apple_refresh_token_undecryptable` ERROR 로그(저장값과 키 제외)를 남기고, 애플 연결 해제는 애플을 호출하지 않고 그 행을 지운 뒤 `apple_refresh_token_undecryptable_deleted` WARN 로그를 남깁니다. 경보는 앞의 ERROR 로그 하나로 보냅니다.
 - `app.auth.refresh-token.retry-grace-period`는 네 프로필 모두 `30s`입니다. 회전 후 이 시간 안에 직전 Refresh Token이 다시 오면 응답을 받지 못한 재시도로 보고 한 번만 새 토큰을 발급합니다. 그 밖의 이미 회전한 토큰은 재사용으로 보고 해당 세션을 종료합니다. 30초와 1회는 정책서에 반영됐지만 횟수와 시간은 팀 논의가 남아 있어(Docs `policy/authentication.md`의 `논의 필요`) 설정값으로 둡니다.
 - 새 로그인 세션 발급과 토큰 갱신은 `login_history`에 회원 ID, 접속 IP 주소와 시각을 남깁니다. IP 주소는 `server.forward-headers-strategy: native`로 해석한 접속 주소입니다. `app.auth.login-history.cleanup-cron`은 네 프로필 모두 `0 30 3 * * *`(한국 시각 매일 03:30, 운영 DB 백업 04:00 전)이며 3개월이 지난 기록을 지웁니다.
 - `app.auth.apple-revoke-retry.cron`은 네 프로필 모두 `0 45 3 * * *`(한국 시각 매일 03:45)입니다. 탈퇴한 회원의 애플 Refresh Token이 남아 있으면 애플 연결 해제를 다시 요청하고, 성공하면 토큰을 지웁니다. 한 회원이 실패해도 `apple_authorization_revoke_retry_failed` WARN 로그를 남기고 다음 회원을 처리합니다.
