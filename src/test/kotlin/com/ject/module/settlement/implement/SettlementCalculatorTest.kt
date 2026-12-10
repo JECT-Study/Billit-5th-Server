@@ -777,6 +777,38 @@ class SettlementCalculatorTest :
             // then
             failure.message shouldBe "지출의 부담액 합계가 결제액과 다릅니다. expenseId=103"
         }
+
+        test("스냅샷 계산은 탈퇴 회원의 부담액을 지워 합계가 결제액과 다른 지출도 남은 기록으로 총액과 잔액을 만들고 송금 관계는 계산하지 않는다") {
+            // given
+            val expenses = listOf(krwExpense(101, 90000, MINJI, krwShare(MINJI, 30000), krwShare(JIHUN, 30000)))
+
+            // when
+            val result = calculator.calculateSnapshot(SettlementMethod.SINGLE_CURRENCY, expenses)
+
+            // then
+            assertSoftly {
+                result.totals shouldBe
+                    listOf(SettlementCalculation.Total(ExpenseCurrency.KRW, amount = 90000, krwAmount = 90000, expenseCount = 1))
+                result.balances shouldBe
+                    listOf(
+                        balance(MINJI, ExpenseCurrency.KRW, paidAmount = 90000, shareAmount = 30000, balance = 60000),
+                        balance(JIHUN, ExpenseCurrency.KRW, paidAmount = 0, shareAmount = 30000, balance = -30000),
+                    )
+                result.transfers shouldBe emptyList()
+            }
+        }
+
+        test("스냅샷 계산은 포함 지출이 모두 지워진 정산이면 빈 결과를 반환한다") {
+            // when
+            val result = calculator.calculateSnapshot(SettlementMethod.BY_CURRENCY, emptyList())
+
+            // then
+            assertSoftly {
+                result.totals shouldBe emptyList()
+                result.balances shouldBe emptyList()
+                result.transfers shouldBe emptyList()
+            }
+        }
     }) {
     private companion object {
         const val MINJI = 1L

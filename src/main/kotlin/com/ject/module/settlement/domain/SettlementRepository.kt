@@ -149,4 +149,19 @@ interface SettlementRepository {
 
     /** 여행에 진행 중이거나 완료한 정산(`IN_PROGRESS`, `COMPLETED`)이 있는지 확인합니다. `CANCELED`와 `DRAFT`는 세지 않습니다. */
     fun existsActiveOrCompletedSettlement(tripId: Long): Boolean
+
+    /**
+     * 탈퇴하는 회원의 여행 참여자 [tripMemberIds]가 포함 지출의 결제자나 부담자이거나 송금 관계의 송금인이나 수령인인 발행 정산을 잠그고,
+     * 그중 `COMPLETED`, `CANCELED` 정산에서 탈퇴 회원의 기록을 지웁니다. 지운 정산의 ID를 오름차순으로 반환합니다.
+     *
+     * - 잠금: 삭제되지 않은 `IN_PROGRESS`, `COMPLETED`, `CANCELED` 정산 행을 정산 ID 오름차순으로 잠그고, 잠근 뒤의 상태로 지울 정산을 정합니다.
+     * - 삭제: 탈퇴 회원이 송금인이나 수령인인 송금 관계, 탈퇴 회원의 부담액, 탈퇴 회원이 결제한 포함 지출과 그 지출의 모든 부담액을 지웁니다.
+     * - 기록: 지운 정산의 `records_deleted_at`이 비어 있으면 [now]로 기록하고 수정 시각을 [now]로 바꿉니다. `IN_PROGRESS` 정산은 바꾸지 않습니다.
+     * - 트랜잭션: 호출하는 쪽의 트랜잭션이 필요합니다. 탈퇴 트랜잭션은 여행 참여 정보를 바꾸기 전에 불러 정산 행을 먼저 잠급니다.
+     * 실행 뒤 영속성 컨텍스트를 비우므로 이후 조회는 DB 값을 읽습니다. [tripMemberIds]가 빈 목록이면 조회하지 않습니다.
+     */
+    fun deleteWithdrawnMemberRecords(
+        tripMemberIds: Collection<Long>,
+        now: Instant,
+    ): List<Long>
 }

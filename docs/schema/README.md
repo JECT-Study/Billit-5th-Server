@@ -24,7 +24,7 @@
 | [public.expense_item](public.expense_item.md)                                             | 8       |         | BASE TABLE |
 | [public.expense_item_member](public.expense_item_member.md)                               | 6       |         | BASE TABLE |
 | [public.manual_exchange_rate](public.manual_exchange_rate.md)                             | 9       |         | BASE TABLE |
-| [public.settlement](public.settlement.md)                                                 | 12      |         | BASE TABLE |
+| [public.settlement](public.settlement.md)                                                 | 13      |         | BASE TABLE |
 | [public.settlement_expense](public.settlement_expense.md)                                 | 14      |         | BASE TABLE |
 | [public.transfer](public.transfer.md)                                                     | 10      |         | BASE TABLE |
 | [public.policy](public.policy.md)                                                         | 8       |         | BASE TABLE |
@@ -225,6 +225,7 @@ erDiagram
   uuid preparation_lock_token ""
   timestamp_with_time_zone deleted_at ""
   timestamp_with_time_zone canceled_at ""
+  timestamp_with_time_zone records_deleted_at ""
 }
 "public.settlement_expense" {
   bigint id ""

@@ -16,6 +16,7 @@
 | preparation_lock_token                | uuid                     |         | true     |                                                                                                                                     |                                             |         |
 | deleted_at                            | timestamp with time zone |         | true     |                                                                                                                                     |                                             |         |
 | canceled_at                           | timestamp with time zone |         | true     |                                                                                                                                     |                                             |         |
+| records_deleted_at                    | timestamp with time zone |         | true     |                                                                                                                                     |                                             |         |
 
 ## Viewpoints
 
@@ -62,6 +63,7 @@ erDiagram
   uuid preparation_lock_token ""
   timestamp_with_time_zone deleted_at ""
   timestamp_with_time_zone canceled_at ""
+  timestamp_with_time_zone records_deleted_at ""
 }
 "public.expense" {
   bigint id ""

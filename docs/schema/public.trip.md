@@ -151,6 +151,7 @@ erDiagram
   uuid preparation_lock_token ""
   timestamp_with_time_zone deleted_at ""
   timestamp_with_time_zone canceled_at ""
+  timestamp_with_time_zone records_deleted_at ""
 }
 "public.settlement_expense" {
   bigint id ""

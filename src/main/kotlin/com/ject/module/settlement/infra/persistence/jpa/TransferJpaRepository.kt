@@ -38,4 +38,14 @@ interface TransferJpaRepository : JpaRepository<Transfer, Long> {
         @Param("settlementIds") settlementIds: Collection<Long>,
         @Param("senderTripMemberIds") senderTripMemberIds: Collection<Long>,
     ): List<SettlementSendTotalResult>
+
+    @Modifying(clearAutomatically = true)
+    @Query(
+        "DELETE FROM Transfer t WHERE t.settlementId IN :settlementIds " +
+            "AND (t.senderTripMemberId IN :tripMemberIds OR t.receiverTripMemberId IN :tripMemberIds)",
+    )
+    fun deleteByParticipants(
+        @Param("settlementIds") settlementIds: Collection<Long>,
+        @Param("tripMemberIds") tripMemberIds: Collection<Long>,
+    ): Int
 }
