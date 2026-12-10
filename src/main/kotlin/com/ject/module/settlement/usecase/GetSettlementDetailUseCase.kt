@@ -57,7 +57,7 @@ class GetSettlementDetailUseCase(
 
         val expenses = settlementStatementRepository.findIncludedExpenses(settlementId)
         val calculation =
-            settlementCalculator.calculate(
+            settlementCalculator.calculateSnapshot(
                 settlementMethod,
                 expenses.map { expense ->
                     SettlementTargetExpense(

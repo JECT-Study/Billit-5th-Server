@@ -8,6 +8,8 @@ import com.ject.module.auth.domain.AuthErrorCode
 import com.ject.module.auth.implement.AuthTokenCreator
 import com.ject.module.auth.usecase.port.AppleAuthorizationPort
 import com.ject.module.member.domain.WithdrawalReasonType
+import com.ject.module.settlement.usecase.GetSettlementDetailUseCase
+import com.ject.module.settlement.usecase.GetSettlementStatementUseCase
 import com.ject.module.trip.domain.TripRepository
 import com.ject.support.IntegrationTestSupport
 import io.kotest.assertions.assertSoftly
@@ -35,6 +37,12 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
 
     @Autowired
     private lateinit var authTokenCreator: AuthTokenCreator
+
+    @Autowired
+    private lateinit var getSettlementDetailUseCase: GetSettlementDetailUseCase
+
+    @Autowired
+    private lateinit var getSettlementStatementUseCase: GetSettlementStatementUseCase
 
     @Autowired
     private lateinit var appleRefreshTokenRepository: AppleRefreshTokenRepository
@@ -172,7 +180,8 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
             val memberId = createMember("GOOGLE")
             val tripId = createTrip()
             val me = addTripMember(tripId, memberId, "민지", "MEMBER", "MEMBER")
-            val other = addTripMember(tripId, createMember("GOOGLE"), "지훈", "ADMIN", "MEMBER")
+            val otherMemberId = createMember("GOOGLE")
+            val other = addTripMember(tripId, otherMemberId, "지훈", "ADMIN", "MEMBER")
             val third = addTripMember(tripId, createMember("GOOGLE"), "서연", "MEMBER", "MEMBER")
 
             val completed = createSettlement(tripId, "COMPLETED", other)
@@ -222,6 +231,9 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
                 findRecordsDeletedAt(canceled) shouldBe withdrawnAt
                 findRecordsDeletedAt(inProgress) shouldBe null
                 findRecordsDeletedAt(unrelated) shouldBe null
+                // 부담액 합계가 결제액과 달라진 정산도 조회할 수 있어야 한다.
+                getSettlementDetailUseCase.get(otherMemberId, tripId, completed).settlementId shouldBe completed
+                getSettlementStatementUseCase.get(otherMemberId, tripId, completed, other).tripMemberId shouldBe other
             }
         }
 

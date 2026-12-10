@@ -43,7 +43,25 @@ class SettlementCalculator(
                     expense.shares.sumOf { it.krwAmount } == expense.krwAmount,
             ) { "지출의 부담액 합계가 결제액과 다릅니다. expenseId=${expense.expenseId}" }
         }
+        return compute(settlementMethod, expenses, withTransfers = true)
+    }
 
+    /**
+     * 발행된 정산의 포함 지출 스냅샷으로 총액, 잔액과 결제 통화별 부담액을 계산합니다. 송금 관계는 계산하지 않고 빈 목록입니다.
+     *
+     * 탈퇴 회원의 기록을 지운 정산은 지출이 없거나 부담액 합계가 결제액과 다를 수 있어 [calculate]의 검증을 하지 않습니다.
+     * 송금 관계는 확정할 때 저장한 값을 조회하는 쪽이 따로 읽습니다.
+     */
+    fun calculateSnapshot(
+        settlementMethod: SettlementMethod,
+        expenses: List<SettlementTargetExpense>,
+    ): SettlementCalculation = compute(settlementMethod, expenses, withTransfers = false)
+
+    private fun compute(
+        settlementMethod: SettlementMethod,
+        expenses: List<SettlementTargetExpense>,
+        withTransfers: Boolean,
+    ): SettlementCalculation {
         val paidAmounts = mutableMapOf<ParticipantCurrency, Long>()
         val shareAmounts = mutableMapOf<ParticipantCurrency, Long>()
         for (expense in expenses) {
@@ -93,8 +111,12 @@ class SettlementCalculator(
                 )
             }
         val transfers =
-            balancesByCurrency.flatMap { (currency, currencyBalances) ->
-                transferCalculator.calculate(currency, currencyBalances.associate { it.tripMemberId to it.balance })
+            if (withTransfers) {
+                balancesByCurrency.flatMap { (currency, currencyBalances) ->
+                    transferCalculator.calculate(currency, currencyBalances.associate { it.tripMemberId to it.balance })
+                }
+            } else {
+                emptyList()
             }
         val shares =
             when (settlementMethod) {
