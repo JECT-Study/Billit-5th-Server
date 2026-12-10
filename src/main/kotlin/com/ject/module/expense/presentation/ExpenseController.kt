@@ -12,6 +12,7 @@ import com.ject.module.expense.presentation.request.ListExpensesRequest
 import com.ject.module.expense.presentation.response.ExpenseDetailResponse
 import com.ject.module.expense.presentation.response.ExpenseEditLockExpiryResponse
 import com.ject.module.expense.presentation.response.ExpenseEditLockResponse
+import com.ject.module.expense.presentation.response.ExpensePageResponse
 import com.ject.module.expense.presentation.response.ExpenseSummaryResponse
 import com.ject.module.expense.usecase.AcquireExpenseEditLockUseCase
 import com.ject.module.expense.usecase.CreateExpenseUseCase
@@ -74,10 +75,9 @@ class ExpenseController(
         @AuthenticationPrincipal accessToken: Jwt,
         @PathVariable tripId: Long,
         @Valid request: ListExpensesRequest,
-    ): ResponseEntity<PageResponse<ExpenseSummaryResponse>> {
+    ): ResponseEntity<ExpensePageResponse> {
         val result = listExpensesUseCase.list(memberId(accessToken), tripId, request.fromDate, request.toDate, request.page, request.size)
-
-        return ResponseEntity.ok(
+        val page =
             PageResponse.from(
                 data =
                     result.items.map {
@@ -96,8 +96,9 @@ class ExpenseController(
                 size = request.size,
                 totalElements = result.totalElements,
                 hasNext = result.hasNext,
-            ),
-        )
+            )
+
+        return ResponseEntity.ok(ExpensePageResponse(page.data, page.page, result.hasDeletedRecords))
     }
 
     @GetMapping("/{expenseId}")

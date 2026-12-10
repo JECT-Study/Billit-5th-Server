@@ -57,6 +57,28 @@ class GetExpenseDetailUseCaseTest : IntegrationTestSupport() {
             }
         }
 
+        test("결제자가 탈퇴한 품목별 지출은 품목을 빈 목록으로 숨기고 결제 금액과 부담액은 그대로 반환한다") {
+            // given
+            val trip = createTrip()
+            val created =
+                createExpenseUseCase.create(
+                    trip.adminMemberId,
+                    trip.tripId,
+                    UUID.randomUUID(),
+                    byItemCommand(trip).copy(payerTripMemberId = trip.memberId),
+                )
+            jdbc.update("UPDATE trip_member SET status = 'WITHDRAWN', trip_nickname = NULL WHERE id = ?", trip.memberId)
+
+            // when
+            val result = getExpenseDetailUseCase.get(trip.adminMemberId, trip.tripId, created.expenseId)
+
+            // then
+            assertSoftly {
+                created.items.size shouldBe 2
+                result shouldBe created.copy(items = emptyList())
+            }
+        }
+
         test("지출이 없거나 삭제됐거나 다른 여행의 지출이면 404, 여행 참여자가 아니면 403으로 거절한다") {
             // given
             val trip = createTrip()

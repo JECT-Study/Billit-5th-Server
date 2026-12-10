@@ -123,4 +123,10 @@ interface TripRepository {
         memberId: Long,
         withdrawnAt: Instant,
     ): Int
+
+    /** 지출 업무가 탈퇴 회원이 결제한 지출을 지운 여행에 처음 지운 시각을 [now]로 남깁니다. 이미 남긴 시각은 바꾸지 않습니다. 트랜잭션은 호출하는 쪽이 엽니다. */
+    fun recordRecordsDeleted(
+        tripId: Long,
+        now: Instant,
+    )
 }

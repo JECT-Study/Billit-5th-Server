@@ -197,6 +197,7 @@ erDiagram
   varchar_10_ custom_country_name ""
   uuid idempotency_key ""
   trip_status status ""
+  timestamp_with_time_zone records_deleted_at ""
 }
 "public.member" {
   bigint id ""

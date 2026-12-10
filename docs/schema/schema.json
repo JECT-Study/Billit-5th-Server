@@ -235,6 +235,11 @@
           "name": "status",
           "type": "trip_status",
           "nullable": false
+        },
+        {
+          "name": "records_deleted_at",
+          "type": "timestamp with time zone",
+          "nullable": true
         }
       ],
       "indexes": [
