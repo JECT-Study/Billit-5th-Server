@@ -3,6 +3,8 @@ package com.ject.module.settlement.usecase
 import com.ject.module.settlement.domain.SettlementRepository
 import com.ject.module.settlement.domain.SettlementStatus
 import com.ject.module.settlement.domain.WithdrawnSettlementRecordResult
+import com.ject.module.settlement.implement.SettlementCompleter
+import com.ject.module.trip.domain.TripRepository
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionTemplate
@@ -16,11 +18,14 @@ import java.time.ZoneId
  *
  * - 탈퇴 뒤 완료(`COMPLETED`)되거나 취소(`CANCELED`)된 정산은 모든 탈퇴 회원의 기록을 지웁니다.
  * - 정산중(`IN_PROGRESS`) 정산은 한국 시간 기준 탈퇴일로부터 90일이 지난 탈퇴 회원의 기록만 지웁니다. 탈퇴 회원마다 자기 탈퇴 시각으로 판단합니다.
+ * - 정산중 정산은 지운 뒤 수령 확인과 같은 기준으로 완료를 다시 판단하고, 완료되면 남은 탈퇴 회원의 기록도 모두 지웁니다([SettlementCompleter]).
  * - 지우는 범위와 `records_deleted_at` 기록은 탈퇴 즉시 지우는 기록([SettlementRepository.deleteWithdrawnMemberRecords])과 같습니다. `DRAFT`는 보지 않습니다.
  */
 @Service
 class DeleteWithdrawnSettlementRecordsUseCase(
     private val settlementRepository: SettlementRepository,
+    private val tripRepository: TripRepository,
+    private val settlementCompleter: SettlementCompleter,
     private val transactionTemplate: TransactionTemplate,
     private val clock: Clock,
 ) {
@@ -61,6 +66,9 @@ class DeleteWithdrawnSettlementRecordsUseCase(
             return false
         }
         settlementRepository.deleteWithdrawnMemberRecords(settlementId, tripMemberIds, now)
+        if (settlement.status == SettlementStatus.IN_PROGRESS) {
+            settlementCompleter.completeIfSettled(settlementId, tripRepository.findParticipants(settlement.tripId), now)
+        }
         return true
     }
 

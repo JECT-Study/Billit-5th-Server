@@ -8,6 +8,7 @@ import com.ject.module.settlement.domain.SettlementStatus
 import com.ject.support.IntegrationTestSupport
 import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
 import org.springframework.beans.factory.annotation.Autowired
 import java.sql.Timestamp
@@ -26,6 +27,9 @@ class ReceiveTransferUseCaseTest : IntegrationTestSupport() {
     private lateinit var receiveTransferUseCase: ReceiveTransferUseCase
 
     @Autowired
+    private lateinit var getSettlementStatementUseCase: GetSettlementStatementUseCase
+
+    @Autowired
     private lateinit var dataSource: DataSource
 
     private val memberIds = mutableListOf<Long>()
@@ -35,6 +39,12 @@ class ReceiveTransferUseCaseTest : IntegrationTestSupport() {
         afterEach {
             tripIds.forEach { id ->
                 jdbc.update("DELETE FROM transfer WHERE trip_id = ?", id)
+                jdbc.update(
+                    "DELETE FROM settlement_expense_share WHERE settlement_expense_id IN (SELECT id FROM settlement_expense WHERE trip_id = ?)",
+                    id,
+                )
+                jdbc.update("DELETE FROM settlement_expense WHERE trip_id = ?", id)
+                jdbc.update("DELETE FROM expense WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM settlement WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM trip_member WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM trip WHERE id = ?", id)
@@ -80,6 +90,7 @@ class ReceiveTransferUseCaseTest : IntegrationTestSupport() {
                 result.status shouldBe SettlementStatus.COMPLETED
                 findTransfer(transferId)[0] shouldBe Timestamp.from(result.receivedAt)
                 findSettlement(settlementId) shouldBe listOf("COMPLETED", Timestamp.from(result.receivedAt))
+                findRecordsDeletedAt(settlementId) shouldBe null
             }
         }
 
@@ -100,7 +111,32 @@ class ReceiveTransferUseCaseTest : IntegrationTestSupport() {
                 result.status shouldBe SettlementStatus.COMPLETED
                 findSettlement(settlementId)[0] shouldBe "COMPLETED"
                 findTransfer(leftReceiverTransferId)[0] shouldBe null
-                findTransfer(withdrawnReceiverTransferId)[0] shouldBe null
+                findTransferIds(trip.tripId) shouldContainExactlyInAnyOrder listOf(leftReceiverTransferId, transferId)
+            }
+        }
+
+        test("탈퇴 회원이 있는 정산을 완료하면 같은 요청에서 탈퇴 회원의 송금 관계와 금액을 지우고 정산서에서 뺀다") {
+            // given
+            val trip = createTrip()
+            val withdrawnId = addTripMember(trip.tripId, createMember(), "하준", "MEMBER", "WITHDRAWN")
+            val settlementId = insertSettlement(trip.tripId, "IN_PROGRESS")
+            includeExpense(trip.tripId, settlementId, payer = withdrawnId, shares = listOf(withdrawnId, trip.adminId))
+            val adminExpenseId = includeExpense(trip.tripId, settlementId, payer = trip.adminId, shares = listOf(trip.adminId, withdrawnId))
+            insertTransfer(trip.tripId, settlementId, trip.adminId, withdrawnId)
+            val transferId = insertTransfer(trip.tripId, settlementId, trip.recorderId, trip.adminId)
+
+            // when
+            val result = receiveTransferUseCase.receive(trip.adminMemberId, trip.tripId, settlementId, transferId)
+            val statement = getSettlementStatementUseCase.get(trip.adminMemberId, trip.tripId, settlementId, trip.adminId)
+
+            // then
+            assertSoftly {
+                result.status shouldBe SettlementStatus.COMPLETED
+                findTransferIds(trip.tripId) shouldBe listOf(transferId)
+                findShares(trip.tripId) shouldBe listOf(adminExpenseId to trip.adminId)
+                findRecordsDeletedAt(settlementId) shouldBe result.receivedAt
+                statement.expenses.map { it.expenseId } shouldBe listOf(adminExpenseId)
+                statement.transfers.map { it.transferId } shouldBe listOf(transferId)
             }
         }
 
@@ -110,13 +146,14 @@ class ReceiveTransferUseCaseTest : IntegrationTestSupport() {
             val withdrawnId = addTripMember(trip.tripId, createMember(), "하준", "MEMBER", "WITHDRAWN")
             val settlementId = insertSettlement(trip.tripId, "IN_PROGRESS")
             val transferId = insertTransfer(trip.tripId, settlementId, withdrawnId, trip.adminId)
+            insertTransfer(trip.tripId, settlementId, trip.guestId, trip.adminId)
 
             // when
             val result = receiveTransferUseCase.receive(trip.adminMemberId, trip.tripId, settlementId, transferId)
 
             // then
             assertSoftly {
-                result.status shouldBe SettlementStatus.COMPLETED
+                result.status shouldBe SettlementStatus.IN_PROGRESS
                 findTransfer(transferId)[0] shouldBe Timestamp.from(result.receivedAt)
             }
         }
@@ -428,6 +465,70 @@ class ReceiveTransferUseCaseTest : IntegrationTestSupport() {
                 { rs, _ -> listOf(rs.getTimestamp(1), rs.getTimestamp(2)) },
                 transferId,
             ).single()
+
+    private fun findTransferIds(tripId: Long): List<Long?> =
+        jdbc.queryForList("SELECT id FROM transfer WHERE trip_id = ?", Long::class.java, tripId)
+
+    /** 여행의 부담액 스냅샷을 (지출 ID, 부담자) 쌍으로 조회합니다. */
+    private fun findShares(tripId: Long): List<Pair<Long, Long>> =
+        jdbc.query(
+            "SELECT se.expense_id, sh.trip_member_id FROM settlement_expense_share sh " +
+                "JOIN settlement_expense se ON se.id = sh.settlement_expense_id WHERE se.trip_id = ?",
+            { rs, _ -> rs.getLong("expense_id") to rs.getLong("trip_member_id") },
+            tripId,
+        )
+
+    private fun findRecordsDeletedAt(settlementId: Long): Instant? =
+        jdbc.queryForObject("SELECT records_deleted_at FROM settlement WHERE id = ?", Timestamp::class.java, settlementId)?.toInstant()
+
+    /** [payer]가 결제하고 [shares]가 100원씩 부담한 원화 지출을 넣고, 확정할 때처럼 정산의 포함 지출과 부담액 스냅샷으로 복사합니다. */
+    private fun includeExpense(
+        tripId: Long,
+        settlementId: Long,
+        payer: Long,
+        shares: List<Long>,
+    ): Long {
+        val amount = 100L * shares.size
+        val expenseId =
+            checkNotNull(
+                jdbc.queryForObject(
+                    "INSERT INTO expense (trip_id, idempotency_key, name, split_type, original_amount, discount_amount, amount, " +
+                        "currency, paid_date, payer_trip_member_id, created_by_trip_member_id, payment_method, exchange_rate, " +
+                        "exchange_rate_source, krw_amount, settlement_id, created_at, updated_at) " +
+                        "VALUES (?, ?, '식사', 'EQUAL', ?, 0, ?, 'KRW', '2026-11-05', ?, ?, 'CARD', 1, 'MANUAL', ?, ?, now(), now()) " +
+                        "RETURNING id",
+                    Long::class.java,
+                    tripId,
+                    UUID.randomUUID(),
+                    amount,
+                    amount,
+                    payer,
+                    payer,
+                    amount,
+                    settlementId,
+                ),
+            )
+        val settlementExpenseId =
+            checkNotNull(
+                jdbc.queryForObject(
+                    "INSERT INTO settlement_expense (settlement_id, trip_id, expense_id, name, paid_date, payment_method, " +
+                        "payer_trip_member_id, currency, amount, exchange_rate, krw_amount, created_at, updated_at) " +
+                        "SELECT ?, trip_id, id, name, paid_date, payment_method, payer_trip_member_id, currency, amount, exchange_rate, " +
+                        "krw_amount, now(), now() FROM expense WHERE id = ? RETURNING id",
+                    Long::class.java,
+                    settlementId,
+                    expenseId,
+                ),
+            )
+        shares.forEach {
+            jdbc.update(
+                "INSERT INTO settlement_expense_share (settlement_expense_id, trip_member_id, amount, krw_amount) VALUES (?, ?, 100, 100)",
+                settlementExpenseId,
+                it,
+            )
+        }
+        return expenseId
+    }
 
     /** 발행한 정산을 [status]로 넣습니다. `DRAFT`이면 발행 시각을 비웁니다. 수정 시각은 1시간 전으로 둡니다. */
     private fun insertSettlement(

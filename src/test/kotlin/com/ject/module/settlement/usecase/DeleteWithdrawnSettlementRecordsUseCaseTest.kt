@@ -78,12 +78,14 @@ class DeleteWithdrawnSettlementRecordsUseCaseTest : IntegrationTestSupport() {
             val old = addTripMember(tripId, createMember(withdrawnAt = NOW.minusSeconds(91 * DAY)), "WITHDRAWN")
             val recent = addTripMember(tripId, createMember(withdrawnAt = NOW.minusSeconds(10 * DAY)), "WITHDRAWN")
             val admin = addTripMember(tripId, createMember(withdrawnAt = null), "MEMBER")
+            val third = addTripMember(tripId, createMember(withdrawnAt = null), "MEMBER")
 
             val inProgress = createSettlement(tripId, "IN_PROGRESS", admin)
             includeExpense(tripId, inProgress, payer = old, shares = listOf(old, admin))
             val recentExpense = includeExpense(tripId, inProgress, payer = recent, shares = listOf(old, recent, admin))
             insertTransfer(tripId, inProgress, sender = admin, receiver = old)
             val recentTransfer = insertTransfer(tripId, inProgress, sender = admin, receiver = recent)
+            val pendingTransfer = insertTransfer(tripId, inProgress, sender = third, receiver = admin)
 
             val recentOnly = createSettlement(tripId, "IN_PROGRESS", admin)
             val recentOnlyExpense = includeExpense(tripId, recentOnly, payer = recent, shares = listOf(recent, admin))
@@ -102,9 +104,38 @@ class DeleteWithdrawnSettlementRecordsUseCaseTest : IntegrationTestSupport() {
                         recentOnlyExpense to admin,
                     )
                 findSnapshotExpenseIds(tripId) shouldContainExactlyInAnyOrder listOf(recentExpense, recentOnlyExpense)
-                findTransferIds(tripId) shouldContainExactlyInAnyOrder listOf(recentTransfer, recentOnlyTransfer)
+                findTransferIds(tripId) shouldContainExactlyInAnyOrder listOf(recentTransfer, pendingTransfer, recentOnlyTransfer)
                 findRecordsDeletedAt(inProgress) shouldBe NOW
                 findRecordsDeletedAt(recentOnly) shouldBe null
+                findStatus(inProgress) shouldBe "IN_PROGRESS"
+            }
+        }
+
+        test("90일이 지난 회원의 기록을 지워 확인할 송금이 남지 않은 정산중 정산은 완료하고 남은 탈퇴 회원의 기록도 지운다") {
+            // given
+            val tripId = createTrip()
+            val old = addTripMember(tripId, createMember(withdrawnAt = NOW.minusSeconds(91 * DAY)), "WITHDRAWN")
+            val recent = addTripMember(tripId, createMember(withdrawnAt = NOW.minusSeconds(10 * DAY)), "WITHDRAWN")
+            val receiver = addTripMember(tripId, createMember(withdrawnAt = null), "MEMBER")
+            val sender = addTripMember(tripId, createMember(withdrawnAt = null), "MEMBER")
+
+            val inProgress = createSettlement(tripId, "IN_PROGRESS", receiver)
+            includeExpense(tripId, inProgress, payer = recent, shares = listOf(recent, receiver))
+            val receiverExpense = includeExpense(tripId, inProgress, payer = receiver, shares = listOf(receiver, sender))
+            insertTransfer(tripId, inProgress, sender = old, receiver = receiver)
+            val receivedTransfer =
+                insertTransfer(tripId, inProgress, sender = sender, receiver = receiver, receivedAt = NOW.minusSeconds(DAY))
+
+            // when
+            deleteWithdrawnSettlementRecordsUseCase.delete()
+
+            // then
+            assertSoftly {
+                findStatus(inProgress) shouldBe "COMPLETED"
+                findShares(tripId) shouldContainExactlyInAnyOrder listOf(receiverExpense to receiver, receiverExpense to sender)
+                findSnapshotExpenseIds(tripId) shouldBe listOf(receiverExpense)
+                findTransferIds(tripId) shouldBe listOf(receivedTransfer)
+                findRecordsDeletedAt(inProgress) shouldBe NOW
             }
         }
     }
@@ -228,16 +259,18 @@ class DeleteWithdrawnSettlementRecordsUseCaseTest : IntegrationTestSupport() {
         settlementId: Long,
         sender: Long,
         receiver: Long,
+        receivedAt: Instant? = null,
     ): Long =
         checkNotNull(
             jdbc.queryForObject(
                 "INSERT INTO transfer (settlement_id, trip_id, sender_trip_member_id, receiver_trip_member_id, currency, amount, " +
-                    "created_at, updated_at) VALUES (?, ?, ?, ?, 'KRW', 100, now(), now()) RETURNING id",
+                    "received_at, created_at, updated_at) VALUES (?, ?, ?, ?, 'KRW', 100, ?, now(), now()) RETURNING id",
                 Long::class.java,
                 settlementId,
                 tripId,
                 sender,
                 receiver,
+                receivedAt?.let { Timestamp.from(it) },
             ),
         )
 
@@ -255,6 +288,9 @@ class DeleteWithdrawnSettlementRecordsUseCaseTest : IntegrationTestSupport() {
 
     private fun findTransferIds(tripId: Long): List<Long?> =
         jdbc.queryForList("SELECT id FROM transfer WHERE trip_id = ?", Long::class.java, tripId)
+
+    private fun findStatus(settlementId: Long): String? =
+        jdbc.queryForObject("SELECT status::text FROM settlement WHERE id = ?", String::class.java, settlementId)
 
     private fun findRecordsDeletedAt(settlementId: Long): Instant? =
         jdbc.queryForObject("SELECT records_deleted_at FROM settlement WHERE id = ?", Timestamp::class.java, settlementId)?.toInstant()

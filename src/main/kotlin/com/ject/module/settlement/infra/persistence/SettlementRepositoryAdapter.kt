@@ -147,7 +147,8 @@ class SettlementRepositoryAdapter(
             return emptyList()
         }
         // 잠근 정산은 모두 탈퇴 회원의 기록이 있어 찾은 것이므로, 지운 행 수를 세지 않고 모든 정산에 삭제 시각을 기록합니다.
-        deleteRecords(settlementIds, tripMemberIds, now)
+        deleteRecords(settlementIds, tripMemberIds)
+        settlementJpaRepository.recordRecordsDeleted(settlementIds, now)
         return settlementIds
     }
 
@@ -163,18 +164,20 @@ class SettlementRepositoryAdapter(
         settlementId: Long,
         tripMemberIds: Collection<Long>,
         now: Instant,
-    ) = deleteRecords(listOf(settlementId), tripMemberIds, now)
+    ) {
+        if (deleteRecords(listOf(settlementId), tripMemberIds) > 0) {
+            settlementJpaRepository.recordRecordsDeleted(listOf(settlementId), now)
+        }
+    }
 
+    /** 지운 행 수의 합을 반환합니다. */
     private fun deleteRecords(
         settlementIds: Collection<Long>,
         tripMemberIds: Collection<Long>,
-        now: Instant,
-    ) {
-        transferJpaRepository.deleteByParticipants(settlementIds, tripMemberIds)
-        settlementExpenseShareJpaRepository.deleteByParticipants(settlementIds, tripMemberIds)
-        settlementExpenseJpaRepository.deleteByPayers(settlementIds, tripMemberIds)
-        settlementJpaRepository.recordRecordsDeleted(settlementIds, now)
-    }
+    ): Int =
+        transferJpaRepository.deleteByParticipants(settlementIds, tripMemberIds) +
+            settlementExpenseShareJpaRepository.deleteByParticipants(settlementIds, tripMemberIds) +
+            settlementExpenseJpaRepository.deleteByPayers(settlementIds, tripMemberIds)
 
     companion object {
         private val PUBLISHED_STATUSES = listOf(SettlementStatus.IN_PROGRESS, SettlementStatus.COMPLETED, SettlementStatus.CANCELED)

@@ -172,7 +172,8 @@ interface SettlementRepository {
     fun findWithdrawnMemberRecords(cutoff: Instant): List<WithdrawnSettlementRecordResult>
 
     /**
-     * 정산 [settlementId] 하나에서 [tripMemberIds]의 기록을 [deleteWithdrawnMemberRecords]와 같은 범위로 지우고 `records_deleted_at`을 기록합니다.
+     * 정산 [settlementId] 하나에서 [tripMemberIds]의 기록을 [deleteWithdrawnMemberRecords]와 같은 범위로 지웁니다.
+     * 지운 행이 있을 때만 `records_deleted_at`을 기록하며, 지울 기록이 없으면 정산 행을 바꾸지 않습니다.
      * 호출하는 쪽이 같은 트랜잭션에서 [findSettlementForUpdate]로 행을 잠그고 지울 수 있는 정산인지 확인한 뒤에만 부릅니다.
      */
     fun deleteWithdrawnMemberRecords(
