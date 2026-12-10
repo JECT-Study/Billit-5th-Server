@@ -197,6 +197,7 @@ DB 롤백이 외부 API 호출이나 다른 저장소의 변경까지 되돌리�
 | 위치 | 변경 | 이유 |
 | --- | --- | --- |
 | [TripCreator](../../src/main/kotlin/com/ject/module/trip/implement/TripCreator.kt)의 `create` | 여행, 여행 생성 고유키와 관리자 참여 정보 저장 | 같은 고유키의 생성 요청이 동시에 오면 늦은 요청은 `uq_trip_idempotency_key` 위반으로 롤백되고, [CreateTripUseCase](../../src/main/kotlin/com/ject/module/trip/usecase/CreateTripUseCase.kt)가 새 조회로 먼저 만든 여행을 찾아 같은 회원이면 그 여행을 반환합니다. 초대 코드가 겹쳐 `uq_trip_invite_code` 위반이 나면 새 코드로 다시 저장합니다. |
+| [ExpenseDraftCreator](../../src/main/kotlin/com/ject/module/expense/implement/ExpenseDraftCreator.kt)의 `create` | 지출 초안과 지출 초안 생성 고유키 저장 | 같은 고유키의 생성 요청이 동시에 오면 늦은 요청은 `uq_expense_draft_idempotency_key` 위반으로 롤백되고, [CreateExpenseDraftUseCase](../../src/main/kotlin/com/ject/module/expense/usecase/CreateExpenseDraftUseCase.kt)가 새 조회로 먼저 만든 지출 초안을 찾아 같은 회원과 여행이면 그 지출 초안을 반환합니다. 다시 조회할 때 지출 초안이 이미 삭제됐으면 새로 저장하지 않고 409로 거절합니다. |
 
 ## 동시성과 제약조건
 

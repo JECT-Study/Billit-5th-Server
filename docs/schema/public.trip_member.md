@@ -2,27 +2,27 @@
 
 ## Columns
 
-| Name          | Type                     | Default | Nullable | Children                                                                                                                                                                                                                                                                                                                                                                                                                                    | Parents                           | Comment |
-| ------------- | ------------------------ | ------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- | ------- |
-| id            | bigint                   |         | false    | [public.expense](public.expense.md) [public.expense_share_amount](public.expense_share_amount.md) [public.expense_item_member](public.expense_item_member.md) [public.manual_exchange_rate](public.manual_exchange_rate.md) [public.settlement](public.settlement.md) [public.settlement_expense](public.settlement_expense.md) [public.transfer](public.transfer.md) [public.settlement_expense_share](public.settlement_expense_share.md) |                                   |         |
-| trip_id       | bigint                   |         | false    |                                                                                                                                                                                                                                                                                                                                                                                                                                             | [public.trip](public.trip.md)     |         |
-| member_id     | bigint                   |         | true     |                                                                                                                                                                                                                                                                                                                                                                                                                                             | [public.member](public.member.md) |         |
-| trip_nickname | varchar(10)              |         | true     |                                                                                                                                                                                                                                                                                                                                                                                                                                             |                                   |         |
-| role          | trip_member_role         |         | false    |                                                                                                                                                                                                                                                                                                                                                                                                                                             |                                   |         |
-| joined_at     | timestamp with time zone |         | true     |                                                                                                                                                                                                                                                                                                                                                                                                                                             |                                   |         |
-| created_at    | timestamp with time zone |         | false    |                                                                                                                                                                                                                                                                                                                                                                                                                                             |                                   |         |
-| updated_at    | timestamp with time zone |         | false    |                                                                                                                                                                                                                                                                                                                                                                                                                                             |                                   |         |
-| status        | trip_member_status       |         | false    |                                                                                                                                                                                                                                                                                                                                                                                                                                             |                                   |         |
-| left_at       | timestamp with time zone |         | true     |                                                                                                                                                                                                                                                                                                                                                                                                                                             |                                   |         |
+| Name          | Type                     | Default | Nullable | Children                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Parents                           | Comment |
+| ------------- | ------------------------ | ------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- | ------- |
+| id            | bigint                   |         | false    | [public.expense](public.expense.md) [public.expense_share_amount](public.expense_share_amount.md) [public.expense_item_member](public.expense_item_member.md) [public.manual_exchange_rate](public.manual_exchange_rate.md) [public.settlement](public.settlement.md) [public.settlement_expense](public.settlement_expense.md) [public.transfer](public.transfer.md) [public.settlement_expense_share](public.settlement_expense_share.md) [public.expense_draft](public.expense_draft.md) |                                   |         |
+| trip_id       | bigint                   |         | false    |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | [public.trip](public.trip.md)     |         |
+| member_id     | bigint                   |         | true     |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | [public.member](public.member.md) |         |
+| trip_nickname | varchar(10)              |         | true     |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |                                   |         |
+| role          | trip_member_role         |         | false    |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |                                   |         |
+| joined_at     | timestamp with time zone |         | true     |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |                                   |         |
+| created_at    | timestamp with time zone |         | false    |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |                                   |         |
+| updated_at    | timestamp with time zone |         | false    |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |                                   |         |
+| status        | trip_member_status       |         | false    |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |                                   |         |
+| left_at       | timestamp with time zone |         | true     |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |                                   |         |
 
 ## Viewpoints
 
-| Name                   | Definition                                |
-| ---------------------- | ----------------------------------------- |
-| [여행](viewpoint-2.md) | 여행과 여행 참여자                        |
-| [지출](viewpoint-3.md) | 지출, 지출 항목과 참여자별 부담 금액      |
-| [환율](viewpoint-4.md) | 수동 환율과 기준 환율 수집                |
-| [정산](viewpoint-5.md) | 정산, 정산 대상 지출의 스냅숏과 송금 관계 |
+| Name                   | Definition                                      |
+| ---------------------- | ----------------------------------------------- |
+| [여행](viewpoint-2.md) | 여행과 여행 참여자                              |
+| [지출](viewpoint-3.md) | 지출, 지출 항목, 참여자별 부담 금액과 지출 초안 |
+| [환율](viewpoint-4.md) | 수동 환율과 기준 환율 수집                      |
+| [정산](viewpoint-5.md) | 정산, 정산 대상 지출의 스냅숏과 송금 관계       |
 
 ## Constraints
 
@@ -60,6 +60,7 @@ erDiagram
 "public.transfer" }o--|| "public.trip_member" : "FOREIGN KEY (receiver_trip_member_id) REFERENCES trip_member(id)"
 "public.transfer" }o--|| "public.trip_member" : "FOREIGN KEY (sender_trip_member_id) REFERENCES trip_member(id)"
 "public.settlement_expense_share" }o--|| "public.trip_member" : "FOREIGN KEY (trip_member_id) REFERENCES trip_member(id)"
+"public.expense_draft" }o--|| "public.trip_member" : "FOREIGN KEY (created_by_trip_member_id) REFERENCES trip_member(id)"
 "public.trip_member" }o--|| "public.trip" : "FOREIGN KEY (trip_id) REFERENCES trip(id)"
 "public.trip_member" }o--o| "public.member" : "FOREIGN KEY (member_id) REFERENCES member(id)"
 
@@ -180,6 +181,28 @@ erDiagram
   bigint trip_member_id FK ""
   bigint amount ""
   bigint krw_amount ""
+}
+"public.expense_draft" {
+  bigint id ""
+  bigint trip_id FK ""
+  bigint created_by_trip_member_id FK ""
+  uuid idempotency_key ""
+  varchar_50_ name ""
+  split_type split_type ""
+  character_3_ currency ""
+  date paid_date ""
+  payment_method payment_method ""
+  bigint payer_trip_member_id ""
+  numeric_12_2_ amount ""
+  numeric_12_2_ discount_amount ""
+  numeric_24_12_ exchange_rate ""
+  rate_source exchange_rate_source ""
+  varchar_50_ exchange_rate_provider ""
+  date exchange_rate_base_date ""
+  jsonb trip_member_ids ""
+  jsonb items ""
+  timestamp_with_time_zone created_at ""
+  timestamp_with_time_zone updated_at ""
 }
 "public.trip" {
   bigint id ""

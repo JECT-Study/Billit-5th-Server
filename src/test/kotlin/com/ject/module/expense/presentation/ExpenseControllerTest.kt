@@ -39,6 +39,7 @@ class ExpenseControllerTest : IntegrationTestSupport() {
                 jdbc.update("DELETE FROM expense_item WHERE expense_id IN (SELECT id FROM expense WHERE trip_id = ?)", id)
                 jdbc.update("DELETE FROM expense WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM settlement WHERE trip_id = ?", id)
+                jdbc.update("DELETE FROM expense_draft WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM trip_member WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM trip WHERE id = ?", id)
             }
@@ -469,6 +470,63 @@ class ExpenseControllerTest : IntegrationTestSupport() {
                     response.statusCode() shouldBe 409
                     body(response) shouldBe errorBody("EXPENSE_IDEMPOTENCY_KEY_REUSED", "이미 사용된 지출 등록 요청입니다. 다시 시도해주세요.")
                     findExpenseIds(trip.tripId).size shouldBe 1
+                }
+            }
+
+            test(
+                "expenseDraftId를 보내면 지출을 등록하고 그 지출 초안을 지우며, 숫자가 아니거나 비었거나 공백이 붙은 expenseDraftId는 400을 반환하고 지출을 저장하지 않는다",
+            ) {
+                // given
+                val trip = createTrip()
+                val accessToken = accessToken(trip.adminMemberId)
+                val expenseDraftId = insertDraft(trip.tripId, trip.adminId)
+                val invalidQueries =
+                    listOf("draft-a", "", "%20$expenseDraftId", "$expenseDraftId%20", "$expenseDraftId.0").map { "?expenseDraftId=$it" }
+
+                // when
+                val invalid =
+                    invalidQueries.map { post(trip.tripId, validRequestBody(trip), accessToken, UUID.randomUUID().toString(), query = it) }
+                val expensesAfterInvalid = findExpenseIds(trip.tripId)
+                val draftsAfterInvalid =
+                    jdbc.queryForObject("SELECT count(*) FROM expense_draft WHERE id = ?", Int::class.java, expenseDraftId)
+                val created =
+                    post(
+                        trip.tripId,
+                        validRequestBody(trip),
+                        accessToken,
+                        UUID.randomUUID().toString(),
+                        query = "?expenseDraftId=$expenseDraftId",
+                    )
+
+                // then
+                assertSoftly {
+                    invalid.map { it.statusCode() } shouldBe List(invalidQueries.size) { 400 }
+                    invalid.map { body(it)["code"] } shouldBe List(invalidQueries.size) { "COMMON_INVALID_REQUEST" }
+                    expensesAfterInvalid shouldBe emptyList()
+                    draftsAfterInvalid shouldBe 1
+                    created.statusCode() shouldBe 201
+                    findExpenseIds(trip.tripId).size shouldBe 1
+                    jdbc.queryForObject("SELECT count(*) FROM expense_draft WHERE id = ?", Int::class.java, expenseDraftId) shouldBe 0
+                }
+            }
+
+            test("0이나 음수 expenseDraftId는 어떤 지출 초안도 가리키지 않으므로 무시하고 지출을 등록하며 지출 초안을 남긴다") {
+                // given
+                val trip = createTrip()
+                val accessToken = accessToken(trip.adminMemberId)
+                val expenseDraftId = insertDraft(trip.tripId, trip.adminId)
+
+                // when
+                val responses =
+                    listOf("0", "-1", "-$expenseDraftId").map {
+                        post(trip.tripId, validRequestBody(trip), accessToken, UUID.randomUUID().toString(), query = "?expenseDraftId=$it")
+                    }
+
+                // then
+                assertSoftly {
+                    responses.map { it.statusCode() } shouldBe listOf(201, 201, 201)
+                    findExpenseIds(trip.tripId).size shouldBe 3
+                    jdbc.queryForObject("SELECT count(*) FROM expense_draft WHERE id = ?", Int::class.java, expenseDraftId) shouldBe 1
                 }
             }
         }
@@ -1126,6 +1184,23 @@ class ExpenseControllerTest : IntegrationTestSupport() {
 
     private fun accessToken(memberId: Long): String = authTokenCreator.createMemberTokens(memberId).accessToken
 
+    /** 지출명만 입력한 지출 초안을 저장하고 ID를 반환합니다. */
+    private fun insertDraft(
+        tripId: Long,
+        createdByTripMemberId: Long,
+    ): Long =
+        checkNotNull(
+            jdbc.queryForObject(
+                "INSERT INTO expense_draft (trip_id, created_by_trip_member_id, idempotency_key, name, split_type, " +
+                    "trip_member_ids, items, created_at, updated_at) " +
+                    "VALUES (?, ?, ?, '식사', 'EQUAL', '[]', '[]', now(), now()) RETURNING id",
+                Long::class.java,
+                tripId,
+                createdByTripMemberId,
+                UUID.randomUUID(),
+            ),
+        )
+
     private fun findExpenseIds(tripId: Long): List<Long> =
         jdbc.queryForList("SELECT id FROM expense WHERE trip_id = ?", Long::class.java, tripId).map { checkNotNull(it) }
 
@@ -1139,12 +1214,13 @@ class ExpenseControllerTest : IntegrationTestSupport() {
         requestBody: String,
         token: String?,
         idempotencyKey: String?,
+        query: String = "",
     ): HttpResponse<String> {
+        val port = environment.getRequiredProperty("local.server.port")
         val request =
             HttpRequest
-                .newBuilder(
-                    URI.create("http://localhost:${environment.getRequiredProperty("local.server.port")}/api/v1/trips/$tripId/expenses"),
-                ).header("Content-Type", "application/json")
+                .newBuilder(URI.create("http://localhost:$port/api/v1/trips/$tripId/expenses$query"))
+                .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(requestBody))
         if (token != null) {
             request.header("Authorization", "Bearer $token")

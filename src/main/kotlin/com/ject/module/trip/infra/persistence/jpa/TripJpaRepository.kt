@@ -60,6 +60,13 @@ interface TripJpaRepository : JpaRepository<Trip, Long> {
         @Param("id") id: Long,
     ): Trip?
 
+    /** 같은 조건의 여행 행을 `SELECT ... FOR SHARE`로 조회합니다. */
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("SELECT t FROM Trip t WHERE t.id = :id AND t.deletedAt IS NULL")
+    fun findByIdAndDeletedAtIsNullForShare(
+        @Param("id") id: Long,
+    ): Trip?
+
     /** 벌크 UPDATE는 Auditing을 거치지 않으므로 수정 시각도 이 쿼리에서 바꿉니다. */
     @Modifying(clearAutomatically = true)
     @Query("UPDATE Trip t SET t.deletedAt = :now, t.updatedAt = :now WHERE t.id IN :ids AND t.deletedAt IS NULL")

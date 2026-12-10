@@ -8,11 +8,14 @@ import com.ject.module.exchangerate.domain.ManualExchangeRateRepository
 import com.ject.module.expense.domain.CreateExpenseCommand
 import com.ject.module.expense.domain.ExpenseCurrency
 import com.ject.module.expense.domain.ExpenseDetailResult
+import com.ject.module.expense.domain.ExpenseDraftRepository
 import com.ject.module.expense.domain.ExpenseErrorCode
 import com.ject.module.expense.domain.ExpenseRepository
 import com.ject.module.expense.domain.PaymentMethod
 import com.ject.module.expense.domain.RateSource
+import com.ject.module.expense.domain.SaveExpenseDraftCommand
 import com.ject.module.expense.domain.SplitType
+import com.ject.module.member.usecase.WithdrawMemberUseCase
 import com.ject.support.IntegrationTestSupport
 import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.throwables.shouldThrow
@@ -22,15 +25,20 @@ import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.doThrow
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.dao.DataIntegrityViolationException
+import org.springframework.dao.QueryTimeoutException
+import org.springframework.jdbc.datasource.DataSourceUtils
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
+import java.util.concurrent.Callable
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import javax.sql.DataSource
 
 class CreateExpenseUseCaseTest : IntegrationTestSupport() {
     @Autowired
@@ -41,6 +49,18 @@ class CreateExpenseUseCaseTest : IntegrationTestSupport() {
 
     @MockitoSpyBean
     private lateinit var manualExchangeRateRepository: ManualExchangeRateRepository
+
+    @Autowired
+    private lateinit var createExpenseDraftUseCase: CreateExpenseDraftUseCase
+
+    @MockitoSpyBean
+    private lateinit var expenseDraftRepository: ExpenseDraftRepository
+
+    @Autowired
+    private lateinit var withdrawMemberUseCase: WithdrawMemberUseCase
+
+    @Autowired
+    private lateinit var dataSource: DataSource
 
     private val memberIds = mutableListOf<Long>()
     private val tripIds = mutableListOf<Long>()
@@ -53,6 +73,7 @@ class CreateExpenseUseCaseTest : IntegrationTestSupport() {
                 jdbc.update("DELETE FROM expense_item WHERE expense_id IN (SELECT id FROM expense WHERE trip_id = ?)", id)
                 jdbc.update("DELETE FROM expense WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM manual_exchange_rate WHERE trip_id = ?", id)
+                jdbc.update("DELETE FROM expense_draft WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM trip_member WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM trip WHERE id = ?", id)
             }
@@ -710,7 +731,276 @@ class CreateExpenseUseCaseTest : IntegrationTestSupport() {
                 countRows("expense_share_amount", retried.expenseId) shouldBe 1
             }
         }
+
+        test("지출 초안 ID를 보낸 지출 등록이 성공하면 요청한 회원의 그 지출 초안을 지우고 다른 지출 초안은 남긴다") {
+            // given
+            val trip = confirmedTrip()
+            val loaded = saveDraft(trip.tripId, trip.adminMemberId)
+            val other = saveDraft(trip.tripId, trip.adminMemberId)
+
+            // when
+            createExpenseUseCase.create(
+                trip.adminMemberId,
+                trip.tripId,
+                UUID.randomUUID(),
+                equal(trip.adminId, "1000.00", listOf(trip.adminId)),
+                expenseDraftId = loaded,
+            )
+
+            // then
+            assertSoftly {
+                draftExists(loaded) shouldBe false
+                draftExists(other) shouldBe true
+                countTripExpenses(trip.tripId) shouldBe 1
+            }
+        }
+
+        test("다른 참여자의 지출 초안이나 이미 지운 지출 초안의 ID를 보내도 지출을 저장하고 다른 참여자의 지출 초안은 지우지 않는다") {
+            // given
+            val trip = confirmedTrip()
+            val othersDraft = saveDraft(trip.tripId, trip.memberMemberId)
+            val deletedDraft = saveDraft(trip.tripId, trip.adminMemberId)
+            jdbc.update("DELETE FROM expense_draft WHERE id = ?", deletedDraft)
+
+            // when
+            listOf(othersDraft, deletedDraft).forEach {
+                createExpenseUseCase.create(
+                    trip.adminMemberId,
+                    trip.tripId,
+                    UUID.randomUUID(),
+                    equal(trip.adminId, "1000.00", listOf(trip.adminId)),
+                    expenseDraftId = it,
+                )
+            }
+
+            // then
+            assertSoftly {
+                draftExists(othersDraft) shouldBe true
+                countTripExpenses(trip.tripId) shouldBe 2
+            }
+        }
+
+        test("다른 여행에 저장한 본인 지출 초안의 ID를 보내면 지출을 저장하고 그 지출 초안은 지우지 않는다") {
+            // given
+            val trip = confirmedTrip()
+            val otherTrip = confirmedTrip()
+            addTripMember(otherTrip.tripId, trip.adminMemberId, "다은", "MEMBER", "MEMBER")
+            val otherTripDraft = saveDraft(otherTrip.tripId, trip.adminMemberId)
+
+            // when
+            createExpenseUseCase.create(
+                trip.adminMemberId,
+                trip.tripId,
+                UUID.randomUUID(),
+                equal(trip.adminId, "1000.00", listOf(trip.adminId)),
+                expenseDraftId = otherTripDraft,
+            )
+
+            // then
+            assertSoftly {
+                draftExists(otherTripDraft) shouldBe true
+                countTripExpenses(trip.tripId) shouldBe 1
+            }
+        }
+
+        test("지출 초안 생성에 쓴 고유키를 지출 생성에 다시 써도 서로 대조하지 않고 각각 저장하며 각자의 재요청은 처음 결과를 반환한다") {
+            // given
+            val trip = confirmedTrip()
+            val sharedKey = UUID.randomUUID()
+            val draft = saveDraft(trip.tripId, trip.adminMemberId, sharedKey)
+            val command = equal(trip.adminId, "1000.00", listOf(trip.adminId))
+
+            // when
+            val expense = createExpenseUseCase.create(trip.adminMemberId, trip.tripId, sharedKey, command)
+            val replayedExpense = createExpenseUseCase.create(trip.adminMemberId, trip.tripId, sharedKey, command)
+            val replayedDraft = saveDraft(trip.tripId, trip.adminMemberId, sharedKey)
+
+            // then
+            assertSoftly {
+                replayedExpense.expenseId shouldBe expense.expenseId
+                replayedDraft shouldBe draft
+                draftExists(draft) shouldBe true
+                countTripExpenses(trip.tripId) shouldBe 1
+            }
+        }
+
+        test("지출 초안 ID를 보낸 지출 등록이 금액 검증에 실패하면 지출 초안을 남긴다") {
+            // given
+            val trip = confirmedTrip()
+            val loaded = saveDraft(trip.tripId, trip.adminMemberId)
+            val command =
+                byItem(
+                    trip.adminId,
+                    "100.00",
+                    listOf(CreateExpenseCommand.Item("피자", BigDecimal("70.00"), BigDecimal("0.00"), listOf(trip.adminId))),
+                )
+
+            // when
+            val failure =
+                shouldThrow<BusinessException> {
+                    createExpenseUseCase.create(trip.adminMemberId, trip.tripId, UUID.randomUUID(), command, expenseDraftId = loaded)
+                }
+
+            // then
+            assertSoftly {
+                failure.errorCode shouldBe ExpenseErrorCode.AMOUNT_MISMATCH
+                draftExists(loaded) shouldBe true
+            }
+        }
+
+        test("지출 초안을 지우고 지출을 넣은 뒤 같은 트랜잭션이 실패하면 지출과 지출 초안 삭제를 함께 롤백한다") {
+            // given
+            val trip = confirmedTrip()
+            val loaded = saveDraft(trip.tripId, trip.adminMemberId)
+            doAnswer { invocation ->
+                invocation.callRealMethod()
+                throw QueryTimeoutException("부담액 저장 뒤 실패")
+            }.`when`(expenseRepository).saveShareAmounts(ArgumentMatchers.anyList())
+
+            // when
+            val failure =
+                shouldThrow<QueryTimeoutException> {
+                    createExpenseUseCase.create(
+                        trip.adminMemberId,
+                        trip.tripId,
+                        UUID.randomUUID(),
+                        equal(trip.adminId, "1000.00", listOf(trip.adminId)),
+                        expenseDraftId = loaded,
+                    )
+                }
+
+            // then
+            assertSoftly {
+                failure.message shouldBe "부담액 저장 뒤 실패"
+                draftExists(loaded) shouldBe true
+                countTripExpenses(trip.tripId) shouldBe 0
+            }
+        }
+
+        test("지출 초안 ID를 보낸 지출 저장이 커밋하기 전에 같은 회원이 탈퇴해도 교착 없이 지출을 저장하고 탈퇴를 마친다") {
+            // given
+            val trip = confirmedTrip()
+            val loaded = saveDraft(trip.tripId, trip.memberMemberId)
+            val saved = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            val createPid = AtomicInteger()
+            // 지출 행을 넣어 기록자의 참여 정보 행에 외래 키 공유 잠금을 쥔 채 커밋하기 전에 멈춥니다.
+            doAnswer { invocation ->
+                invocation.callRealMethod()
+                createPid.set(currentBackendPid())
+                saved.countDown()
+                release.await(20, TimeUnit.SECONDS)
+                null
+            }.`when`(expenseRepository).saveShareAmounts(ArgumentMatchers.anyList())
+            val executor = Executors.newFixedThreadPool(2)
+
+            // when
+            val (created, withdrawn) =
+                try {
+                    val create =
+                        executor.submit(
+                            Callable {
+                                createExpenseUseCase.create(
+                                    trip.memberMemberId,
+                                    trip.tripId,
+                                    UUID.randomUUID(),
+                                    equal(trip.memberId, "1000.00", listOf(trip.memberId)),
+                                    expenseDraftId = loaded,
+                                )
+                            },
+                        )
+                    check(saved.await(10, TimeUnit.SECONDS)) { "지출 저장이 부담액을 넣지 않았습니다." }
+                    val withdraw = executor.submit(Callable { withdrawMemberUseCase.withdraw(trip.memberMemberId, emptySet(), null) })
+                    awaitLockWaiters(createPid.get())
+                    release.countDown()
+                    runCatching { create.get(20, TimeUnit.SECONDS) } to runCatching { withdraw.get(20, TimeUnit.SECONDS) }
+                } finally {
+                    release.countDown()
+                    executor.shutdownNow()
+                }
+
+            // then
+            assertSoftly {
+                created.exceptionOrNull() shouldBe null
+                withdrawn.exceptionOrNull() shouldBe null
+                draftExists(loaded) shouldBe false
+                countTripExpenses(trip.tripId) shouldBe 1
+            }
+        }
+
+        test("지출 초안 ID를 보내 같은 Idempotency-Key로 다시 요청하면 처음 만든 지출을 반환하고 지출 초안은 지우지 않는다") {
+            // given
+            val trip = confirmedTrip()
+            val idempotencyKey = UUID.randomUUID()
+            val command = equal(trip.adminId, "1000.00", listOf(trip.adminId))
+            val created = createExpenseUseCase.create(trip.adminMemberId, trip.tripId, idempotencyKey, command)
+            val laterDraft = saveDraft(trip.tripId, trip.adminMemberId)
+
+            // when
+            val replayed =
+                createExpenseUseCase.create(
+                    trip.adminMemberId,
+                    trip.tripId,
+                    idempotencyKey,
+                    command,
+                    expenseDraftId = laterDraft,
+                )
+
+            // then
+            assertSoftly {
+                replayed.expenseId shouldBe created.expenseId
+                draftExists(laterDraft) shouldBe true
+            }
+        }
     }
+
+    /** [memberId]가 지출명만 입력한 지출 초안을 [idempotencyKey]로 저장하고 ID를 반환합니다. */
+    private fun saveDraft(
+        tripId: Long,
+        memberId: Long,
+        idempotencyKey: UUID = UUID.randomUUID(),
+    ): Long =
+        createExpenseDraftUseCase
+            .create(
+                memberId,
+                tripId,
+                idempotencyKey,
+                SaveExpenseDraftCommand(
+                    name = "식사",
+                    splitType = SplitType.EQUAL,
+                    currency = null,
+                    paidDate = null,
+                    paymentMethod = null,
+                    payerTripMemberId = null,
+                    amount = null,
+                    discountAmount = null,
+                    exchangeRate = null,
+                    exchangeRateSource = null,
+                    exchangeRateProvider = null,
+                    exchangeRateBaseDate = null,
+                    tripMemberIds = emptyList(),
+                    items = emptyList(),
+                ),
+            ).expenseDraftId
+
+    /** 지금 스레드의 트랜잭션이 쓰는 DB 연결의 PostgreSQL 백엔드 프로세스 ID입니다. */
+    private fun currentBackendPid(): Int {
+        val connection = DataSourceUtils.getConnection(dataSource)
+        try {
+            check(DataSourceUtils.isConnectionTransactional(connection, dataSource)) { "지출 저장 트랜잭션의 연결이 아닙니다." }
+            return connection.createStatement().use { statement ->
+                statement.executeQuery("SELECT pg_backend_pid()").use {
+                    it.next()
+                    it.getInt(1)
+                }
+            }
+        } finally {
+            DataSourceUtils.releaseConnection(connection, dataSource)
+        }
+    }
+
+    private fun draftExists(expenseDraftId: Long): Boolean =
+        checkNotNull(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM expense_draft WHERE id = ?)", Boolean::class.java, expenseDraftId))
 
     /** 확정 상태를 직접 정하려고 여행 생성 API 대신 DB에 바로 넣습니다. 관리자, 로그인 참여자, 비로그인 참여자와 나간 회원을 둡니다. */
     private fun confirmedTrip(status: String = "CONFIRMED"): TripFixture {

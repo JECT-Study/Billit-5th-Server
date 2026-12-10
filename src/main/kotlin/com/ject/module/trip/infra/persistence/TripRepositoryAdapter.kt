@@ -83,6 +83,11 @@ class TripRepositoryAdapter(
         memberId: Long,
     ): TripMember? = tripMemberJpaRepository.findByTripIdAndMemberId(tripId, memberId)
 
+    override fun findTripMemberForUpdate(
+        tripId: Long,
+        memberId: Long,
+    ): TripMember? = tripMemberJpaRepository.findByTripIdAndMemberIdForUpdate(tripId, memberId)
+
     override fun countTripMembers(tripId: Long): Int =
         Math.toIntExact(tripMemberJpaRepository.countByTripIdAndStatusIn(tripId, TripMemberStatus.REGISTERED))
 
@@ -120,6 +125,8 @@ class TripRepositoryAdapter(
     override fun findTripStatus(tripId: Long): TripStatus? = findTrip(tripId)?.status
 
     override fun findTripName(tripId: Long): String? = findTrip(tripId)?.name
+
+    override fun findTripStatusForShare(tripId: Long): TripStatus? = tripJpaRepository.findByIdAndDeletedAtIsNullForShare(tripId)?.status
 
     override fun findMemberTrips(memberId: Long): List<MemberTripResult> = tripMemberJpaRepository.findMemberTrips(memberId)
 

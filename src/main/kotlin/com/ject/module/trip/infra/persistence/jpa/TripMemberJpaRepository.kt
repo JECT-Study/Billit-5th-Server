@@ -4,7 +4,9 @@ import com.ject.module.trip.domain.MemberTripResult
 import com.ject.module.trip.domain.TripMember
 import com.ject.module.trip.domain.TripMemberRole
 import com.ject.module.trip.domain.TripMemberStatus
+import jakarta.persistence.LockModeType
 import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.Lock
 import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.query.Param
@@ -16,6 +18,14 @@ interface TripMemberJpaRepository : JpaRepository<TripMember, Long> {
     fun findByTripIdAndMemberId(
         tripId: Long,
         memberId: Long,
+    ): TripMember?
+
+    /** 같은 조건의 참여 정보 행을 `SELECT ... FOR UPDATE` 계열 잠금으로 조회합니다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT tm FROM TripMember tm WHERE tm.tripId = :tripId AND tm.memberId = :memberId")
+    fun findByTripIdAndMemberIdForUpdate(
+        @Param("tripId") tripId: Long,
+        @Param("memberId") memberId: Long,
     ): TripMember?
 
     @Query(

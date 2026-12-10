@@ -39,6 +39,14 @@ abstract class IntegrationTestSupport : FunSpec() {
                     it.getInt(1)
                 }
             }
+        awaitLockWaiters(holderPid, waiters)
+    }
+
+    /** 잠금을 쥔 세션을 연결 대신 PostgreSQL 백엔드 프로세스 ID [holderPid]로 지정합니다. 애플리케이션 트랜잭션이 쥔 잠금을 기다릴 때 씁니다. */
+    protected fun awaitLockWaiters(
+        holderPid: Int,
+        waiters: Int = 1,
+    ) {
         val deadline = Instant.now().plusSeconds(10)
         while (countLockWaiters(holderPid) < waiters) {
             check(Instant.now().isBefore(deadline)) { "행 잠금을 기다리는 요청이 ${waiters}개가 되지 않았습니다." }

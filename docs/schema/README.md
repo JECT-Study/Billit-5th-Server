@@ -2,14 +2,14 @@
 
 ## Viewpoints
 
-| Name                   | Description                                    |
-| ---------------------- | ---------------------------------------------- |
-| [회원](viewpoint-0.md) | 회원, 약관과 동의 이력, 탈퇴 사유              |
-| [인증](viewpoint-1.md) | 로그인 세션, Apple refresh token과 로그인 이력 |
-| [여행](viewpoint-2.md) | 여행과 여행 참여자                             |
-| [지출](viewpoint-3.md) | 지출, 지출 항목과 참여자별 부담 금액           |
-| [환율](viewpoint-4.md) | 수동 환율과 기준 환율 수집                     |
-| [정산](viewpoint-5.md) | 정산, 정산 대상 지출의 스냅숏과 송금 관계      |
+| Name                   | Description                                     |
+| ---------------------- | ----------------------------------------------- |
+| [회원](viewpoint-0.md) | 회원, 약관과 동의 이력, 탈퇴 사유               |
+| [인증](viewpoint-1.md) | 로그인 세션, Apple refresh token과 로그인 이력  |
+| [여행](viewpoint-2.md) | 여행과 여행 참여자                              |
+| [지출](viewpoint-3.md) | 지출, 지출 항목, 참여자별 부담 금액과 지출 초안 |
+| [환율](viewpoint-4.md) | 수동 환율과 기준 환율 수집                      |
+| [정산](viewpoint-5.md) | 정산, 정산 대상 지출의 스냅숏과 송금 관계       |
 
 ## Tables
 
@@ -35,6 +35,7 @@
 | [public.reference_exchange_rate](public.reference_exchange_rate.md)                       | 7       |         | BASE TABLE |
 | [public.reference_exchange_rate_collection](public.reference_exchange_rate_collection.md) | 6       |         | BASE TABLE |
 | [public.settlement_expense_share](public.settlement_expense_share.md)                     | 5       |         | BASE TABLE |
+| [public.expense_draft](public.expense_draft.md)                                           | 20      |         | BASE TABLE |
 
 ## Enums
 
@@ -96,6 +97,8 @@ erDiagram
 "public.login_history" }o--|| "public.member" : "FOREIGN KEY (member_id) REFERENCES member(id)"
 "public.settlement_expense_share" }o--|| "public.trip_member" : "FOREIGN KEY (trip_member_id) REFERENCES trip_member(id)"
 "public.settlement_expense_share" }o--|| "public.settlement_expense" : "FOREIGN KEY (settlement_expense_id) REFERENCES settlement_expense(id)"
+"public.expense_draft" }o--|| "public.trip" : "FOREIGN KEY (trip_id) REFERENCES trip(id)"
+"public.expense_draft" }o--|| "public.trip_member" : "FOREIGN KEY (created_by_trip_member_id) REFERENCES trip_member(id)"
 
 "public.member" {
   bigint id ""
@@ -327,6 +330,28 @@ erDiagram
   bigint trip_member_id FK ""
   bigint amount ""
   bigint krw_amount ""
+}
+"public.expense_draft" {
+  bigint id ""
+  bigint trip_id FK ""
+  bigint created_by_trip_member_id FK ""
+  uuid idempotency_key ""
+  varchar_50_ name ""
+  split_type split_type ""
+  character_3_ currency ""
+  date paid_date ""
+  payment_method payment_method ""
+  bigint payer_trip_member_id ""
+  numeric_12_2_ amount ""
+  numeric_12_2_ discount_amount ""
+  numeric_24_12_ exchange_rate ""
+  rate_source exchange_rate_source ""
+  varchar_50_ exchange_rate_provider ""
+  date exchange_rate_base_date ""
+  jsonb trip_member_ids ""
+  jsonb items ""
+  timestamp_with_time_zone created_at ""
+  timestamp_with_time_zone updated_at ""
 }
 ```
 

@@ -2358,6 +2358,194 @@
           ]
         }
       ]
+    },
+    {
+      "name": "public.expense_draft",
+      "type": "BASE TABLE",
+      "columns": [
+        {
+          "name": "id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "trip_id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "created_by_trip_member_id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "idempotency_key",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "name",
+          "type": "varchar(50)",
+          "nullable": false
+        },
+        {
+          "name": "split_type",
+          "type": "split_type",
+          "nullable": false
+        },
+        {
+          "name": "currency",
+          "type": "character(3)",
+          "nullable": true
+        },
+        {
+          "name": "paid_date",
+          "type": "date",
+          "nullable": true
+        },
+        {
+          "name": "payment_method",
+          "type": "payment_method",
+          "nullable": true
+        },
+        {
+          "name": "payer_trip_member_id",
+          "type": "bigint",
+          "nullable": true
+        },
+        {
+          "name": "amount",
+          "type": "numeric(12,2)",
+          "nullable": true
+        },
+        {
+          "name": "discount_amount",
+          "type": "numeric(12,2)",
+          "nullable": true
+        },
+        {
+          "name": "exchange_rate",
+          "type": "numeric(24,12)",
+          "nullable": true
+        },
+        {
+          "name": "exchange_rate_source",
+          "type": "rate_source",
+          "nullable": true
+        },
+        {
+          "name": "exchange_rate_provider",
+          "type": "varchar(50)",
+          "nullable": true
+        },
+        {
+          "name": "exchange_rate_base_date",
+          "type": "date",
+          "nullable": true
+        },
+        {
+          "name": "trip_member_ids",
+          "type": "jsonb",
+          "nullable": false
+        },
+        {
+          "name": "items",
+          "type": "jsonb",
+          "nullable": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        }
+      ],
+      "indexes": [
+        {
+          "name": "pk_expense_draft",
+          "def": "CREATE UNIQUE INDEX pk_expense_draft ON public.expense_draft USING btree (id)",
+          "table": "public.expense_draft",
+          "columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "uq_expense_draft_idempotency_key",
+          "def": "CREATE UNIQUE INDEX uq_expense_draft_idempotency_key ON public.expense_draft USING btree (idempotency_key)",
+          "table": "public.expense_draft",
+          "columns": [
+            "idempotency_key"
+          ]
+        },
+        {
+          "name": "idx_expense_draft_trip_id",
+          "def": "CREATE INDEX idx_expense_draft_trip_id ON public.expense_draft USING btree (trip_id)",
+          "table": "public.expense_draft",
+          "columns": [
+            "trip_id"
+          ]
+        },
+        {
+          "name": "idx_expense_draft_created_by_trip_member_id",
+          "def": "CREATE INDEX idx_expense_draft_created_by_trip_member_id ON public.expense_draft USING btree (created_by_trip_member_id)",
+          "table": "public.expense_draft",
+          "columns": [
+            "created_by_trip_member_id"
+          ]
+        }
+      ],
+      "constraints": [
+        {
+          "name": "fk_expense_draft_trip_id",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (trip_id) REFERENCES trip(id)",
+          "table": "public.expense_draft",
+          "referenced_table": "public.trip",
+          "columns": [
+            "trip_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "fk_expense_draft_created_by_trip_member_id",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (created_by_trip_member_id) REFERENCES trip_member(id)",
+          "table": "public.expense_draft",
+          "referenced_table": "public.trip_member",
+          "columns": [
+            "created_by_trip_member_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "pk_expense_draft",
+          "type": "PRIMARY KEY",
+          "def": "PRIMARY KEY (id)",
+          "table": "public.expense_draft",
+          "referenced_table": "",
+          "columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "uq_expense_draft_idempotency_key",
+          "type": "UNIQUE",
+          "def": "UNIQUE (idempotency_key)",
+          "table": "public.expense_draft",
+          "referenced_table": "",
+          "columns": [
+            "idempotency_key"
+          ]
+        }
+      ]
     }
   ],
   "relations": [
@@ -2789,6 +2977,32 @@
       ],
       "parent_cardinality": "exactly_one",
       "def": "FOREIGN KEY (settlement_expense_id) REFERENCES settlement_expense(id)"
+    },
+    {
+      "table": "public.expense_draft",
+      "columns": [
+        "trip_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.trip",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (trip_id) REFERENCES trip(id)"
+    },
+    {
+      "table": "public.expense_draft",
+      "columns": [
+        "created_by_trip_member_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.trip_member",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (created_by_trip_member_id) REFERENCES trip_member(id)"
     }
   ],
   "enums": [
@@ -2928,7 +3142,7 @@
   ],
   "driver": {
     "name": "postgres",
-    "database_version": "PostgreSQL 17.12 on aarch64-unknown-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit",
+    "database_version": "PostgreSQL 17.11 on aarch64-unknown-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit",
     "meta": {
       "current_schema": "public",
       "search_paths": [
@@ -3007,12 +3221,13 @@
     },
     {
       "name": "지출",
-      "desc": "지출, 지출 항목과 참여자별 부담 금액",
+      "desc": "지출, 지출 항목, 참여자별 부담 금액과 지출 초안",
       "tables": [
         "public.expense",
         "public.expense_item",
         "public.expense_item_member",
         "public.expense_share_amount",
+        "public.expense_draft",
         "public.trip",
         "public.trip_member",
         "public.settlement"
@@ -3025,7 +3240,8 @@
             "public.expense",
             "public.expense_item",
             "public.expense_item_member",
-            "public.expense_share_amount"
+            "public.expense_share_amount",
+            "public.expense_draft"
           ]
         },
         {
