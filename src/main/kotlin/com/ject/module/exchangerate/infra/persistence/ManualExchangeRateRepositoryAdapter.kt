@@ -8,6 +8,8 @@ import com.ject.module.exchangerate.domain.ManualExchangeRate
 import com.ject.module.exchangerate.domain.ManualExchangeRateRepository
 import com.ject.module.exchangerate.infra.persistence.jdsl.ManualExchangeRateJdslRepository
 import com.ject.module.exchangerate.infra.persistence.jpa.ManualExchangeRateJpaRepository
+import com.ject.module.trip.domain.TripMemberRole
+import com.ject.module.trip.domain.TripMemberStatus
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.stereotype.Repository
 import java.time.Instant
@@ -82,4 +84,7 @@ class ManualExchangeRateRepositoryAdapter(
         }
         return manualExchangeRateJpaRepository.deleteRecordsByCreators(createdByTripMemberIds)
     }
+
+    override fun deleteExpiredWithdrawnAdminTripRecords(cutoff: Instant): Int =
+        manualExchangeRateJpaRepository.deleteExpiredWithdrawnAdminTripRecords(TripMemberRole.ADMIN, TripMemberStatus.WITHDRAWN, cutoff)
 }

@@ -166,7 +166,13 @@ interface ExpenseRepository {
     fun deleteItems(expenseId: Long)
 
     /**
-     * 지출의 품목, 품목별 부담자 연결, 참여자별 부담액과 지출 행을 지웁니다. 탈퇴 회원이 결제한 지출의 보관 기간이 끝났을 때만 씁니다.
+     * 관리자가 탈퇴했고 그 회원의 탈퇴 시각이 [cutoff] 이하인 여행의 지출 중 정산의 포함 지출(`settlement_expense`)이 참조하지 않는 지출의 ID를
+     * 삭제 여부와 관계없이 오름차순으로 조회합니다. 행을 잠그지 않습니다.
+     */
+    fun findExpiredWithdrawnAdminTripExpenseIds(cutoff: Instant): List<Long>
+
+    /**
+     * 지출의 품목, 품목별 부담자 연결, 참여자별 부담액과 지출 행을 지웁니다. 탈퇴 회원이 결제한 지출이나 관리자가 탈퇴한 여행의 지출의 보관 기간이 끝났을 때만 씁니다.
      *
      * 지출을 참조하는 정산의 포함 지출(`settlement_expense`) 행은 호출하는 쪽이 먼저 지웁니다. 남아 있으면 외래 키 위반으로 DB 오류를 던집니다. 트랜잭션은 호출하는 쪽이 엽니다.
      */

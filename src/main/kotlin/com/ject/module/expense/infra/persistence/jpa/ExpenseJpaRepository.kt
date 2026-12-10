@@ -7,6 +7,7 @@ import com.ject.module.expense.domain.PaymentMethod
 import com.ject.module.expense.domain.RateSource
 import com.ject.module.expense.domain.SplitType
 import com.ject.module.settlement.domain.SettlementStatus
+import com.ject.module.trip.domain.TripMemberRole
 import com.ject.module.trip.domain.TripMemberStatus
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Modifying
@@ -232,6 +233,21 @@ interface ExpenseJpaRepository : JpaRepository<Expense, Long> {
     fun findSettledWithdrawnPayerExpenseIdsWithItems(
         @Param("withdrawnStatus") withdrawnStatus: TripMemberStatus,
         @Param("completedStatus") completedStatus: SettlementStatus,
+    ): List<Long>
+
+    @Query(
+        """
+        SELECT e.id FROM Expense e, TripMember tm, Member m
+        WHERE tm.tripId = e.tripId AND tm.role = :adminRole AND tm.status = :withdrawnStatus
+          AND m.id = tm.memberId AND m.withdrawnAt <= :cutoff
+          AND NOT EXISTS (SELECT se.id FROM SettlementExpense se WHERE se.expenseId = e.id)
+        ORDER BY e.id
+        """,
+    )
+    fun findExpiredWithdrawnAdminTripExpenseIds(
+        @Param("adminRole") adminRole: TripMemberRole,
+        @Param("withdrawnStatus") withdrawnStatus: TripMemberStatus,
+        @Param("cutoff") cutoff: Instant,
     ): List<Long>
 
     @Modifying(clearAutomatically = true)
