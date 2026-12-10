@@ -103,6 +103,8 @@ app:
     token-encryption:
       key: YmlsbGl0LXRlc3Qtb25seS10b2tlbi1lbmMta2V5ISE=
   member:
+    consent:
+      cleanup-cron: "0 40 3 * * *"
     policy:
       content-base-url: https://terms.billit.test/terms
   trip:

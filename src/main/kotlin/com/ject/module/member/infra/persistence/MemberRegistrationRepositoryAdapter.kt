@@ -25,4 +25,7 @@ class MemberRegistrationRepositoryAdapter(
     override fun saveConsents(consents: List<MemberConsent>) {
         memberConsentJpaRepository.saveAll(consents)
     }
+
+    override fun deleteConsentsOfMembersWithdrawnAtOrBefore(cutoff: Instant): Int =
+        memberConsentJpaRepository.deleteByMembersWithdrawnAtOrBefore(cutoff)
 }
