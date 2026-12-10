@@ -23,7 +23,7 @@
 
 | Name                                        | Columns | Comment | Type       |
 | ------------------------------------------- | ------- | ------- | ---------- |
-| [public.trip](public.trip.md)               | 15      |         | BASE TABLE |
+| [public.trip](public.trip.md)               | 16      |         | BASE TABLE |
 | [public.trip_member](public.trip_member.md) | 10      |         | BASE TABLE |
 | [public.expense](public.expense.md)         | 25      |         | BASE TABLE |
 
@@ -67,6 +67,7 @@ erDiagram
   varchar_10_ custom_country_name ""
   uuid idempotency_key ""
   trip_status status ""
+  timestamp_with_time_zone records_deleted_at ""
 }
 "public.trip_member" {
   bigint id ""

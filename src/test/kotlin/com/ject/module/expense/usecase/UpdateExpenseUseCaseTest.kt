@@ -449,6 +449,36 @@ class UpdateExpenseUseCaseTest : IntegrationTestSupport() {
             }
         }
 
+        test("잠금을 획득한 뒤 결제자가 탈퇴하면 409 EXPENSE_PAYER_WITHDRAWN으로 거절하고 품목, 부담액과 수정 잠금을 그대로 둔다") {
+            // given
+            val trip = createTrip()
+            val token = UUID.randomUUID()
+            val expenseId = insertItemExpense(trip, lock = Lock(trip.recorderId, token, Instant.now().plusSeconds(60)))
+            jdbc.update("UPDATE trip_member SET status = 'WITHDRAWN', trip_nickname = NULL WHERE id = ?", trip.payerId)
+            val before = snapshot(expenseId)
+            // 품목이 숨겨진 상세를 보고 전체 1/N으로 저장하는 경우입니다.
+            val command = equal(trip.payerId, "10000.00", listOf(trip.recorderId, trip.payerId))
+
+            // when
+            val failure =
+                shouldThrow<BusinessException> {
+                    updateExpenseUseCase.update(
+                        trip.recorderMemberId,
+                        trip.tripId,
+                        expenseId,
+                        token,
+                        command,
+                    )
+                }
+
+            // then
+            assertSoftly {
+                failure.errorCode shouldBe ExpenseErrorCode.PAYER_WITHDRAWN
+                snapshot(expenseId) shouldBe before
+                findItems(expenseId).size shouldBe 2
+            }
+        }
+
         test("결제자나 부담자로 지정할 수 없는 참여자를 새로 지정하면 400 EXPENSE_INVALID_SHARES로 거절하고 지출과 수정 잠금을 그대로 둔다") {
             // given
             val trip = createTrip()

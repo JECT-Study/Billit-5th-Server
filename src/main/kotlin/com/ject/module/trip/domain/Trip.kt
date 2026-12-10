@@ -87,6 +87,11 @@ class Trip(
     var deletedAt: Instant? = null
         protected set
 
+    /** 탈퇴 회원이 결제한 지출을 처음 삭제한 시각입니다. 삭제한 지출이 없으면 `null`입니다. */
+    @field:Column(name = "records_deleted_at")
+    var recordsDeletedAt: Instant? = null
+        protected set
+
     fun isDeleted(): Boolean = deletedAt != null
 
     /** 기본 정보와 총인원을 바꿉니다. 값의 조합과 총인원을 바꿀 수 있는지는 호출하는 쪽이 확인합니다. */

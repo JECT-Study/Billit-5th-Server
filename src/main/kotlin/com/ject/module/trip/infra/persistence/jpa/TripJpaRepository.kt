@@ -7,8 +7,10 @@ import com.ject.module.trip.domain.TripMemberStatus
 import jakarta.persistence.LockModeType
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Lock
+import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.query.Param
+import java.time.Instant
 import java.util.UUID
 
 interface TripJpaRepository : JpaRepository<Trip, Long> {
@@ -66,4 +68,12 @@ interface TripJpaRepository : JpaRepository<Trip, Long> {
 
     @Query("SELECT current_setting('lock_timeout')", nativeQuery = true)
     fun findLockTimeout(): String
+
+    /** 처음 지운 시각을 남기도록 비어 있을 때만 [now]를 기록합니다. 벌크 UPDATE는 Auditing을 거치지 않으므로 수정 시각도 이 쿼리에서 바꿉니다. */
+    @Modifying(clearAutomatically = true)
+    @Query("UPDATE Trip t SET t.recordsDeletedAt = COALESCE(t.recordsDeletedAt, :now), t.updatedAt = :now WHERE t.id = :id")
+    fun recordRecordsDeleted(
+        @Param("id") id: Long,
+        @Param("now") now: Instant,
+    ): Int
 }

@@ -145,6 +145,13 @@ class TripRepositoryAdapter(
             withdrawnAt = withdrawnAt,
         )
 
+    override fun recordRecordsDeleted(
+        tripId: Long,
+        now: Instant,
+    ) {
+        tripJpaRepository.recordRecordsDeleted(tripId, now)
+    }
+
     companion object {
         private const val IDEMPOTENCY_KEY_UNIQUE_CONSTRAINT = "uq_trip_idempotency_key"
         private const val INVITE_CODE_UNIQUE_CONSTRAINT = "uq_trip_invite_code"

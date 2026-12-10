@@ -6,6 +6,8 @@ import com.ject.module.expense.domain.ExpenseSettlementCounts
 import com.ject.module.expense.domain.PaymentMethod
 import com.ject.module.expense.domain.RateSource
 import com.ject.module.expense.domain.SplitType
+import com.ject.module.settlement.domain.SettlementStatus
+import com.ject.module.trip.domain.TripMemberStatus
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
@@ -201,5 +203,40 @@ interface ExpenseJpaRepository : JpaRepository<Expense, Long> {
     fun releaseSettlementOccupation(
         @Param("settlementId") settlementId: Long,
         @Param("tripId") tripId: Long,
+    ): Int
+
+    /** 정산 준비(`DRAFT`)가 점유한 지출은 준비가 계산에 쓰므로 빼고, 준비가 끝난 뒤 다음 실행에서 지웁니다. */
+    @Query(
+        """
+        SELECT e FROM Expense e, TripMember tm, Member m
+        WHERE tm.id = e.payerTripMemberId AND tm.status = :withdrawnStatus AND m.id = tm.memberId AND m.withdrawnAt <= :cutoff
+          AND NOT EXISTS (SELECT s.id FROM Settlement s WHERE s.id = e.settlementId AND s.status = :draftStatus)
+        ORDER BY e.id
+        """,
+    )
+    fun findExpiredWithdrawnPayerExpenses(
+        @Param("withdrawnStatus") withdrawnStatus: TripMemberStatus,
+        @Param("draftStatus") draftStatus: SettlementStatus,
+        @Param("cutoff") cutoff: Instant,
+    ): List<Expense>
+
+    @Query(
+        """
+        SELECT e.id FROM Expense e, TripMember tm, Settlement s
+        WHERE tm.id = e.payerTripMemberId AND tm.status = :withdrawnStatus
+          AND s.id = e.settlementId AND s.status = :completedStatus
+          AND EXISTS (SELECT i.id FROM ExpenseItem i WHERE i.expenseId = e.id)
+        ORDER BY e.id
+        """,
+    )
+    fun findSettledWithdrawnPayerExpenseIdsWithItems(
+        @Param("withdrawnStatus") withdrawnStatus: TripMemberStatus,
+        @Param("completedStatus") completedStatus: SettlementStatus,
+    ): List<Long>
+
+    @Modifying(clearAutomatically = true)
+    @Query("DELETE FROM Expense e WHERE e.id = :id")
+    fun deletePermanently(
+        @Param("id") id: Long,
     ): Int
 }

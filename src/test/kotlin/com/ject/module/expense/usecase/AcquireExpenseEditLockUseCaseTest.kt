@@ -156,6 +156,25 @@ class AcquireExpenseEditLockUseCaseTest : IntegrationTestSupport() {
             }
         }
 
+        test("결제자가 탈퇴한 지출이면 기록자든 관리자든 409 EXPENSE_PAYER_WITHDRAWN으로 거절하고 잠금을 걸지 않는다") {
+            // given
+            val trip = createTrip()
+            val expenseId = insertExpense(trip)
+            jdbc.update("UPDATE trip_member SET status = 'WITHDRAWN', trip_nickname = NULL WHERE id = ?", trip.payerId)
+
+            // when
+            val failures =
+                listOf(trip.recorderMemberId, trip.adminMemberId).map {
+                    shouldThrow<BusinessException> { acquireExpenseEditLockUseCase.acquire(it, trip.tripId, expenseId) }.errorCode
+                }
+
+            // then
+            assertSoftly {
+                failures shouldBe listOf(ExpenseErrorCode.PAYER_WITHDRAWN, ExpenseErrorCode.PAYER_WITHDRAWN)
+                findLock(expenseId)["edit_lock_token"] shouldBe null
+            }
+        }
+
         test("여행이나 지출이 없거나 삭제됐거나 다른 여행의 지출이면 404, 참여 중인 회원이 아니면 403으로 거절한다") {
             // given
             val trip = createTrip()

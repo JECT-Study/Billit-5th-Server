@@ -156,6 +156,22 @@ interface ExpenseRepository {
      */
     fun deleteItemsAndShareAmounts(expenseId: Long)
 
+    /** 결제자가 탈퇴했고 회원의 탈퇴 시각이 [cutoff] 이하인 지출을 삭제 여부와 관계없이 지출 ID 오름차순으로 조회합니다. 정산 준비(`DRAFT`)가 점유한 지출은 뺍니다. 행을 잠그지 않습니다. */
+    fun findExpiredWithdrawnPayerExpenses(cutoff: Instant): List<Expense>
+
+    /** 결제자가 탈퇴했고 점유한 정산이 완료(`COMPLETED`)됐으며 품목이 남은 지출의 ID를 오름차순으로 조회합니다. 행을 잠그지 않습니다. */
+    fun findSettledWithdrawnPayerExpenseIdsWithItems(): List<Long>
+
+    /** 지출의 품목과 품목별 부담자 연결 행을 지웁니다. 지출 행과 참여자별 부담액은 그대로 둡니다. 트랜잭션은 호출하는 쪽이 엽니다. */
+    fun deleteItems(expenseId: Long)
+
+    /**
+     * 지출의 품목, 품목별 부담자 연결, 참여자별 부담액과 지출 행을 지웁니다. 탈퇴 회원이 결제한 지출의 보관 기간이 끝났을 때만 씁니다.
+     *
+     * 지출을 참조하는 정산의 포함 지출(`settlement_expense`) 행은 호출하는 쪽이 먼저 지웁니다. 남아 있으면 외래 키 위반으로 DB 오류를 던집니다. 트랜잭션은 호출하는 쪽이 엽니다.
+     */
+    fun deleteExpensePermanently(expenseId: Long)
+
     /**
      * 정산이 점유하지 않았고 [now]보다 늦게 만료되는 수정 잠금이 없는 지출의 삭제 시각과 수정 시각을 [now]로 기록하면 `true`입니다.
      *

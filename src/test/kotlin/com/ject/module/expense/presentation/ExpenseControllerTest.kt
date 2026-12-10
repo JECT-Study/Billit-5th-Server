@@ -509,6 +509,7 @@ class ExpenseControllerTest : IntegrationTestSupport() {
                                     ),
                                 ),
                             "page" to mapOf("page" to 0, "size" to 1, "totalElements" to 2, "hasNext" to true),
+                            "hasDeletedRecords" to false,
                         )
                 }
             }

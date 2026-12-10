@@ -21,6 +21,7 @@ class GetExpenseDetailUseCase(
     /**
      * 1. 여행이 없거나 삭제됐으면 404, 요청한 회원이 이 여행에 참여 중(`MEMBER`)이 아니면 403입니다. 나간 회원도 403입니다.
      * 2. 지출이 없거나 삭제됐거나 이 여행의 지출이 아니면 404입니다.
+     * 3. 결제자가 탈퇴한 지출은 품목을 숨기고 빈 목록으로 반환합니다. 결제 금액과 참여자별 부담액은 그대로 반환합니다.
      *
      * 확인과 상세 조회가 같은 시점의 데이터를 보도록 [ExpenseDetailReader]와 같은 `REPEATABLE READ` 읽기 전용 트랜잭션에서 조회합니다.
      */
@@ -31,13 +32,16 @@ class GetExpenseDetailUseCase(
         expenseId: Long,
     ): ExpenseDetailResult {
         tripRepository.findTripStatus(tripId) ?: throw BusinessException(CommonErrorCode.NOT_FOUND)
-        if (tripRepository.findParticipants(tripId).none { it.memberId == memberId && it.status == TripMemberStatus.MEMBER }) {
+        val participants = tripRepository.findParticipants(tripId)
+        if (participants.none { it.memberId == memberId && it.status == TripMemberStatus.MEMBER }) {
             throw BusinessException(CommonErrorCode.FORBIDDEN)
         }
         val expense = expenseRepository.findExpense(expenseId)
         if (expense == null || expense.isDeleted() || expense.tripId != tripId) {
             throw BusinessException(CommonErrorCode.NOT_FOUND)
         }
-        return expenseDetailReader.read(expenseId)
+        val detail = expenseDetailReader.read(expenseId)
+        val payerWithdrawn = participants.any { it.tripMemberId == expense.payerTripMemberId && it.status == TripMemberStatus.WITHDRAWN }
+        return if (payerWithdrawn) detail.copy(items = emptyList()) else detail
     }
 }

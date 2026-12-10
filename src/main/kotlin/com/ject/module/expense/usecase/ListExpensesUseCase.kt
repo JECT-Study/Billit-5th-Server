@@ -25,6 +25,7 @@ class ListExpensesUseCase(
      * 2. 여행이 없거나 삭제됐으면 404, 요청한 회원이 이 여행에 참여 중(`MEMBER`)이 아니면 403입니다.
      * 3. 결제 날짜가 [fromDate]부터 [toDate]까지(양 끝 포함)인 지출을 결제 날짜의 역순, 같으면 지출 ID의 역순으로 정렬해 페이지로 나눕니다.
      *    수정 잠금은 조회 시점에 만료되지 않았을 때만 잠긴 것으로 봅니다.
+     * 4. 탈퇴 회원이 결제한 지출을 보관 기간이 끝나 지운 여행이면 [ExpenseListResult.hasDeletedRecords]가 `true`입니다.
      *
      * 전체 건수와 페이지 항목이 같은 시점의 데이터를 보도록 `REPEATABLE READ` 읽기 전용 트랜잭션 하나로 조회합니다.
      */
@@ -40,7 +41,7 @@ class ListExpensesUseCase(
         if (fromDate != null && toDate != null && fromDate.isAfter(toDate)) {
             throw BusinessException(CommonErrorCode.INVALID_REQUEST)
         }
-        tripRepository.findTripStatus(tripId) ?: throw BusinessException(CommonErrorCode.NOT_FOUND)
+        val trip = tripRepository.findTrip(tripId) ?: throw BusinessException(CommonErrorCode.NOT_FOUND)
         if (tripRepository.findParticipants(tripId).none { it.memberId == memberId && it.status == TripMemberStatus.MEMBER }) {
             throw BusinessException(CommonErrorCode.FORBIDDEN)
         }
@@ -72,6 +73,7 @@ class ListExpensesUseCase(
                 },
             totalElements = totalElements,
             hasNext = offset + size < totalElements,
+            hasDeletedRecords = trip.recordsDeletedAt != null,
         )
     }
 }

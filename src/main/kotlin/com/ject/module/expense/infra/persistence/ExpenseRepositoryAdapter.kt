@@ -17,6 +17,8 @@ import com.ject.module.expense.infra.persistence.jpa.ExpenseItemJpaRepository
 import com.ject.module.expense.infra.persistence.jpa.ExpenseItemMemberJpaRepository
 import com.ject.module.expense.infra.persistence.jpa.ExpenseJpaRepository
 import com.ject.module.expense.infra.persistence.jpa.ExpenseShareAmountJpaRepository
+import com.ject.module.settlement.domain.SettlementStatus
+import com.ject.module.trip.domain.TripMemberStatus
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Repository
@@ -187,6 +189,22 @@ class ExpenseRepositoryAdapter(
         expenseItemMemberJpaRepository.deleteAllByExpenseId(expenseId)
         expenseItemJpaRepository.deleteAllByExpenseId(expenseId)
         expenseShareAmountJpaRepository.deleteAllByExpenseId(expenseId)
+    }
+
+    override fun findExpiredWithdrawnPayerExpenses(cutoff: Instant): List<Expense> =
+        expenseJpaRepository.findExpiredWithdrawnPayerExpenses(TripMemberStatus.WITHDRAWN, SettlementStatus.DRAFT, cutoff)
+
+    override fun findSettledWithdrawnPayerExpenseIdsWithItems(): List<Long> =
+        expenseJpaRepository.findSettledWithdrawnPayerExpenseIdsWithItems(TripMemberStatus.WITHDRAWN, SettlementStatus.COMPLETED)
+
+    override fun deleteItems(expenseId: Long) {
+        expenseItemMemberJpaRepository.deleteAllByExpenseId(expenseId)
+        expenseItemJpaRepository.deleteAllByExpenseId(expenseId)
+    }
+
+    override fun deleteExpensePermanently(expenseId: Long) {
+        deleteItemsAndShareAmounts(expenseId)
+        expenseJpaRepository.deletePermanently(expenseId)
     }
 
     override fun deleteExpenseIfUnlocked(

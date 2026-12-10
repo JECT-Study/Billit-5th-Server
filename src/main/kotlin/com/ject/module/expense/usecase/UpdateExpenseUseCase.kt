@@ -37,9 +37,9 @@ class UpdateExpenseUseCase(
     private val clock: Clock,
 ) {
     /**
-     * 1. 요청 권한은 [ExpenseEditValidator]를 따릅니다.
+     * 1. 요청 권한과 결제자가 탈퇴한 지출의 거절은 [ExpenseEditValidator.validateEditable]을 따릅니다. 결제자가 잠금 획득 뒤에 탈퇴했어도 거절합니다.
      * 2. 분배 방식과 부담자 입력의 조합, 결제자와 부담자의 참여 상태는 [ExpenseShareValidator]를 따릅니다.
-     *    수정 전 지출의 결제자와 부담자는 여행을 나갔거나 탈퇴했어도 그대로 둘 수 있습니다.
+     *    수정 전 지출의 결제자는 여행을 나갔어도, 부담자는 여행을 나갔거나 탈퇴했어도 그대로 둘 수 있습니다.
      * 3. 환율 제공 기관과 기준일은 생성과 같이 [ExpenseRateSnapshotValidator]를 따릅니다.
      * 4. 금액 검증과 부담액 계산은 생성과 같이 [ExpenseCalculator]를 따릅니다.
      * 5. 요청한 회원의 잠금이고 토큰이 같으며 만료 전이고, 정산이 점유하지 않은 지출만 조건부 UPDATE로 바꿉니다.
@@ -60,7 +60,7 @@ class UpdateExpenseUseCase(
         lockToken: UUID,
         command: CreateExpenseCommand,
     ): ExpenseDetailResult {
-        val requesterTripMemberId = expenseEditValidator.validate(memberId = memberId, tripId = tripId, expenseId = expenseId)
+        val requesterTripMemberId = expenseEditValidator.validateEditable(memberId = memberId, tripId = tripId, expenseId = expenseId)
         val expense = checkNotNull(expenseRepository.findExpense(expenseId)) { "지출이 없습니다. expenseId=$expenseId" }
         val previousExchangeRate = expense.exchangeRate
         expenseShareValidator.validate(
