@@ -67,7 +67,7 @@ class AppleAuthorizationRevokerTest : IntegrationTestSupport() {
             verifyNoInteractions(appleAuthorizationPort)
         }
 
-        test("저장된 애플 Refresh Token을 복호화하지 못하면 애플을 호출하지 않고 UNDECRYPTABLE을 반환하며 행을 남긴다") {
+        test("저장된 애플 Refresh Token을 복호화하지 못하면 애플을 호출하지 않고 UNDECRYPTABLE을 반환하며 행을 지운다") {
             // given
             val memberId = createAppleMember()
             jdbc.update(
@@ -83,7 +83,7 @@ class AppleAuthorizationRevokerTest : IntegrationTestSupport() {
             assertSoftly {
                 result shouldBe AppleAuthorizationRevokeResult.UNDECRYPTABLE
                 verifyNoInteractions(appleAuthorizationPort)
-                countAppleRefreshTokens(memberId) shouldBe 1
+                countAppleRefreshTokens(memberId) shouldBe 0
             }
         }
 

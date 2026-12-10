@@ -83,6 +83,8 @@ app:
       retry-grace-period: 30s
     login-history:
       cleanup-cron: "0 30 3 * * *"
+    apple-revoke-retry:
+      cron: "0 45 3 * * *"
     social:
       google:
         client-id: ${GOOGLE_CLIENT_ID}

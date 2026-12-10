@@ -4,6 +4,7 @@ import com.ject.module.auth.domain.AppleRefreshTokenRepository
 import com.ject.module.auth.domain.StoredAppleRefreshToken
 import com.ject.module.auth.infra.TokenEncryptor
 import com.ject.module.auth.infra.persistence.jpa.AppleRefreshTokenJpaRepository
+import com.ject.module.member.domain.MemberStatus
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.stereotype.Repository
 import java.security.GeneralSecurityException
@@ -41,6 +42,8 @@ class AppleRefreshTokenRepositoryAdapter(
         memberId: Long,
         encryptedRefreshToken: String,
     ): Boolean = appleRefreshTokenJpaRepository.deleteByMemberIdAndEncryptedRefreshToken(memberId, encryptedRefreshToken) == 1
+
+    override fun findWithdrawnMemberIds(): List<Long> = appleRefreshTokenJpaRepository.findMemberIdsByMemberStatus(MemberStatus.WITHDRAWN)
 
     /** 저장값과 키는 로그에 남기지 않고 예외 종류만 남깁니다. */
     private fun undecryptable(

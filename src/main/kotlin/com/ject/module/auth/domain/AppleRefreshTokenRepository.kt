@@ -28,4 +28,7 @@ interface AppleRefreshTokenRepository {
         memberId: Long,
         encryptedRefreshToken: String,
     ): Boolean
+
+    /** 탈퇴한 회원 중 애플 Refresh Token이 남아 있는 회원 ID를 반환합니다. */
+    fun findWithdrawnMemberIds(): List<Long>
 }
