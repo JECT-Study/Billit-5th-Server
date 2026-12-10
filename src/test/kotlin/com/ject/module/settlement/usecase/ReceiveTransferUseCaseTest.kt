@@ -121,6 +121,87 @@ class ReceiveTransferUseCaseTest : IntegrationTestSupport() {
             }
         }
 
+        test("관리자가 탈퇴해 여행이 삭제됐어도 수령인은 정산중인 정산의 수령을 확인한다") {
+            // given
+            val trip = createTrip()
+            val settlementId = insertSettlement(trip.tripId, "IN_PROGRESS")
+            val transferId = insertTransfer(trip.tripId, settlementId, trip.guestId, trip.recorderId)
+            jdbc.update("UPDATE trip_member SET status = 'WITHDRAWN' WHERE id = ?", trip.adminId)
+            jdbc.update("UPDATE trip SET deleted_at = now() WHERE id = ?", trip.tripId)
+
+            // when
+            val result = receiveTransferUseCase.receive(trip.recorderMemberId, trip.tripId, settlementId, transferId)
+
+            // then
+            assertSoftly {
+                result.status shouldBe SettlementStatus.COMPLETED
+                findTransfer(transferId)[0] shouldBe Timestamp.from(result.receivedAt)
+                findSettlement(settlementId) shouldBe listOf("COMPLETED", Timestamp.from(result.receivedAt))
+            }
+        }
+
+        test("탈퇴한 수령인이 요청하면 409로 거절하고 기록하지 않는다") {
+            // given
+            val trip = createTrip()
+            val withdrawnMemberId = createMember()
+            val withdrawnId = addTripMember(trip.tripId, withdrawnMemberId, "하준", "MEMBER", "WITHDRAWN")
+            val settlementId = insertSettlement(trip.tripId, "IN_PROGRESS")
+            val transferId = insertTransfer(trip.tripId, settlementId, trip.recorderId, withdrawnId)
+
+            // when
+            val failure =
+                shouldThrow<BusinessException> {
+                    receiveTransferUseCase.receive(withdrawnMemberId, trip.tripId, settlementId, transferId)
+                }
+
+            // then
+            assertSoftly {
+                failure.errorCode shouldBe SettlementErrorCode.RECEIPT_NOT_ALLOWED
+                findTransfer(transferId)[0] shouldBe null
+                findSettlement(settlementId)[0] shouldBe "IN_PROGRESS"
+            }
+        }
+
+        test("정산 행을 잠근 탈퇴가 수령인을 WITHDRAWN으로 바꾸고 커밋하면 기다리던 수령 확인은 409로 거절한다") {
+            // given
+            val trip = createTrip()
+            val settlementId = insertSettlement(trip.tripId, "IN_PROGRESS")
+            val transferId = insertTransfer(trip.tripId, settlementId, trip.guestId, trip.recorderId)
+            val executor = Executors.newSingleThreadExecutor()
+
+            // when
+            val outcome =
+                try {
+                    val future =
+                        dataSource.connection.use { connection ->
+                            connection.autoCommit = false
+                            connection.createStatement().use {
+                                it.execute("SELECT id FROM settlement WHERE id = $settlementId FOR UPDATE")
+                                it.execute("UPDATE trip_member SET status = 'WITHDRAWN' WHERE id = ${trip.recorderId}")
+                            }
+                            val submitted =
+                                executor.submit(
+                                    Callable<Any> {
+                                        receiveTransferUseCase.receive(trip.recorderMemberId, trip.tripId, settlementId, transferId)
+                                    },
+                                )
+                            awaitLockWaiters(connection)
+                            connection.commit()
+                            submitted
+                        }
+                    outcome(future)
+                } finally {
+                    executor.shutdownNow()
+                }
+
+            // then
+            assertSoftly {
+                (outcome.exceptionOrNull() as BusinessException).errorCode shouldBe SettlementErrorCode.RECEIPT_NOT_ALLOWED
+                findTransfer(transferId)[0] shouldBe null
+                findSettlement(settlementId)[0] shouldBe "IN_PROGRESS"
+            }
+        }
+
         test("관리자나 송금인처럼 수령인이 아닌 참여자, 여행 참여자가 아닌 회원이 요청하면 403으로 거절하고 기록하지 않는다") {
             // given
             val trip = createTrip()
