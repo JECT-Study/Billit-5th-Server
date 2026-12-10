@@ -8,9 +8,12 @@ import com.ject.module.auth.domain.AuthErrorCode
 import com.ject.module.auth.implement.AuthTokenCreator
 import com.ject.module.auth.usecase.port.AppleAuthorizationPort
 import com.ject.module.member.domain.WithdrawalReasonType
+import com.ject.module.settlement.domain.SettlementStatus
 import com.ject.module.settlement.usecase.GetSettlementDetailUseCase
 import com.ject.module.settlement.usecase.GetSettlementStatementUseCase
+import com.ject.module.settlement.usecase.ListMySettlementsUseCase
 import com.ject.module.trip.domain.TripRepository
+import com.ject.module.trip.usecase.GetTripDetailUseCase
 import com.ject.support.IntegrationTestSupport
 import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.throwables.shouldThrow
@@ -49,6 +52,12 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
 
     @Autowired
     private lateinit var objectStorage: ObjectStorage
+
+    @Autowired
+    private lateinit var getTripDetailUseCase: GetTripDetailUseCase
+
+    @Autowired
+    private lateinit var listMySettlementsUseCase: ListMySettlementsUseCase
 
     @MockitoBean
     private lateinit var appleAuthorizationPort: AppleAuthorizationPort
@@ -255,6 +264,51 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
             assertSoftly {
                 findTransferIds(tripId) shouldBe emptyList()
                 findRecordsDeletedAt(completed) shouldBe firstDeletedAt
+            }
+        }
+
+        test("관리자가 탈퇴하면 그 여행을 삭제해 다른 참여자의 조회를 404로 거절하고, 준비 정산은 지출 점유를 풀어 논리 삭제하며 발행 정산은 다른 참여자의 내 정산 목록에 남긴다") {
+            // given
+            val memberId = createMember("GOOGLE")
+            val otherMemberId = createMember("GOOGLE")
+            val tripId = createTrip()
+            val me = addTripMember(tripId, memberId, "민지", "ADMIN", "MEMBER")
+            val other = addTripMember(tripId, otherMemberId, "지훈", "MEMBER", "MEMBER")
+            val draft = createSettlement(tripId, "DRAFT", me)
+            val draftExpense = occupyExpense(tripId, draft, payer = other)
+            val inProgress = createSettlement(tripId, "IN_PROGRESS", me)
+            val inProgressExpense = includeExpense(tripId, inProgress, payer = other, shares = listOf(me, other))
+            val joinedTripId = createTrip()
+            val joinedTripAdmin = addTripMember(joinedTripId, otherMemberId, "지훈", "ADMIN", "MEMBER")
+            addTripMember(joinedTripId, memberId, "민지", "MEMBER", "MEMBER")
+            val joinedDraft = createSettlement(joinedTripId, "DRAFT", joinedTripAdmin)
+            val joinedDraftExpense = occupyExpense(joinedTripId, joinedDraft, payer = joinedTripAdmin)
+
+            // when
+            withdrawMemberUseCase.withdraw(memberId, emptySet(), null)
+
+            // then
+            val withdrawnAt = jdbc.queryForObject("SELECT withdrawn_at FROM member WHERE id = ?", Timestamp::class.java, memberId)
+            assertSoftly {
+                findDeletedAt("trip", tripId) shouldBe withdrawnAt
+                findDeletedAt("trip", joinedTripId) shouldBe null
+                shouldThrow<BusinessException> { getTripDetailUseCase.get(otherMemberId, tripId) }.errorCode shouldBe
+                    CommonErrorCode.NOT_FOUND
+                findDeletedAt("settlement", draft) shouldBe withdrawnAt
+                findExpenseSettlementId(draftExpense) shouldBe null
+                findDeletedAt("settlement", inProgress) shouldBe null
+                findExpenseSettlementId(inProgressExpense) shouldBe inProgress
+                findDeletedAt("settlement", joinedDraft) shouldBe null
+                findExpenseSettlementId(joinedDraftExpense) shouldBe joinedDraft
+                listMySettlementsUseCase
+                    .list(
+                        otherMemberId,
+                        null,
+                        0,
+                        20,
+                    ).items
+                    .map { it.summary.settlementId to it.summary.status } shouldBe
+                    listOf(inProgress to SettlementStatus.IN_PROGRESS)
             }
         }
 
@@ -503,6 +557,36 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
         }
         return expenseId
     }
+
+    /** [payer]가 결제한 원화 100원 지출을 [settlementId]가 점유하게 넣습니다. 포함 지출 스냅샷은 만들지 않습니다. */
+    private fun occupyExpense(
+        tripId: Long,
+        settlementId: Long,
+        payer: Long,
+    ): Long =
+        checkNotNull(
+            jdbc.queryForObject(
+                "INSERT INTO expense (trip_id, idempotency_key, name, split_type, original_amount, discount_amount, amount, " +
+                    "currency, paid_date, payer_trip_member_id, created_by_trip_member_id, payment_method, exchange_rate, " +
+                    "exchange_rate_source, krw_amount, settlement_id, created_at, updated_at) " +
+                    "VALUES (?, ?, '식사', 'EQUAL', 100, 0, 100, 'KRW', '2026-11-05', ?, ?, 'CARD', 1, 'MANUAL', 100, ?, now(), now()) " +
+                    "RETURNING id",
+                Long::class.java,
+                tripId,
+                UUID.randomUUID(),
+                payer,
+                payer,
+                settlementId,
+            ),
+        )
+
+    private fun findDeletedAt(
+        table: String,
+        id: Long,
+    ): Timestamp? = jdbc.queryForObject("SELECT deleted_at FROM $table WHERE id = ?", Timestamp::class.java, id)
+
+    private fun findExpenseSettlementId(expenseId: Long): Long? =
+        jdbc.queryForObject("SELECT settlement_id FROM expense WHERE id = ?", Long::class.java, expenseId)
 
     private fun insertTransfer(
         tripId: Long,

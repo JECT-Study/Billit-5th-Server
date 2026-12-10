@@ -60,6 +60,14 @@ interface TripJpaRepository : JpaRepository<Trip, Long> {
         @Param("id") id: Long,
     ): Trip?
 
+    /** 벌크 UPDATE는 Auditing을 거치지 않으므로 수정 시각도 이 쿼리에서 바꿉니다. */
+    @Modifying(clearAutomatically = true)
+    @Query("UPDATE Trip t SET t.deletedAt = :now, t.updatedAt = :now WHERE t.id IN :ids AND t.deletedAt IS NULL")
+    fun markDeleted(
+        @Param("ids") ids: Collection<Long>,
+        @Param("now") now: Instant,
+    ): Int
+
     /** 이 트랜잭션의 `lock_timeout`을 [value]로 바꾸고 바뀐 값을 반환합니다. 트랜잭션이 끝나면 원래 값으로 돌아갑니다. */
     @Query("SELECT set_config('lock_timeout', :value, true)", nativeQuery = true)
     fun setLocalLockTimeout(

@@ -1,21 +1,32 @@
 package com.ject.module.trip.usecase
 
 import com.ject.global.error.BusinessException
+import com.ject.global.error.CommonErrorCode
+import com.ject.module.member.usecase.WithdrawMemberUseCase
 import com.ject.module.trip.domain.TripErrorCode
 import com.ject.module.trip.domain.TripMembershipResult
 import com.ject.support.IntegrationTestSupport
 import io.kotest.assertions.assertSoftly
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import org.springframework.beans.factory.annotation.Autowired
 import java.util.UUID
+import java.util.concurrent.Callable
 import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import javax.sql.DataSource
 
 class JoinTripUseCaseTest : IntegrationTestSupport() {
     @Autowired
     private lateinit var joinTripUseCase: JoinTripUseCase
+
+    @Autowired
+    private lateinit var withdrawMemberUseCase: WithdrawMemberUseCase
+
+    @Autowired
+    private lateinit var dataSource: DataSource
 
     private val memberIds = mutableListOf<Long>()
     private val tripIds = mutableListOf<Long>()
@@ -27,7 +38,10 @@ class JoinTripUseCaseTest : IntegrationTestSupport() {
                 jdbc.update("DELETE FROM trip WHERE id = ?", id)
             }
             tripIds.clear()
-            memberIds.forEach { id -> jdbc.update("DELETE FROM member WHERE id = ?", id) }
+            memberIds.forEach { id ->
+                jdbc.update("DELETE FROM auth_session WHERE member_id = ?", id)
+                jdbc.update("DELETE FROM member WHERE id = ?", id)
+            }
             memberIds.clear()
         }
 
@@ -67,6 +81,54 @@ class JoinTripUseCaseTest : IntegrationTestSupport() {
                 results.count { it.isNewMember } shouldBe 1
                 countTripMembers(tripId) shouldBe 2
             }
+        }
+
+        test("탈퇴한 회원이 참여하면 401로 거절하고 참여 정보를 만들지 않는다") {
+            // given
+            val (tripId, inviteCode) = createTrip(memberCapacity = 3)
+            val memberId = createMember()
+            withdrawMemberUseCase.withdraw(memberId, emptySet(), null)
+
+            // when
+            val exception = shouldThrow<BusinessException> { joinTripUseCase.join(memberId, inviteCode, "지훈") }
+
+            // then
+            assertSoftly {
+                exception.errorCode shouldBe CommonErrorCode.UNAUTHORIZED
+                countTripMembers(tripId) shouldBe 1
+            }
+        }
+
+        test("여행 행 잠금을 기다리는 참여와 같은 회원의 탈퇴가 겹치면 탈퇴는 참여가 끝날 때까지 기다려 그 참여 정보까지 탈퇴로 바꾼다") {
+            // given
+            val (tripId, inviteCode) = createTrip(memberCapacity = 3)
+            val memberId = createMember()
+            val executor = Executors.newFixedThreadPool(2)
+
+            // when
+            try {
+                dataSource.connection.use { connection ->
+                    connection.autoCommit = false
+                    connection.createStatement().use { it.execute("SELECT id FROM trip WHERE id = $tripId FOR UPDATE") }
+                    val join = executor.submit(Callable { joinTripUseCase.join(memberId, inviteCode, "지훈") })
+                    awaitLockWaiters(connection)
+                    val withdraw = executor.submit(Callable { withdrawMemberUseCase.withdraw(memberId, emptySet(), null) })
+                    awaitLockWaiters(connection, waiters = 2)
+                    connection.commit()
+                    join.get(20, TimeUnit.SECONDS)
+                    withdraw.get(20, TimeUnit.SECONDS)
+                }
+            } finally {
+                executor.shutdownNow()
+            }
+
+            // then
+            jdbc.queryForObject(
+                "SELECT status::text FROM trip_member WHERE trip_id = ? AND member_id = ?",
+                String::class.java,
+                tripId,
+                memberId,
+            ) shouldBe "WITHDRAWN"
         }
     }
 

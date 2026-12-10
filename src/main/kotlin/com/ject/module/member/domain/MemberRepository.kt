@@ -71,6 +71,14 @@ interface MemberRepository {
         withdrawnAt: Instant,
     ): MemberWithdrawalResult?
 
+    /**
+     * 탈퇴하지 않은 회원 행에 공유 잠금을 걸고 `true`를 반환합니다. 회원이 없거나 탈퇴했으면 `false`입니다.
+     *
+     * [withdrawIfActive]의 잠금과 충돌하므로, 탈퇴와 겹치면 탈퇴가 커밋된 뒤의 상태로 판단하고 반대로 탈퇴는 이 트랜잭션이 끝날 때까지 기다립니다.
+     * 트랜잭션: 호출하는 UseCase의 트랜잭션이 필요하며, 잠금은 그 트랜잭션이 끝날 때 풀립니다.
+     */
+    fun lockIfNotWithdrawn(memberId: Long): Boolean
+
     /** 탈퇴 사유를 회원 ID 없이 저장합니다. 트랜잭션은 호출하는 UseCase가 엽니다. */
     fun saveWithdrawalReasons(reasons: List<WithdrawalReason>)
 }

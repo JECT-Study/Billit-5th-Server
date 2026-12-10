@@ -4,6 +4,7 @@ import com.ject.global.error.BusinessException
 import com.ject.global.error.CommonErrorCode
 import com.ject.module.expense.domain.ExpenseCurrency
 import com.ject.module.expense.domain.ExpenseRepository
+import com.ject.module.member.usecase.WithdrawMemberUseCase
 import com.ject.module.settlement.domain.SettlementDetailResult
 import com.ject.module.settlement.domain.SettlementErrorCode
 import com.ject.module.settlement.domain.SettlementMethod
@@ -58,6 +59,9 @@ class ConfirmSettlementUseCaseTest : IntegrationTestSupport() {
 
     @Autowired
     private lateinit var expiredSettlementPreparationCleaner: ExpiredSettlementPreparationCleaner
+
+    @Autowired
+    private lateinit var withdrawMemberUseCase: WithdrawMemberUseCase
 
     @Autowired
     private lateinit var tripRepository: TripRepository
@@ -944,6 +948,43 @@ class ConfirmSettlementUseCaseTest : IntegrationTestSupport() {
                 count("settlement_expense", trip.tripId) shouldBe 0
                 count("transfer", trip.tripId) shouldBe 0
                 findExpenseSettlementId(expenseId) shouldBe null
+            }
+        }
+
+        test("관리자 탈퇴가 먼저 정산 행을 잠그면 확정은 탈퇴가 끝난 뒤 409 준비 오류로 거절해 삭제된 여행에 발행하지 않고, 확정이 먼저 잠그면 발행한 정산이 남는다") {
+            listOf(true, false).forEach { withdrawFirst ->
+                // given
+                val trip = createTrip()
+                val token = UUID.randomUUID()
+                val settlementId =
+                    insertSettlement(trip.tripId, trip.adminId, token, Instant.now().plusSeconds(180), settlementMethod = "SINGLE_CURRENCY")
+                val expenseId = insertSharedKrwExpense(trip, settlementId)
+                val withdraw = { withdrawMemberUseCase.withdraw(trip.adminMemberId, emptySet(), null) as Any }
+                val confirm = { confirmAsAdmin(trip, settlementId, token, SettlementMethod.SINGLE_CURRENCY) as Any }
+
+                // when
+                val (first, second) =
+                    inLockQueueOrder(settlementId, if (withdrawFirst) withdraw else confirm, if (withdrawFirst) confirm else withdraw)
+
+                // then
+                val settlement = findSettlement(settlementId)
+                assertSoftly {
+                    first.isSuccess shouldBe true
+                    jdbc.queryForObject("SELECT deleted_at IS NOT NULL FROM trip WHERE id = ?", Boolean::class.java, trip.tripId) shouldBe
+                        true
+                    if (withdrawFirst) {
+                        (second.exceptionOrNull() as BusinessException).errorCode shouldBe SettlementErrorCode.PREPARATION_INVALID
+                        settlement["status"] shouldBe "DRAFT"
+                        (settlement["deleted_at"] != null) shouldBe true
+                        count("transfer", trip.tripId) shouldBe 0
+                        findExpenseSettlementId(expenseId) shouldBe null
+                    } else {
+                        second.isSuccess shouldBe true
+                        settlement["status"] shouldBe "IN_PROGRESS"
+                        settlement["deleted_at"] shouldBe null
+                        findExpenseSettlementId(expenseId) shouldBe settlementId
+                    }
+                }
             }
         }
 
