@@ -390,7 +390,7 @@ class SecurityConfigTest : IntegrationTestSupport() {
         test("가입 전용 토큰으로 회원 API를 호출하면 401 COMMON_UNAUTHORIZED를 반환한다") {
             // given
             val memberId = createMember()
-            val registrationToken = authTokenCreator.createRegistrationToken(memberId)
+            val registrationToken = authTokenCreator.createRegistrationToken(memberId, Instant.now())
 
             // when
             val response = get(serverUrl(MEMBER_PROBE_PATH), registrationToken)
@@ -436,7 +436,7 @@ class SecurityConfigTest : IntegrationTestSupport() {
         test("가입 전용 토큰으로 가입 API를 호출하면 해당 회원으로 인증된다") {
             // given
             val memberId = createMember()
-            val registrationToken = authTokenCreator.createRegistrationToken(memberId)
+            val registrationToken = authTokenCreator.createRegistrationToken(memberId, Instant.now())
 
             // when
             val response = get(serverUrl(REGISTRATION_PROBE_PATH), registrationToken)
@@ -449,7 +449,7 @@ class SecurityConfigTest : IntegrationTestSupport() {
         test("만료된 가입 전용 토큰으로 가입 API를 호출하면 401 COMMON_UNAUTHORIZED를 반환한다") {
             // given
             val memberId = createMember()
-            val registrationToken = expiredCreator(Duration.ofMinutes(31)).createRegistrationToken(memberId)
+            val registrationToken = authTokenCreator.createRegistrationToken(memberId, Instant.now().minus(Duration.ofMinutes(31)))
 
             // when
             val response = get(serverUrl(REGISTRATION_PROBE_PATH), registrationToken)

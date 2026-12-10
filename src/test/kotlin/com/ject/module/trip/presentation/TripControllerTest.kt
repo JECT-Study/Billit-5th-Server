@@ -15,6 +15,7 @@ import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
+import java.time.Instant
 import java.util.UUID
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -201,7 +202,7 @@ class TripControllerTest : IntegrationTestSupport() {
                         "가입 전용 토큰" to
                             post(
                                 VALID_REQUEST_BODY,
-                                authTokenCreator.createRegistrationToken(pendingMemberId),
+                                authTokenCreator.createRegistrationToken(pendingMemberId, Instant.now()),
                                 idempotencyKeyWithRegistrationToken,
                             ),
                     )

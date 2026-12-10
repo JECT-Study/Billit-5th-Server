@@ -13,13 +13,30 @@ interface MemberRepository {
      * 처음 소셜 로그인한 사용자를 가입 중(`PENDING`) 회원으로 저장하고 회원 ID를 반환합니다.
      *
      * - 호출 전 검증: 호출하는 쪽이 ID 토큰을 검증하고 같은 소셜 계정의 회원이 없는지 조회합니다.
+     * - [registrationTokenIssuedAt]은 이 회원에게 발급할 가입 전용 토큰의 발급 시각이며 마지막 가입 전용 토큰 발급 시각으로 함께 저장합니다.
      * - 같은 소셜 계정의 회원이 그 사이 저장됐으면 `uq_member_social_provider_social_provider_user_id` 위반으로 판단해 `null`을 반환합니다. 다른 DB 오류는 그대로 던집니다.
      * - 트랜잭션: 자체 트랜잭션에서 저장하고 커밋합니다. 중복 위반 뒤 다시 조회할 수 있도록 다른 트랜잭션 안에서 호출하지 않습니다.
      */
     fun createPendingMember(
         socialProvider: AuthProvider,
         socialProviderUserId: String,
+        registrationTokenIssuedAt: Instant,
     ): Long?
+
+    /**
+     * 가입 중(`PENDING`) 회원의 마지막 가입 전용 토큰 발급 시각에 [issuedAt]을 기록하고 `true`를 반환합니다.
+     *
+     * - 호출 시점: 가입 전용 토큰을 발급하기 전에 호출하고, `true`일 때만 같은 [issuedAt]으로 토큰을 발급합니다.
+     * - 변경 조건: 회원이 가입 중일 때만 기록합니다. 회원이 가입을 완료했거나 탈퇴했거나 주기 삭제로 지워졌으면 기록하지 않고 `false`를 반환합니다.
+     * - 같은 회원의 로그인이 겹쳐 더 늦은 발급 시각이 이미 기록돼 있으면 그 값을 유지하고 `true`를 반환합니다. 기록된 시각은 발급한 모든 가입 전용 토큰의 발급 시각보다 앞서지 않습니다.
+     * - 주기 삭제는 DB 함수 `delete_expired_pending_members`가 이 시각이 오래된 가입 중 회원 행을 잠근 뒤 지웁니다.
+     *   주기 삭제가 회원 행을 먼저 잠갔으면 삭제 커밋을 기다린 뒤 `false`를 반환하고, 이 변경이 먼저 커밋되면 주기 삭제는 그 회원을 지우지 않습니다.
+     * - 트랜잭션: 조건부 UPDATE 한 번을 자체 트랜잭션에서 커밋합니다. DB 오류는 그대로 던집니다.
+     */
+    fun recordRegistrationTokenIssuedIfPending(
+        memberId: Long,
+        issuedAt: Instant,
+    ): Boolean
 
     /** 가입 절차에서 확인할 회원의 현재 상태를 조회합니다. 영속성 컨텍스트에 남은 값이 아니라 조회 시점의 DB 값을 반환합니다. */
     fun findRegistrationMember(memberId: Long): RegistrationMemberResult?

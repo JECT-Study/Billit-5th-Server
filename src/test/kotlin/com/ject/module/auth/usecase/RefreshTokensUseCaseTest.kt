@@ -345,7 +345,10 @@ class RefreshTokensUseCaseTest : IntegrationTestSupport() {
             // given
             val memberId = createMember()
             val tokens =
-                listOf(authTokenCreator.createMemberTokens(memberId).accessToken, authTokenCreator.createRegistrationToken(memberId))
+                listOf(
+                    authTokenCreator.createMemberTokens(memberId).accessToken,
+                    authTokenCreator.createRegistrationToken(memberId, clock.instant()),
+                )
 
             // when
             val errorCodes = tokens.map { shouldThrow<BusinessException> { refreshTokensUseCase.refresh(it) }.errorCode }

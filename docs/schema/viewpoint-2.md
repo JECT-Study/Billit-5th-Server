@@ -21,7 +21,7 @@
 
 | Name                              | Columns | Comment | Type       |
 | --------------------------------- | ------- | ------- | ---------- |
-| [public.member](public.member.md) | 12      |         | BASE TABLE |
+| [public.member](public.member.md) | 13      |         | BASE TABLE |
 
 ## Relations
 
@@ -44,6 +44,7 @@ erDiagram
   timestamp_with_time_zone created_at ""
   timestamp_with_time_zone updated_at ""
   varchar_255_ profile_image_key ""
+  timestamp_with_time_zone registration_token_issued_at ""
 }
 "public.trip" {
   bigint id ""

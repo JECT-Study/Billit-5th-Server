@@ -25,6 +25,7 @@ import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
+import java.time.Instant
 import java.util.UUID
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -82,7 +83,7 @@ class MemberControllerTest : IntegrationTestSupport() {
                 createPolicy("OCR", "v1", isRequired = false, effectiveAt = "now() - interval '1 day'")
 
                 // when
-                val response = get(REGISTRATION_PATH, authTokenCreator.createRegistrationToken(memberId))
+                val response = get(REGISTRATION_PATH, authTokenCreator.createRegistrationToken(memberId, Instant.now()))
 
                 // then
                 assertSoftly {
@@ -117,7 +118,7 @@ class MemberControllerTest : IntegrationTestSupport() {
                 val memberId = createMember("ACTIVE")
 
                 // when
-                val response = get(REGISTRATION_PATH, authTokenCreator.createRegistrationToken(memberId))
+                val response = get(REGISTRATION_PATH, authTokenCreator.createRegistrationToken(memberId, Instant.now()))
 
                 // then
                 assertSoftly {
@@ -129,7 +130,7 @@ class MemberControllerTest : IntegrationTestSupport() {
             test("가입 전용 토큰의 회원이 없으면 401 COMMON_UNAUTHORIZED를 반환한다") {
                 // given
                 val memberId = createMember("PENDING")
-                val registrationToken = authTokenCreator.createRegistrationToken(memberId)
+                val registrationToken = authTokenCreator.createRegistrationToken(memberId, Instant.now())
                 jdbc.update("DELETE FROM member WHERE id = ?", memberId)
 
                 // when
@@ -206,7 +207,7 @@ class MemberControllerTest : IntegrationTestSupport() {
 
             test("가입 전용 토큰이면 401 COMMON_UNAUTHORIZED를 반환한다") {
                 // given
-                val registrationToken = authTokenCreator.createRegistrationToken(createMember("PENDING"))
+                val registrationToken = authTokenCreator.createRegistrationToken(createMember("PENDING"), Instant.now())
 
                 // when
                 val response = get(MY_PROFILE_PATH, registrationToken)
@@ -314,7 +315,7 @@ class MemberControllerTest : IntegrationTestSupport() {
                     """.trimIndent()
 
                 // when
-                val response = post(REGISTRATION_PATH, requestBody, authTokenCreator.createRegistrationToken(memberId))
+                val response = post(REGISTRATION_PATH, requestBody, authTokenCreator.createRegistrationToken(memberId, Instant.now()))
 
                 // then
                 val data = body(response)["data"] as Map<*, *>
@@ -335,7 +336,7 @@ class MemberControllerTest : IntegrationTestSupport() {
                     """{"agreements":[{"termsId":"$termsId","isAgreed":false}],"platform":"ANDROID","appVersion":"1.0.0","isAgeEligible":true}"""
 
                 // when
-                val response = post(REGISTRATION_PATH, requestBody, authTokenCreator.createRegistrationToken(memberId))
+                val response = post(REGISTRATION_PATH, requestBody, authTokenCreator.createRegistrationToken(memberId, Instant.now()))
 
                 // then
                 assertSoftly {
@@ -352,7 +353,7 @@ class MemberControllerTest : IntegrationTestSupport() {
                 val requestBody = """{"agreements":[],"platform":"ANDROID","appVersion":"1.0.0","isAgeEligible":true}"""
 
                 // when
-                val response = post(REGISTRATION_PATH, requestBody, authTokenCreator.createRegistrationToken(memberId))
+                val response = post(REGISTRATION_PATH, requestBody, authTokenCreator.createRegistrationToken(memberId, Instant.now()))
 
                 // then
                 assertSoftly {
@@ -364,7 +365,7 @@ class MemberControllerTest : IntegrationTestSupport() {
             test("형식이 틀린 가입 완료 요청은 400 COMMON_INVALID_REQUEST를 반환하고 회원은 가입 중으로 남는다") {
                 // given
                 val memberId = createMember("PENDING")
-                val registrationToken = authTokenCreator.createRegistrationToken(memberId)
+                val registrationToken = authTokenCreator.createRegistrationToken(memberId, Instant.now())
                 val requestBodies =
                     mapOf(
                         "가입 때 받지 않는 닉네임" to
@@ -484,7 +485,7 @@ class MemberControllerTest : IntegrationTestSupport() {
 
             test("가입 전용 토큰이면 401 COMMON_UNAUTHORIZED를 반환한다") {
                 // given
-                val registrationToken = authTokenCreator.createRegistrationToken(createMember("PENDING"))
+                val registrationToken = authTokenCreator.createRegistrationToken(createMember("PENDING"), Instant.now())
 
                 // when
                 val response = post(WITHDRAWAL_PATH, """{"reasons":[]}""", registrationToken)
