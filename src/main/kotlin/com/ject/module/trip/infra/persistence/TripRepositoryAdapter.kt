@@ -134,6 +134,14 @@ class TripRepositoryAdapter(
             )
         }
 
+    override fun findAdministeredTripIds(memberId: Long): List<Long> =
+        tripMemberJpaRepository.findAdministeredTripIds(memberId, TripMemberRole.ADMIN)
+
+    override fun deleteTrips(
+        tripIds: Collection<Long>,
+        now: Instant,
+    ): Int = if (tripIds.isEmpty()) 0 else tripJpaRepository.markDeleted(tripIds, now)
+
     override fun withdrawMember(
         memberId: Long,
         withdrawnAt: Instant,

@@ -112,6 +112,20 @@ interface TripRepository {
     /** 여행의 모든 참여자를 값으로 조회합니다. 나간 회원과 탈퇴 회원도 포함하며 순서는 보장하지 않습니다. 다른 업무가 참여 여부를 판단할 때 씁니다. */
     fun findParticipants(tripId: Long): List<TripParticipantResult>
 
+    /** [memberId]가 관리자인 삭제되지 않은 여행의 ID입니다. 행을 잠그지 않으며 순서는 보장하지 않습니다. 회원 탈퇴가 삭제할 여행을 찾을 때 씁니다. */
+    fun findAdministeredTripIds(memberId: Long): List<Long>
+
+    /**
+     * [tripIds] 중 삭제되지 않은 여행에 삭제 시각과 수정 시각을 [now]로 기록하고 바꾼 여행 수를 반환합니다. 빈 목록이면 조회하지 않습니다.
+     *
+     * 관리자 탈퇴에만 씁니다. 지출과 정산 기록이 남아 있어도 삭제하며, 여행 행을 잠근 참여 요청은 이 변경이 커밋된 뒤 여행을 찾지 못합니다.
+     * 트랜잭션: 호출하는 UseCase의 트랜잭션에 참여합니다. 실행 뒤 영속성 컨텍스트를 비웁니다.
+     */
+    fun deleteTrips(
+        tripIds: Collection<Long>,
+        now: Instant,
+    ): Int
+
     /**
      * 탈퇴하는 회원의 참여 중(`MEMBER`)이거나 나간(`LEFT`) 참여 정보를 모두 탈퇴(`WITHDRAWN`)로 바꾸고 여행방 닉네임을 비웁니다. 회원 ID는 남깁니다.
      *

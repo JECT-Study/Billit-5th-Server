@@ -133,23 +133,31 @@ class SettlementRepositoryAdapter(
 
     override fun deleteWithdrawnMemberRecords(
         tripMemberIds: Collection<Long>,
+        administeredTripIds: Collection<Long>,
         now: Instant,
-    ): List<Long> {
+    ): Map<Long, Long> {
         if (tripMemberIds.isEmpty()) {
-            return emptyList()
+            return emptyMap()
         }
+        val settlements =
+            settlementJpaRepository.findForUpdateByParticipants(
+                tripMemberIds,
+                PUBLISHED_STATUSES,
+                SettlementStatus.DRAFT,
+                administeredTripIds,
+            )
+        val preparations = settlements.filter { it.status == SettlementStatus.DRAFT }.associate { checkNotNull(it.id) to it.tripId }
         val settlementIds =
-            settlementJpaRepository
-                .findForUpdateByParticipants(tripMemberIds, PUBLISHED_STATUSES)
+            settlements
                 .filter { it.status == SettlementStatus.COMPLETED || it.status == SettlementStatus.CANCELED }
                 .map { checkNotNull(it.id) }
-        if (settlementIds.isEmpty()) {
-            return emptyList()
+        preparations.keys.forEach { deletePreparation(it, now) }
+        if (settlementIds.isNotEmpty()) {
+            // 잠근 정산은 모두 탈퇴 회원의 기록이 있어 찾은 것이므로, 지운 행 수를 세지 않고 모든 정산에 삭제 시각을 기록합니다.
+            deleteRecords(settlementIds, tripMemberIds)
+            settlementJpaRepository.recordRecordsDeleted(settlementIds, now)
         }
-        // 잠근 정산은 모두 탈퇴 회원의 기록이 있어 찾은 것이므로, 지운 행 수를 세지 않고 모든 정산에 삭제 시각을 기록합니다.
-        deleteRecords(settlementIds, tripMemberIds)
-        settlementJpaRepository.recordRecordsDeleted(settlementIds, now)
-        return settlementIds
+        return preparations
     }
 
     override fun findWithdrawnMemberRecords(cutoff: Instant): List<WithdrawnSettlementRecordResult> =

@@ -7,8 +7,10 @@ import com.ject.module.trip.domain.TripMemberStatus
 import jakarta.persistence.LockModeType
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Lock
+import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.query.Param
+import java.time.Instant
 import java.util.UUID
 
 interface TripJpaRepository : JpaRepository<Trip, Long> {
@@ -57,6 +59,14 @@ interface TripJpaRepository : JpaRepository<Trip, Long> {
     fun findByIdAndDeletedAtIsNullForUpdate(
         @Param("id") id: Long,
     ): Trip?
+
+    /** 벌크 UPDATE는 Auditing을 거치지 않으므로 수정 시각도 이 쿼리에서 바꿉니다. */
+    @Modifying(clearAutomatically = true)
+    @Query("UPDATE Trip t SET t.deletedAt = :now, t.updatedAt = :now WHERE t.id IN :ids AND t.deletedAt IS NULL")
+    fun markDeleted(
+        @Param("ids") ids: Collection<Long>,
+        @Param("now") now: Instant,
+    ): Int
 
     /** 이 트랜잭션의 `lock_timeout`을 [value]로 바꾸고 바뀐 값을 반환합니다. 트랜잭션이 끝나면 원래 값으로 돌아갑니다. */
     @Query("SELECT set_config('lock_timeout', :value, true)", nativeQuery = true)

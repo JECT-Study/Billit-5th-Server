@@ -96,6 +96,14 @@ interface MemberJpaRepository : JpaRepository<Member, Long> {
         @Param("ids") ids: Collection<Long>,
     ): List<WithdrawnMemberResult>
 
+    /** `SELECT ... FOR SHARE`로 조회합니다. */
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("SELECT m FROM Member m WHERE m.id = :id AND m.status <> :status")
+    fun findByIdAndStatusNotForShare(
+        @Param("id") id: Long,
+        @Param("status") status: MemberStatus,
+    ): Member?
+
     @Modifying(clearAutomatically = true)
     @Query(
         """

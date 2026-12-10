@@ -107,6 +107,9 @@ class MemberRepositoryAdapter(
         return MemberWithdrawalResult(profileImageKey = member.profileImageKey)
     }
 
+    override fun lockIfNotWithdrawn(memberId: Long): Boolean =
+        memberJpaRepository.findByIdAndStatusNotForShare(memberId, MemberStatus.WITHDRAWN) != null
+
     override fun saveWithdrawalReasons(reasons: List<WithdrawalReason>) {
         withdrawalReasonJpaRepository.saveAll(reasons)
     }
