@@ -18,6 +18,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
 import java.time.ZoneId
+import java.util.UUID
 
 /**
  * 가입을 마친 회원의 계정을 탈퇴 처리합니다. 미완료 정산이 있어도 탈퇴할 수 있습니다.
@@ -81,9 +82,11 @@ class WithdrawMemberUseCase(
         tripRepository.deleteTrips(administeredTripIds, now)
         manualExchangeRateRepository.deleteRecordsByCreators(tripMemberIds)
         tripRepository.withdrawMember(memberId, now)
+        val withdrawalId = UUID.randomUUID()
         memberRepository.saveWithdrawalReasons(
             reasons.map {
                 WithdrawalReason(
+                    withdrawalId = withdrawalId,
                     reason = it,
                     otherReasonText = if (it == WithdrawalReasonType.ETC) otherReasonText else null,
                     withdrawnOn = now.atZone(SEOUL).toLocalDate(),

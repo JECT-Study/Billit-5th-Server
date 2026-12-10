@@ -16,6 +16,9 @@ import java.util.UUID
 @Entity
 @Table(name = "withdrawal_reason")
 class WithdrawalReason(
+    /** 한 번의 탈퇴에서 고른 사유 행을 묶는 무작위 UUID입니다. 회원을 알아낼 수 없게 회원 ID나 탈퇴 시각에서 만들지 않습니다. */
+    @field:Column(name = "withdrawal_id", nullable = false, updatable = false)
+    val withdrawalId: UUID,
     @field:Enumerated(EnumType.STRING)
     @field:JdbcTypeCode(SqlTypes.NAMED_ENUM)
     @field:Column(name = "reason", nullable = false)

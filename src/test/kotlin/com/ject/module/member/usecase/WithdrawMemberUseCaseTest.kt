@@ -321,7 +321,7 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
             withdrawMemberUseCase.withdraw(memberId, setOf(WithdrawalReasonType.NO_FEATURE, WithdrawalReasonType.ETC), otherReasonText)
 
             // then
-            newWithdrawalReasons().map { it - "id" - "withdrawn_on" } shouldContainExactlyInAnyOrder
+            newWithdrawalReasons().map { it - "id" - "withdrawn_on" - "withdrawal_id" } shouldContainExactlyInAnyOrder
                 listOf(
                     mapOf("reason" to "NO_FEATURE", "other_reason_text" to null),
                     mapOf("reason" to "ETC", "other_reason_text" to otherReasonText),
@@ -333,6 +333,22 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
                     memberId,
                 )
             newWithdrawalReasons().map { it["withdrawn_on"] }.distinct() shouldBe listOf(withdrawnOn)
+        }
+
+        test("한 번의 탈퇴에서 고른 사유 행은 같은 탈퇴 단위 ID로 묶고 다른 탈퇴와는 다른 ID를 쓴다") {
+            // given
+            val memberId = createMember("GOOGLE")
+            val otherMemberId = createMember("GOOGLE")
+
+            // when
+            withdrawMemberUseCase.withdraw(memberId, setOf(WithdrawalReasonType.NO_FEATURE, WithdrawalReasonType.NO_CURRENCY), null)
+            val first = newWithdrawalReasons().map { it["withdrawal_id"] }.toSet()
+            withdrawMemberUseCase.withdraw(otherMemberId, setOf(WithdrawalReasonType.NO_FEATURE), null)
+
+            // then
+            first.size shouldBe 1
+            newWithdrawalReasons().groupBy({ it["withdrawal_id"] }, { it["reason"] }).values.map { it.size } shouldContainExactlyInAnyOrder
+                listOf(2, 1)
         }
 
         test("애플로 가입한 회원이 탈퇴하면 커밋한 뒤 애플 연결 해제를 요청하고 성공하면 저장된 토큰을 지운다") {
@@ -635,6 +651,8 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
     /** 이 테스트에서 새로 저장한 탈퇴 사유입니다. ID가 무작위라 테스트 전에 있던 ID를 빼서 찾습니다. */
     private fun newWithdrawalReasons(): List<Map<String, Any?>> =
         jdbc
-            .queryForList("SELECT id::text AS id, reason::text AS reason, other_reason_text, withdrawn_on FROM withdrawal_reason")
-            .filterNot { it["id"] in existingWithdrawalReasonIds }
+            .queryForList(
+                "SELECT id::text AS id, withdrawal_id::text AS withdrawal_id, reason::text AS reason, other_reason_text, withdrawn_on " +
+                    "FROM withdrawal_reason",
+            ).filterNot { it["id"] in existingWithdrawalReasonIds }
 }
