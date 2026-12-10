@@ -114,6 +114,9 @@ app:
       base-url: https://billit.test/invitations
     confirmation:
       lock-timeout: 2s
+  settlement:
+    withdrawn-records:
+      cleanup-cron: "0 50 3 * * *"
   expense:
     receipt-recognition:
       provider: gemini

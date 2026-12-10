@@ -114,6 +114,9 @@ app:
       base-url: ${TRIP_INVITATION_BASE_URL:http://localhost:3000/invitations}
     confirmation:
       lock-timeout: ${TRIP_CONFIRMATION_LOCK_TIMEOUT:2s}
+  settlement:
+    withdrawn-records:
+      cleanup-cron: "0 50 3 * * *"
   expense:
     receipt-recognition:
       provider: ${RECEIPT_RECOGNITION_PROVIDER:gemini}

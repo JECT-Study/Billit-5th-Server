@@ -6,6 +6,7 @@ import com.ject.module.settlement.domain.ReceiptConfirmationResult
 import com.ject.module.settlement.domain.SettlementErrorCode
 import com.ject.module.settlement.domain.SettlementRepository
 import com.ject.module.settlement.domain.SettlementStatus
+import com.ject.module.settlement.implement.SettlementCompleter
 import com.ject.module.trip.domain.TripMemberStatus
 import com.ject.module.trip.domain.TripRepository
 import org.springframework.stereotype.Service
@@ -18,6 +19,7 @@ import java.time.temporal.ChronoUnit
 class ReceiveTransferUseCase(
     private val tripRepository: TripRepository,
     private val settlementRepository: SettlementRepository,
+    private val settlementCompleter: SettlementCompleter,
     private val clock: Clock,
 ) {
     /**
@@ -30,6 +32,7 @@ class ReceiveTransferUseCase(
      * 5. 수령 확인 시각을 기록합니다.
      * 6. 수령을 확인하지 않은 송금 중 수령인이 참여 중인 회원(`MEMBER`)인 송금이 남지 않으면 정산을 `COMPLETED`로 바꿉니다.
      *    수령인이 나갔거나 탈퇴한 미확인 송금은 확인할 수 없으므로 완료 판단에서 뺍니다. 송금인의 상태는 보지 않습니다.
+     *    완료하면 탈퇴 회원의 송금 관계와 금액을 바로 지우고 `records_deleted_at`을 기록합니다([SettlementCompleter]).
      *
      * 5와 6은 한 트랜잭션에서 함께 반영되며, 하나라도 실패하면 모두 롤백합니다.
      * 참여자 상태는 정산 행 잠금 뒤에 읽으므로, 잠금을 기다리는 동안 커밋된 탈퇴도 반영합니다.
@@ -66,15 +69,11 @@ class ReceiveTransferUseCase(
         val receivedAt = clock.instant().truncatedTo(ChronoUnit.MICROS)
         settlementRepository.recordTransferReceipt(transferId, receivedAt)
 
-        val statuses = participants.associate { it.tripMemberId to it.status }
-        val hasReceivableTransfer =
-            settlementRepository.findUnreceivedReceiverIds(settlementId).any { statuses[it] == TripMemberStatus.MEMBER }
         val status =
-            if (hasReceivableTransfer) {
-                SettlementStatus.IN_PROGRESS
-            } else {
-                settlementRepository.completeSettlement(settlementId, receivedAt)
+            if (settlementCompleter.completeIfSettled(settlementId, participants, receivedAt)) {
                 SettlementStatus.COMPLETED
+            } else {
+                SettlementStatus.IN_PROGRESS
             }
         return ReceiptConfirmationResult(
             transferId = transferId,

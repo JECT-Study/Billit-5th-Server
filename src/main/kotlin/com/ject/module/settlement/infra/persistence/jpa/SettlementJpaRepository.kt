@@ -3,6 +3,8 @@ package com.ject.module.settlement.infra.persistence.jpa
 import com.ject.module.settlement.domain.Settlement
 import com.ject.module.settlement.domain.SettlementMethod
 import com.ject.module.settlement.domain.SettlementStatus
+import com.ject.module.settlement.domain.WithdrawnSettlementRecordResult
+import com.ject.module.trip.domain.TripMemberStatus
 import jakarta.persistence.LockModeType
 import org.springframework.data.domain.Pageable
 import org.springframework.data.jpa.repository.JpaRepository
@@ -199,4 +201,38 @@ interface SettlementJpaRepository : JpaRepository<Settlement, Long> {
         @Param("ids") ids: Collection<Long>,
         @Param("now") now: Instant,
     ): Int
+
+    @Query(
+        """
+        SELECT new com.ject.module.settlement.domain.WithdrawnSettlementRecordResult(s.id, tm.id, m.withdrawnAt)
+        FROM Settlement s, TripMember tm, Member m
+        WHERE s.deletedAt IS NULL
+          AND tm.tripId = s.tripId AND tm.status = :withdrawnStatus AND m.id = tm.memberId
+          AND (s.status IN :closedStatuses OR (s.status = :inProgressStatus AND m.withdrawnAt <= :cutoff))
+          AND (
+              EXISTS (
+                  SELECT se.id FROM SettlementExpense se
+                  WHERE se.settlementId = s.id
+                    AND (
+                        se.payerTripMemberId = tm.id
+                        OR EXISTS (
+                            SELECT sh.id FROM SettlementExpenseShare sh
+                            WHERE sh.settlementExpenseId = se.id AND sh.tripMemberId = tm.id
+                        )
+                    )
+              )
+              OR EXISTS (
+                  SELECT t.id FROM Transfer t
+                  WHERE t.settlementId = s.id AND (t.senderTripMemberId = tm.id OR t.receiverTripMemberId = tm.id)
+              )
+          )
+        ORDER BY s.id, tm.id
+        """,
+    )
+    fun findWithdrawnMemberRecords(
+        @Param("withdrawnStatus") withdrawnStatus: TripMemberStatus,
+        @Param("closedStatuses") closedStatuses: Collection<SettlementStatus>,
+        @Param("inProgressStatus") inProgressStatus: SettlementStatus,
+        @Param("cutoff") cutoff: Instant,
+    ): List<WithdrawnSettlementRecordResult>
 }
