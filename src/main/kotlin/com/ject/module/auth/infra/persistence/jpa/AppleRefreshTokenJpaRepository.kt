@@ -1,6 +1,7 @@
 package com.ject.module.auth.infra.persistence.jpa
 
 import com.ject.module.auth.domain.AppleRefreshToken
+import com.ject.module.member.domain.MemberStatus
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
@@ -10,6 +11,11 @@ import java.time.Instant
 
 interface AppleRefreshTokenJpaRepository : JpaRepository<AppleRefreshToken, Long> {
     fun findByMemberId(memberId: Long): AppleRefreshToken?
+
+    @Query("SELECT t.memberId FROM AppleRefreshToken t JOIN Member m ON m.id = t.memberId WHERE m.status = :status ORDER BY t.memberId")
+    fun findMemberIdsByMemberStatus(
+        @Param("status") status: MemberStatus,
+    ): List<Long>
 
     @Transactional
     @Modifying
