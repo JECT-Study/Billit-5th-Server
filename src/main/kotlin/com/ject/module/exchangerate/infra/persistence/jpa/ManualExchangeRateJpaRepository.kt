@@ -59,4 +59,10 @@ interface ManualExchangeRateJpaRepository : JpaRepository<ManualExchangeRate, Lo
         @Param("tripId") tripId: Long,
         @Param("createdByTripMemberId") createdByTripMemberId: Long,
     ): Int
+
+    @Modifying
+    @Query("DELETE FROM ManualExchangeRate r WHERE r.createdByTripMemberId IN :createdByTripMemberIds")
+    fun deleteRecordsByCreators(
+        @Param("createdByTripMemberIds") createdByTripMemberIds: Collection<Long>,
+    ): Int
 }

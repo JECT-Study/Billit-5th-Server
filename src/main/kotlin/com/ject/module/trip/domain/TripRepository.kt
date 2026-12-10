@@ -1,5 +1,6 @@
 package com.ject.module.trip.domain
 
+import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
@@ -110,4 +111,16 @@ interface TripRepository {
 
     /** 여행의 모든 참여자를 값으로 조회합니다. 나간 회원과 탈퇴 회원도 포함하며 순서는 보장하지 않습니다. 다른 업무가 참여 여부를 판단할 때 씁니다. */
     fun findParticipants(tripId: Long): List<TripParticipantResult>
+
+    /**
+     * 탈퇴하는 회원의 참여 중(`MEMBER`)이거나 나간(`LEFT`) 참여 정보를 모두 탈퇴(`WITHDRAWN`)로 바꾸고 여행방 닉네임을 비웁니다. 회원 ID는 남깁니다.
+     *
+     * - 호출 전 검증: 호출하는 쪽이 같은 트랜잭션에서 회원을 탈퇴로 바꿉니다. 회원이 관리자인 여행도 참여 정보만 바꿉니다.
+     * - 반환값: 바꾼 참여 정보 수입니다. DB 오류는 그대로 던집니다.
+     * - 트랜잭션: 호출하는 UseCase의 트랜잭션에 참여합니다.
+     */
+    fun withdrawMember(
+        memberId: Long,
+        withdrawnAt: Instant,
+    ): Int
 }

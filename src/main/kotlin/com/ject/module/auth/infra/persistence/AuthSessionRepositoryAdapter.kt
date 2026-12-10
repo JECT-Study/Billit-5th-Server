@@ -35,4 +35,8 @@ class AuthSessionRepositoryAdapter(
         id: UUID,
         revokedAt: Instant,
     ): Boolean = authSessionJpaRepository.revokeIfActive(id, revokedAt) == 1
+
+    override fun deleteByMemberId(memberId: Long) {
+        authSessionJpaRepository.deleteByMemberId(memberId)
+    }
 }

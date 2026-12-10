@@ -231,6 +231,90 @@ paths:
                     code: COMMON_SERVICE_UNAVAILABLE
                     message: 일시적으로 요청을 처리할 수 없습니다.
                     errors: null
+  '/api/v1/me/withdrawal':
+    post:
+      tags:
+      - Member
+      operationId: 'withdrawMember'
+      summary: 회원 탈퇴
+      description: |
+        본인 계정을 탈퇴 처리하고 계정 접근을 차단합니다.
+
+        ### 처리 조건
+        가입을 마친 회원만 요청할 수 있으며, 미완료 정산이 있어도 탈퇴할 수 있습니다.
+        탈퇴하면 소셜 식별값, 계정 닉네임, 선택 동의 시각, 프로필 이미지와 본인이 등록한 개인 환율을 지우고 모든 로그인 세션을 종료합니다.
+        참여 중이거나 나간 여행에서는 탈퇴한 참여자로 바뀌고 여행방 닉네임이 지워집니다.
+        탈퇴 사유는 회원과 연결하지 않고 저장합니다.
+
+        ### 사용 시 주의
+        탈퇴한 뒤에는 기존 Access Token과 Refresh Token을 쓸 수 없습니다.
+        Apple로 가입한 회원은 탈퇴 뒤 Apple 계정 연결 해제를 요청하며, 해제에 실패해도 탈퇴는 유지합니다.
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        description: 탈퇴 사유 화면에서 고른 사유입니다.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - reasons
+              additionalProperties: false
+              properties:
+                reasons:
+                  type: array
+                  uniqueItems: true
+                  items:
+                    type: string
+                    enum:
+                    - SETTLEMENT_DONE
+                    - NO_CURRENCY
+                    - NO_FEATURE
+                    - OTHER_SERVICE
+                    - ETC
+                  description: |
+                    고른 탈퇴 사유입니다. 여러 개를 고를 수 있고, 고르지 않았으면 빈 배열을 보냅니다. 같은 사유를 두 번 보낼 수 없습니다.
+                    SETTLEMENT_DONE은 정산을 모두 완료함, NO_CURRENCY는 지원 통화가 없음, NO_FEATURE는 원하는 기능이 없음, OTHER_SERVICE는 다른 서비스로 이동, ETC는 기타입니다.
+                otherReasonText:
+                  type: string
+                  nullable: true
+                  minLength: 1
+                  maxLength: 100
+                  description: 기타 사유에 입력한 내용입니다. reasons에 ETC가 있을 때만 보낼 수 있습니다. 생략하거나 null이면 입력 내용 없이 저장합니다.
+            examples:
+              withReasons:
+                summary: 기타 입력을 포함한 사유 선택
+                value:
+                  reasons:
+                  - NO_FEATURE
+                  - ETC
+                  otherReasonText: 알림이 너무 많아요
+              withoutReasons:
+                summary: 사유를 고르지 않은 탈퇴
+                value:
+                  reasons: []
+      responses:
+        '204':
+          $ref: '../common/components.yml#/responses/NoContent'
+        '400':
+          description: |
+            요청 형식이나 필드가 올바르지 않습니다. 같은 사유를 두 번 보냈거나, ETC 없이 otherReasonText를 보냈거나, otherReasonText가 100자를 넘은 경우도 포함합니다.
+
+            **오류 코드:** `COMMON_INVALID_REQUEST`
+          content:
+            application/json:
+              schema:
+                $ref: '../common/components.yml#/schemas/ErrorResponse'
+              examples:
+                COMMON_INVALID_REQUEST:
+                  summary: 요청 형식이나 필드가 올바르지 않습니다.
+                  value:
+                    code: COMMON_INVALID_REQUEST
+                    message: 요청이 올바르지 않습니다.
+                    errors: null
+        '401':
+          $ref: '../common/components.yml#/responses/Unauthorized'
   '/api/v1/me/profile-image':
     put:
       tags:

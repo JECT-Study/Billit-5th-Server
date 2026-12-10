@@ -1,10 +1,14 @@
 package com.ject.module.member.presentation
 
+import com.ject.global.error.BusinessException
+import com.ject.global.error.CommonErrorCode
 import com.ject.global.error.ErrorResponse
 import com.ject.global.response.ApiResponse
 import com.ject.module.member.domain.CompleteRegistrationCommand
 import com.ject.module.member.domain.MemberErrorCode
+import com.ject.module.member.domain.WithdrawalReasonType
 import com.ject.module.member.presentation.request.CompleteRegistrationRequest
+import com.ject.module.member.presentation.request.WithdrawMemberRequest
 import com.ject.module.member.presentation.response.MemberProfileResponse
 import com.ject.module.member.presentation.response.ProfileImageResponse
 import com.ject.module.member.presentation.response.RegistrationCompletedResponse
@@ -14,6 +18,7 @@ import com.ject.module.member.usecase.ChangeProfileImageUseCase
 import com.ject.module.member.usecase.CompleteRegistrationUseCase
 import com.ject.module.member.usecase.GetMyProfileUseCase
 import com.ject.module.member.usecase.GetRegistrationUseCase
+import com.ject.module.member.usecase.WithdrawMemberUseCase
 import jakarta.validation.Valid
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
@@ -30,13 +35,14 @@ import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.multipart.MaxUploadSizeExceededException
 import org.springframework.web.multipart.MultipartFile
 
-/** 회원 API입니다. 가입 API 두 개는 가입 전용 토큰으로, 내 프로필 조회와 프로필 이미지 변경은 회원용 Access Token으로 호출합니다. */
+/** 회원 API입니다. 가입 API 두 개는 가입 전용 토큰으로, 내 프로필 조회, 프로필 이미지 변경과 회원 탈퇴는 회원용 Access Token으로 호출합니다. */
 @RestController
 @RequestMapping("/api/v1")
 class MemberController(
     private val getRegistrationUseCase: GetRegistrationUseCase,
     private val completeRegistrationUseCase: CompleteRegistrationUseCase,
     private val getMyProfileUseCase: GetMyProfileUseCase,
+    private val withdrawMemberUseCase: WithdrawMemberUseCase,
     private val changeProfileImageUseCase: ChangeProfileImageUseCase,
 ) {
     @GetMapping("/me/registration")
@@ -95,6 +101,22 @@ class MemberController(
                 socialProvider = profile.socialProvider,
             ),
         )
+    }
+
+    /** 같은 사유를 두 번 보내거나, 기타(`ETC`)를 고르지 않고 기타 입력을 보내면 400입니다. */
+    @PostMapping("/me/withdrawal")
+    fun withdraw(
+        @AuthenticationPrincipal accessToken: Jwt,
+        @Valid @RequestBody request: WithdrawMemberRequest,
+    ): ResponseEntity<Void> {
+        val reasons = request.reasons.toSet()
+        if (reasons.size != request.reasons.size || (request.otherReasonText != null && WithdrawalReasonType.ETC !in reasons)) {
+            throw BusinessException(CommonErrorCode.INVALID_REQUEST)
+        }
+
+        withdrawMemberUseCase.withdraw(memberId(accessToken), reasons, request.otherReasonText)
+
+        return ResponseEntity.noContent().build()
     }
 
     @PutMapping("/me/profile-image", consumes = [MediaType.MULTIPART_FORM_DATA_VALUE])

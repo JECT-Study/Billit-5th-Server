@@ -2,12 +2,12 @@
 
 ## Columns
 
-| Name              | Type                     | Default | Nullable | Comment |
-| ----------------- | ------------------------ | ------- | -------- | ------- |
-| id                | bigint                   |         | false    |         |
-| reason            | withdrawal_reason_type   |         | false    |         |
-| other_reason_text | varchar(255)             |         | true     |         |
-| created_at        | timestamp with time zone |         | false    |         |
+| Name              | Type                   | Default | Nullable | Comment |
+| ----------------- | ---------------------- | ------- | -------- | ------- |
+| id                | uuid                   |         | false    |         |
+| reason            | withdrawal_reason_type |         | false    |         |
+| other_reason_text | varchar(255)           |         | true     |         |
+| withdrawn_on      | date                   |         | false    |         |
 
 ## Viewpoints
 
@@ -34,10 +34,10 @@ erDiagram
 
 
 "public.withdrawal_reason" {
-  bigint id ""
+  uuid id ""
   withdrawal_reason_type reason ""
   varchar_255_ other_reason_text ""
-  timestamp_with_time_zone created_at ""
+  date withdrawn_on ""
 }
 ```
 

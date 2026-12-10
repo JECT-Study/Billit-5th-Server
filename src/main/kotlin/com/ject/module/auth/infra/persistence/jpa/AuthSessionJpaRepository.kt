@@ -49,4 +49,10 @@ interface AuthSessionJpaRepository : JpaRepository<AuthSession, UUID> {
         @Param("id") id: UUID,
         @Param("revokedAt") revokedAt: Instant,
     ): Int
+
+    @Modifying
+    @Query("DELETE FROM AuthSession s WHERE s.memberId = :memberId")
+    fun deleteByMemberId(
+        @Param("memberId") memberId: Long,
+    ): Int
 }

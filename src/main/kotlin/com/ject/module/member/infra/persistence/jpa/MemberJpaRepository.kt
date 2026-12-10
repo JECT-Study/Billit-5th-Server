@@ -95,4 +95,26 @@ interface MemberJpaRepository : JpaRepository<Member, Long> {
     fun findWithdrawnMembers(
         @Param("ids") ids: Collection<Long>,
     ): List<WithdrawnMemberResult>
+
+    @Modifying(clearAutomatically = true)
+    @Query(
+        """
+        UPDATE Member m
+        SET m.status = :withdrawnStatus,
+            m.withdrawnAt = :withdrawnAt,
+            m.socialProviderUserId = NULL,
+            m.nickname = NULL,
+            m.marketingPushAgreedAt = NULL,
+            m.marketingNightPushAgreedAt = NULL,
+            m.ocrAgreedAt = NULL,
+            m.profileImageKey = NULL,
+            m.updatedAt = :withdrawnAt
+        WHERE m.id = :id
+        """,
+    )
+    fun withdraw(
+        @Param("id") id: Long,
+        @Param("withdrawnStatus") withdrawnStatus: MemberStatus,
+        @Param("withdrawnAt") withdrawnAt: Instant,
+    ): Int
 }

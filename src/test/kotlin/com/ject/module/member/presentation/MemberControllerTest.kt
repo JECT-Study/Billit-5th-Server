@@ -7,6 +7,7 @@ import com.ject.module.auth.implement.AuthTokenCreator
 import com.ject.support.IntegrationTestSupport
 import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
@@ -46,9 +47,16 @@ class MemberControllerTest : IntegrationTestSupport() {
 
     private val httpClient = HttpClient.newHttpClient()
     private val memberIds = mutableListOf<Long>()
+    private var existingWithdrawalReasonIds = emptySet<String>()
 
     init {
+        beforeEach {
+            existingWithdrawalReasonIds =
+                jdbc.queryForList("SELECT id::text FROM withdrawal_reason", String::class.java).filterNotNull().toSet()
+        }
+
         afterEach {
+            newWithdrawalReasons().forEach { jdbc.update("DELETE FROM withdrawal_reason WHERE id = ?::uuid", it["id"]) }
             memberIds
                 .flatMap { jdbc.queryForList("SELECT profile_image_key FROM member WHERE id = ?", String::class.java, it) }
                 .filterNotNull()
@@ -400,6 +408,94 @@ class MemberControllerTest : IntegrationTestSupport() {
                 }
             }
         }
+
+        context("POST /api/v1/me/withdrawal") {
+            test("가입을 마친 회원이 탈퇴하면 204를 반환하고 같은 Access Token의 이후 요청은 401 COMMON_UNAUTHORIZED로 거절한다") {
+                // given
+                val memberId = createMember("ACTIVE", nickname = "여행하는고래")
+                val accessToken = authTokenCreator.createMemberTokens(memberId).accessToken
+
+                // when
+                val response = post(WITHDRAWAL_PATH, """{"reasons":[]}""", accessToken)
+
+                // then
+                val afterWithdrawal = get(MY_PROFILE_PATH, accessToken)
+                assertSoftly {
+                    response.statusCode() shouldBe 204
+                    response.body() shouldBe ""
+                    findStatus(memberId) shouldBe "WITHDRAWN"
+                    afterWithdrawal.statusCode() shouldBe 401
+                    body(afterWithdrawal)["code"] shouldBe "COMMON_UNAUTHORIZED"
+                }
+            }
+
+            test("기타 사유와 함께 보낸 100자 기타 입력은 204로 저장한다") {
+                // given
+                val memberId = createMember("ACTIVE", nickname = "여행하는고래")
+                val otherReasonText = "가".repeat(100)
+
+                // when
+                val response =
+                    post(
+                        WITHDRAWAL_PATH,
+                        """{"reasons":["SETTLEMENT_DONE","ETC"],"otherReasonText":"$otherReasonText"}""",
+                        authTokenCreator.createMemberTokens(memberId).accessToken,
+                    )
+
+                // then
+                assertSoftly {
+                    response.statusCode() shouldBe 204
+                    newWithdrawalReasons().map { it - "id" - "withdrawn_on" } shouldContainExactlyInAnyOrder
+                        listOf(
+                            mapOf("reason" to "SETTLEMENT_DONE", "other_reason_text" to null),
+                            mapOf("reason" to "ETC", "other_reason_text" to otherReasonText),
+                        )
+                }
+            }
+
+            test("형식이 틀린 탈퇴 요청은 400 COMMON_INVALID_REQUEST를 반환하고 회원은 가입 완료 상태로 남는다") {
+                // given
+                val memberId = createMember("ACTIVE", nickname = "여행하는고래")
+                val accessToken = authTokenCreator.createMemberTokens(memberId).accessToken
+                val requestBodies =
+                    mapOf(
+                        "빈 본문" to "",
+                        "사유 목록 누락" to "{}",
+                        "사유 목록 null" to """{"reasons":null}""",
+                        "사유 목록에 null" to """{"reasons":[null]}""",
+                        "정의하지 않은 사유" to """{"reasons":["TOO_EXPENSIVE"]}""",
+                        "같은 사유 두 번" to """{"reasons":["NO_FEATURE","NO_FEATURE"]}""",
+                        "기타 없이 보낸 기타 입력" to """{"reasons":["NO_FEATURE"],"otherReasonText":"불편해요"}""",
+                        "기타 입력 101자" to """{"reasons":["ETC"],"otherReasonText":"${"가".repeat(101)}"}""",
+                        "빈 기타 입력" to """{"reasons":["ETC"],"otherReasonText":""}""",
+                        "명세에 없는 필드" to """{"reasons":[],"agreed":true}""",
+                    )
+
+                // when
+                val responses = requestBodies.mapValues { post(WITHDRAWAL_PATH, it.value, accessToken) }
+
+                // then
+                assertSoftly {
+                    responses.mapValues { it.value.statusCode() } shouldBe requestBodies.mapValues { 400 }
+                    responses.mapValues { body(it.value)["code"] } shouldBe requestBodies.mapValues { "COMMON_INVALID_REQUEST" }
+                    findStatus(memberId) shouldBe "ACTIVE"
+                }
+            }
+
+            test("가입 전용 토큰이면 401 COMMON_UNAUTHORIZED를 반환한다") {
+                // given
+                val registrationToken = authTokenCreator.createRegistrationToken(createMember("PENDING"))
+
+                // when
+                val response = post(WITHDRAWAL_PATH, """{"reasons":[]}""", registrationToken)
+
+                // then
+                assertSoftly {
+                    response.statusCode() shouldBe 401
+                    body(response)["code"] shouldBe "COMMON_UNAUTHORIZED"
+                }
+            }
+        }
     }
 
     private fun createMember(
@@ -505,9 +601,16 @@ class MemberControllerTest : IntegrationTestSupport() {
     companion object {
         private const val REGISTRATION_PATH = "/api/v1/me/registration"
         private const val MY_PROFILE_PATH = "/api/v1/me"
+        private const val WITHDRAWAL_PATH = "/api/v1/me/withdrawal"
         private const val PROFILE_IMAGE_PATH = "/api/v1/me/profile-image"
         private val JPEG = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte()) + ByteArray(16)
         private val PNG = byteArrayOf(0x89.toByte()) + "PNG\r\n\u001A\n".toByteArray() + ByteArray(16)
         private val WEBP = "RIFF".toByteArray() + ByteArray(4) + "WEBP".toByteArray() + ByteArray(16)
     }
+
+    /** 이 테스트에서 새로 저장한 탈퇴 사유입니다. ID가 무작위라 테스트 전에 있던 ID를 빼서 찾습니다. */
+    private fun newWithdrawalReasons(): List<Map<String, Any?>> =
+        jdbc
+            .queryForList("SELECT id::text AS id, reason::text AS reason, other_reason_text, withdrawn_on FROM withdrawal_reason")
+            .filterNot { it["id"] in existingWithdrawalReasonIds }
 }

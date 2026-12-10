@@ -5,11 +5,14 @@ import com.ject.module.member.domain.Member
 import com.ject.module.member.domain.MemberProfileResult
 import com.ject.module.member.domain.MemberRepository
 import com.ject.module.member.domain.MemberStatus
+import com.ject.module.member.domain.MemberWithdrawalResult
 import com.ject.module.member.domain.RegistrationCompletionResult
 import com.ject.module.member.domain.RegistrationMemberResult
 import com.ject.module.member.domain.SocialMemberResult
+import com.ject.module.member.domain.WithdrawalReason
 import com.ject.module.member.domain.WithdrawnMemberResult
 import com.ject.module.member.infra.persistence.jpa.MemberJpaRepository
+import com.ject.module.member.infra.persistence.jpa.WithdrawalReasonJpaRepository
 import org.hibernate.exception.ConstraintViolationException
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.stereotype.Repository
@@ -19,6 +22,7 @@ import java.time.Instant
 @Repository
 class MemberRepositoryAdapter(
     private val memberJpaRepository: MemberJpaRepository,
+    private val withdrawalReasonJpaRepository: WithdrawalReasonJpaRepository,
     private val clock: Clock,
 ) : MemberRepository {
     override fun findBySocialAccount(
@@ -92,6 +96,19 @@ class MemberRepositoryAdapter(
             return emptyList()
         }
         return memberJpaRepository.findWithdrawnMembers(memberIds)
+    }
+
+    override fun withdrawIfActive(
+        memberId: Long,
+        withdrawnAt: Instant,
+    ): MemberWithdrawalResult? {
+        val member = memberJpaRepository.findByIdAndStatusForUpdate(memberId, MemberStatus.ACTIVE) ?: return null
+        memberJpaRepository.withdraw(memberId, MemberStatus.WITHDRAWN, withdrawnAt)
+        return MemberWithdrawalResult(profileImageKey = member.profileImageKey)
+    }
+
+    override fun saveWithdrawalReasons(reasons: List<WithdrawalReason>) {
+        withdrawalReasonJpaRepository.saveAll(reasons)
     }
 
     private fun isUniqueViolation(
