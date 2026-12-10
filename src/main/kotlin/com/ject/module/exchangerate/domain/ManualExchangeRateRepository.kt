@@ -75,4 +75,11 @@ interface ManualExchangeRateRepository {
      * - 트랜잭션: 호출하는 UseCase의 트랜잭션에 참여합니다.
      */
     fun deleteRecordsByCreators(createdByTripMemberIds: Collection<Long>): Int
+
+    /**
+     * 관리자가 탈퇴했고 그 회원의 탈퇴 시각이 [cutoff] 이하인 여행의 기록을 모두 지우고 지운 수를 반환합니다. 관리자가 탈퇴한 여행의 보관 기간이 끝났을 때 씁니다.
+     *
+     * - 트랜잭션: 호출하는 쪽이 엽니다.
+     */
+    fun deleteExpiredWithdrawnAdminTripRecords(cutoff: Instant): Int
 }

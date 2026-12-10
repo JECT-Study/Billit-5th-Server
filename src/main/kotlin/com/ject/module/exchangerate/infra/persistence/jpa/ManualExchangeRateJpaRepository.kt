@@ -1,6 +1,8 @@
 package com.ject.module.exchangerate.infra.persistence.jpa
 
 import com.ject.module.exchangerate.domain.ManualExchangeRate
+import com.ject.module.trip.domain.TripMemberRole
+import com.ject.module.trip.domain.TripMemberStatus
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
@@ -64,5 +66,21 @@ interface ManualExchangeRateJpaRepository : JpaRepository<ManualExchangeRate, Lo
     @Query("DELETE FROM ManualExchangeRate r WHERE r.createdByTripMemberId IN :createdByTripMemberIds")
     fun deleteRecordsByCreators(
         @Param("createdByTripMemberIds") createdByTripMemberIds: Collection<Long>,
+    ): Int
+
+    @Modifying
+    @Query(
+        """
+        DELETE FROM ManualExchangeRate r
+        WHERE r.tripId IN (
+            SELECT tm.tripId FROM TripMember tm, Member m
+            WHERE tm.role = :adminRole AND tm.status = :withdrawnStatus AND m.id = tm.memberId AND m.withdrawnAt <= :cutoff
+        )
+        """,
+    )
+    fun deleteExpiredWithdrawnAdminTripRecords(
+        @Param("adminRole") adminRole: TripMemberRole,
+        @Param("withdrawnStatus") withdrawnStatus: TripMemberStatus,
+        @Param("cutoff") cutoff: Instant,
     ): Int
 }
