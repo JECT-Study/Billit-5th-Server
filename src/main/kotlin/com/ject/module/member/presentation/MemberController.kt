@@ -2,30 +2,40 @@ package com.ject.module.member.presentation
 
 import com.ject.global.error.BusinessException
 import com.ject.global.error.CommonErrorCode
+import com.ject.global.error.ErrorResponse
 import com.ject.global.response.ApiResponse
 import com.ject.module.member.domain.CompleteRegistrationCommand
+import com.ject.module.member.domain.MemberErrorCode
 import com.ject.module.member.domain.WithdrawalReasonType
 import com.ject.module.member.presentation.request.CompleteRegistrationRequest
 import com.ject.module.member.presentation.request.WithdrawMemberRequest
 import com.ject.module.member.presentation.response.MemberProfileResponse
+import com.ject.module.member.presentation.response.ProfileImageResponse
 import com.ject.module.member.presentation.response.RegistrationCompletedResponse
 import com.ject.module.member.presentation.response.RegistrationInfoResponse
 import com.ject.module.member.presentation.response.RegistrationStatus
+import com.ject.module.member.usecase.ChangeProfileImageUseCase
 import com.ject.module.member.usecase.CompleteRegistrationUseCase
 import com.ject.module.member.usecase.GetMyProfileUseCase
 import com.ject.module.member.usecase.GetRegistrationUseCase
 import com.ject.module.member.usecase.WithdrawMemberUseCase
 import jakarta.validation.Valid
+import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.security.oauth2.jwt.Jwt
+import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RequestPart
 import org.springframework.web.bind.annotation.RestController
+import org.springframework.web.multipart.MaxUploadSizeExceededException
+import org.springframework.web.multipart.MultipartFile
 
-/** 회원 API입니다. 가입 API 두 개는 가입 전용 토큰으로, 내 프로필 조회와 회원 탈퇴는 회원용 Access Token으로 호출합니다. */
+/** 회원 API입니다. 가입 API 두 개는 가입 전용 토큰으로, 내 프로필 조회, 프로필 이미지 변경과 회원 탈퇴는 회원용 Access Token으로 호출합니다. */
 @RestController
 @RequestMapping("/api/v1")
 class MemberController(
@@ -33,6 +43,7 @@ class MemberController(
     private val completeRegistrationUseCase: CompleteRegistrationUseCase,
     private val getMyProfileUseCase: GetMyProfileUseCase,
     private val withdrawMemberUseCase: WithdrawMemberUseCase,
+    private val changeProfileImageUseCase: ChangeProfileImageUseCase,
 ) {
     @GetMapping("/me/registration")
     fun getRegistration(
@@ -107,6 +118,23 @@ class MemberController(
 
         return ResponseEntity.noContent().build()
     }
+
+    @PutMapping("/me/profile-image", consumes = [MediaType.MULTIPART_FORM_DATA_VALUE])
+    fun changeProfileImage(
+        @AuthenticationPrincipal accessToken: Jwt,
+        @RequestPart("image") image: MultipartFile,
+    ): ApiResponse<ProfileImageResponse> {
+        val profileImageUrl = changeProfileImageUseCase.change(memberId(accessToken), image.bytes)
+
+        return ApiResponse(ProfileImageResponse(profileImageUrl = profileImageUrl))
+    }
+
+    /** multipart를 늦게 읽도록(`resolve-lazily`) 설정해, 서버 업로드 상한(15MB)을 넘으면 이 Controller의 인자를 읽을 때 이 예외가 납니다. */
+    @ExceptionHandler(MaxUploadSizeExceededException::class)
+    fun handleProfileImageTooLarge(): ResponseEntity<ErrorResponse> =
+        ResponseEntity
+            .status(MemberErrorCode.PROFILE_IMAGE_TOO_LARGE.status)
+            .body(ErrorResponse.from(MemberErrorCode.PROFILE_IMAGE_TOO_LARGE))
 
     private fun memberId(registrationToken: Jwt): Long = checkNotNull(registrationToken.subject).toLong()
 }

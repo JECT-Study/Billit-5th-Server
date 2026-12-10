@@ -68,6 +68,22 @@ interface MemberJpaRepository : JpaRepository<Member, Long> {
         @Param("updatedAt") updatedAt: Instant,
     ): Int
 
+    /** 같은 조건의 회원 행을 `SELECT ... FOR UPDATE` 계열 잠금으로 조회합니다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT m FROM Member m WHERE m.id = :id AND m.status = :status")
+    fun findByIdAndStatusForUpdate(
+        @Param("id") id: Long,
+        @Param("status") status: MemberStatus,
+    ): Member?
+
+    @Modifying
+    @Query("UPDATE Member m SET m.profileImageKey = :profileImageKey, m.updatedAt = :updatedAt WHERE m.id = :id")
+    fun updateProfileImageKey(
+        @Param("id") id: Long,
+        @Param("profileImageKey") profileImageKey: String,
+        @Param("updatedAt") updatedAt: Instant,
+    ): Int
+
     @Query(
         """
         SELECT new com.ject.module.member.domain.WithdrawnMemberResult(m.id, m.withdrawnAt)
@@ -79,13 +95,6 @@ interface MemberJpaRepository : JpaRepository<Member, Long> {
     fun findWithdrawnMembers(
         @Param("ids") ids: Collection<Long>,
     ): List<WithdrawnMemberResult>
-
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT m FROM Member m WHERE m.id = :id AND m.status = :status")
-    fun findByIdAndStatusForUpdate(
-        @Param("id") id: Long,
-        @Param("status") status: MemberStatus,
-    ): Member?
 
     @Modifying(clearAutomatically = true)
     @Query(

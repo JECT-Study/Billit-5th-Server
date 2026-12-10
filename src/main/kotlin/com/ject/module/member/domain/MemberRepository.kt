@@ -41,6 +41,20 @@ interface MemberRepository {
         marketingPushAgreedAt: Instant?,
     ): RegistrationCompletionResult
 
+    /**
+     * 가입을 마친(`ACTIVE`) 회원을 행 잠금으로 조회합니다. 회원이 없거나 가입 중·탈퇴 상태면 `null`입니다.
+     *
+     * 프로필 이미지를 바꾸는 동안 같은 회원의 다른 변경이 이전 객체 키를 함께 읽지 못하게 합니다.
+     * 트랜잭션: 호출하는 쪽의 트랜잭션이 필요하며, 잠금은 그 트랜잭션이 끝날 때 풀립니다.
+     */
+    fun findActiveMemberForUpdate(memberId: Long): Member?
+
+    /** 회원의 프로필 이미지 객체 키를 [profileImageKey]로 바꿉니다. 호출하는 쪽이 [findActiveMemberForUpdate]로 회원을 잠근 트랜잭션 안에서 호출합니다. */
+    fun changeProfileImageKey(
+        memberId: Long,
+        profileImageKey: String,
+    )
+
     /** [memberIds] 중 탈퇴 시각이 기록된 회원과 그 탈퇴 시각을 조회합니다. 탈퇴 시각이 없거나 없는 회원은 결과에서 빠지며 순서는 보장하지 않습니다. */
     fun findWithdrawnMembers(memberIds: Collection<Long>): List<WithdrawnMemberResult>
 
