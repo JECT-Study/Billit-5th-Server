@@ -15,6 +15,7 @@ import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
+import java.time.ZoneId
 
 /**
  * 가입을 마친 회원의 계정을 탈퇴 처리합니다. 미완료 정산이 있어도 탈퇴할 수 있습니다.
@@ -38,7 +39,7 @@ class WithdrawMemberUseCase(
      * 1. 회원 행을 잠그고 가입을 마친 회원만 탈퇴로 바꿉니다. 회원이 없거나 이미 탈퇴했으면 401입니다.
      * 2. 로그인 세션을 모두 지워 이후 요청을 401로 거절합니다.
      * 3. 회원이 등록한 개인 환율을 지우고, 참여 중이거나 나간 여행의 참여 정보를 탈퇴로 바꾸며 여행방 닉네임을 비웁니다.
-     * 4. 탈퇴 사유를 회원 ID 없이 저장합니다. [otherReasonText]는 기타(`ETC`) 사유에만 남깁니다.
+     * 4. 탈퇴 사유를 회원 ID 없이 탈퇴 날짜와 함께 저장합니다. [otherReasonText]는 기타(`ETC`) 사유에만 남깁니다.
      * 5. 커밋 뒤 애플 연결을 해제하고 프로필 이미지를 지웁니다.
      */
     fun withdraw(
@@ -65,7 +66,13 @@ class WithdrawMemberUseCase(
         manualExchangeRateRepository.deleteRecordsByCreators(tripRepository.findMemberTrips(memberId).map { it.tripMemberId })
         tripRepository.withdrawMember(memberId, now)
         memberRepository.saveWithdrawalReasons(
-            reasons.map { WithdrawalReason(reason = it, otherReasonText = if (it == WithdrawalReasonType.ETC) otherReasonText else null) },
+            reasons.map {
+                WithdrawalReason(
+                    reason = it,
+                    otherReasonText = if (it == WithdrawalReasonType.ETC) otherReasonText else null,
+                    withdrawnOn = now.atZone(SEOUL).toLocalDate(),
+                )
+            },
         )
         return withdrawal
     }
@@ -81,5 +88,6 @@ class WithdrawMemberUseCase(
 
     companion object {
         private val log = KotlinLogging.logger {}
+        private val SEOUL = ZoneId.of("Asia/Seoul")
     }
 }

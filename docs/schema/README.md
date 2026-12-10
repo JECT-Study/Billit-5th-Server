@@ -115,7 +115,7 @@ erDiagram
   bigint id ""
   withdrawal_reason_type reason ""
   varchar_255_ other_reason_text ""
-  timestamp_with_time_zone created_at ""
+  date withdrawn_on ""
 }
 "public.trip" {
   bigint id ""

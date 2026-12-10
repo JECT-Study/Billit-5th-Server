@@ -157,7 +157,7 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
             }
         }
 
-        test("탈퇴 사유를 회원 ID 없이 사유마다 저장하고 기타 입력은 기타 사유에만 남긴다") {
+        test("탈퇴 사유를 회원 ID 없이 탈퇴 날짜와 함께 사유마다 저장하고 기타 입력은 기타 사유에만 남긴다") {
             // given
             val memberId = createMember("GOOGLE")
             val otherReasonText = "알림이 너무 많아요 ${UUID.randomUUID()}"
@@ -174,6 +174,13 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
                     mapOf("reason" to "NO_FEATURE", "other_reason_text" to null),
                     mapOf("reason" to "ETC", "other_reason_text" to otherReasonText),
                 )
+            jdbc.queryForList(
+                "SELECT DISTINCT r.withdrawn_on = (m.withdrawn_at AT TIME ZONE 'Asia/Seoul')::date " +
+                    "FROM withdrawal_reason r, member m WHERE r.id > ? AND m.id = ?",
+                Boolean::class.java,
+                lastWithdrawalReasonId,
+                memberId,
+            ) shouldBe listOf(true)
         }
 
         test("애플로 가입한 회원이 탈퇴하면 커밋한 뒤 애플 연결 해제를 요청하고 성공하면 저장된 토큰을 지운다") {
