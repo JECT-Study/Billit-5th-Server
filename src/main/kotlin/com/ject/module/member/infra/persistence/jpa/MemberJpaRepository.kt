@@ -6,7 +6,9 @@ import com.ject.module.member.domain.MemberProfileResult
 import com.ject.module.member.domain.MemberStatus
 import com.ject.module.member.domain.RegistrationMemberResult
 import com.ject.module.member.domain.WithdrawnMemberResult
+import jakarta.persistence.LockModeType
 import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.Lock
 import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.query.Param
@@ -63,6 +65,22 @@ interface MemberJpaRepository : JpaRepository<Member, Long> {
         @Param("completedStatus") completedStatus: MemberStatus,
         @Param("nickname") nickname: String,
         @Param("marketingPushAgreedAt") marketingPushAgreedAt: Instant?,
+        @Param("updatedAt") updatedAt: Instant,
+    ): Int
+
+    /** 같은 조건의 회원 행을 `SELECT ... FOR UPDATE` 계열 잠금으로 조회합니다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT m FROM Member m WHERE m.id = :id AND m.status = :status")
+    fun findByIdAndStatusForUpdate(
+        @Param("id") id: Long,
+        @Param("status") status: MemberStatus,
+    ): Member?
+
+    @Modifying
+    @Query("UPDATE Member m SET m.profileImageKey = :profileImageKey, m.updatedAt = :updatedAt WHERE m.id = :id")
+    fun updateProfileImageKey(
+        @Param("id") id: Long,
+        @Param("profileImageKey") profileImageKey: String,
         @Param("updatedAt") updatedAt: Instant,
     ): Int
 

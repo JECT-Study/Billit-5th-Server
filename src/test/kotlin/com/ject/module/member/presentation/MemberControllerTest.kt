@@ -1,18 +1,25 @@
 package com.ject.module.member.presentation
 
 import com.ject.external.storage.ObjectStorage
+import com.ject.external.storage.ObjectStorageException
+import com.ject.external.storage.ObjectStorageFailureReason
 import com.ject.module.auth.implement.AuthTokenCreator
 import com.ject.support.IntegrationTestSupport
 import io.kotest.assertions.assertSoftly
+import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
+import io.kotest.matchers.string.shouldEndWith
 import io.kotest.matchers.string.shouldNotBeBlank
+import io.kotest.matchers.string.shouldStartWith
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.core.env.Environment
 import org.springframework.security.oauth2.jwt.JwtDecoder
 import tools.jackson.databind.json.JsonMapper
+import java.io.ByteArrayOutputStream
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
@@ -204,6 +211,85 @@ class MemberControllerTest : IntegrationTestSupport() {
             }
         }
 
+        context("PUT /api/v1/me/profile-image") {
+            test("가입을 마친 회원이 이미지를 올리면 200과 열 수 있는 새 이미지 주소를 받고, 이전 이미지는 저장소에서 지워진다") {
+                // given
+                val memberId = createMember("ACTIVE", nickname = "여행하는고래")
+                val previousKey = "profile-images/$memberId/${UUID.randomUUID()}.png"
+                objectStorage.put(previousKey, PNG, "image/png")
+                jdbc.update("UPDATE member SET profile_image_key = ? WHERE id = ?", previousKey, memberId)
+
+                // when
+                val response = putProfileImage(authTokenCreator.createMemberTokens(memberId).accessToken, JPEG, "image/jpeg")
+
+                // then
+                val profileImageUrl = (body(response)["data"] as Map<*, *>)["profileImageUrl"] as String
+                val savedKey = findProfileImageKey(memberId).shouldNotBeNull()
+                val previousObjectLookup = shouldThrow<ObjectStorageException> { objectStorage.head(previousKey) }
+                assertSoftly {
+                    response.statusCode() shouldBe 200
+                    download(profileImageUrl) shouldBe JPEG.toList()
+                    savedKey shouldStartWith "profile-images/$memberId/"
+                    savedKey shouldEndWith ".jpg"
+                    previousObjectLookup.reason shouldBe ObjectStorageFailureReason.NOT_FOUND
+                }
+            }
+
+            test("요청한 Content-Type과 관계없이 파일 내용이 PNG나 WebP이고 5MB 이하이면 그 형식으로 받는다") {
+                // given
+                val memberId = createMember("ACTIVE", nickname = "여행하는고래")
+                val accessToken = authTokenCreator.createMemberTokens(memberId).accessToken
+                val maxSizePng = PNG + ByteArray(5 * 1024 * 1024 - PNG.size)
+
+                // when
+                val webpResponse = putProfileImage(accessToken, WEBP, "application/octet-stream")
+                val webpKey = findProfileImageKey(memberId)
+                val pngResponse = putProfileImage(accessToken, maxSizePng, "image/jpeg")
+                val pngKey = findProfileImageKey(memberId)
+
+                // then
+                assertSoftly {
+                    webpResponse.statusCode() shouldBe 200
+                    webpKey.shouldNotBeNull() shouldEndWith ".webp"
+                    pngResponse.statusCode() shouldBe 200
+                    pngKey.shouldNotBeNull() shouldEndWith ".png"
+                }
+            }
+
+            test("이미지가 없거나 비어 있으면 400, 5MB를 넘으면 413, 실제 형식이 다르면 415를 받고 이전 이미지는 그대로다") {
+                // given
+                val memberId = createMember("ACTIVE", nickname = "여행하는고래")
+                val accessToken = authTokenCreator.createMemberTokens(memberId).accessToken
+                val previousKey = "profile-images/$memberId/${UUID.randomUUID()}.png"
+                objectStorage.put(previousKey, PNG, "image/png")
+                jdbc.update("UPDATE member SET profile_image_key = ? WHERE id = ?", previousKey, memberId)
+
+                // when
+                val missing = putProfileImage(accessToken, null, null)
+                val empty = putProfileImage(accessToken, ByteArray(0), "image/png")
+                val tooLarge = putProfileImage(accessToken, PNG + ByteArray(5 * 1024 * 1024 - PNG.size + 1), "image/png")
+                val unsupported = putProfileImage(accessToken, "not an image".toByteArray(), "image/png")
+
+                // then
+                assertSoftly {
+                    listOf(missing, empty).map { it.statusCode() to body(it)["code"] } shouldBe
+                        listOf(400 to "COMMON_INVALID_REQUEST", 400 to "COMMON_INVALID_REQUEST")
+                    tooLarge.statusCode() shouldBe 413
+                    body(tooLarge) shouldBe
+                        mapOf("code" to "USER_PROFILE_IMAGE_TOO_LARGE", "message" to "5MB 이하의 이미지를 선택해주세요.", "errors" to null)
+                    unsupported.statusCode() shouldBe 415
+                    body(unsupported) shouldBe
+                        mapOf(
+                            "code" to "USER_PROFILE_IMAGE_UNSUPPORTED",
+                            "message" to "JPG, PNG, WEBP 형식의 이미지를 선택해주세요.",
+                            "errors" to null,
+                        )
+                    findProfileImageKey(memberId) shouldBe previousKey
+                    objectStorage.head(previousKey).contentLength shouldBe PNG.size.toLong()
+                }
+            }
+        }
+
         context("POST /api/v1/me/registration") {
             test("필수 약관에 동의한 가입 완료 요청은 200과 회원용 Access Token, Refresh Token만 반환한다") {
                 // given
@@ -356,6 +442,35 @@ class MemberControllerTest : IntegrationTestSupport() {
     private fun findStatus(memberId: Long): String? =
         jdbc.queryForObject("SELECT status::text FROM member WHERE id = ?", String::class.java, memberId)
 
+    private fun findProfileImageKey(memberId: Long): String? =
+        jdbc.queryForObject("SELECT profile_image_key FROM member WHERE id = ?", String::class.java, memberId)
+
+    /** [image]가 `null`이면 image 파트를 보내지 않습니다. */
+    private fun putProfileImage(
+        token: String,
+        image: ByteArray?,
+        imageType: String?,
+    ): HttpResponse<String> {
+        val boundary = "profile-${UUID.randomUUID()}"
+        val body = ByteArrayOutputStream()
+        if (image != null) {
+            body.write(
+                "--$boundary\r\nContent-Disposition: form-data; name=\"image\"; filename=\"profile\"\r\nContent-Type: $imageType\r\n\r\n"
+                    .toByteArray(),
+            )
+            body.write(image)
+            body.write("\r\n".toByteArray())
+        }
+        body.write("--$boundary--\r\n".toByteArray())
+        return httpClient.send(
+            request(PROFILE_IMAGE_PATH, token)
+                .header("Content-Type", "multipart/form-data; boundary=$boundary")
+                .PUT(HttpRequest.BodyPublishers.ofByteArray(body.toByteArray()))
+                .build(),
+            HttpResponse.BodyHandlers.ofString(),
+        )
+    }
+
     private fun download(url: String): List<Byte> =
         httpClient.send(HttpRequest.newBuilder(URI.create(url)).GET().build(), HttpResponse.BodyHandlers.ofByteArray()).body().toList()
 
@@ -390,6 +505,9 @@ class MemberControllerTest : IntegrationTestSupport() {
     companion object {
         private const val REGISTRATION_PATH = "/api/v1/me/registration"
         private const val MY_PROFILE_PATH = "/api/v1/me"
+        private const val PROFILE_IMAGE_PATH = "/api/v1/me/profile-image"
+        private val JPEG = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte()) + ByteArray(16)
         private val PNG = byteArrayOf(0x89.toByte()) + "PNG\r\n\u001A\n".toByteArray() + ByteArray(16)
+        private val WEBP = "RIFF".toByteArray() + ByteArray(4) + "WEBP".toByteArray() + ByteArray(16)
     }
 }
