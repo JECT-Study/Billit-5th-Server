@@ -66,5 +66,10 @@ class Settlement(
     var canceledAt: Instant? = null
         protected set
 
+    /** 탈퇴 회원의 정산서 스냅샷이나 송금 관계를 처음 삭제한 시각입니다. 삭제한 기록이 없으면 `null`입니다. */
+    @field:Column(name = "records_deleted_at")
+    var recordsDeletedAt: Instant? = null
+        protected set
+
     fun isDeleted(): Boolean = deletedAt != null
 }

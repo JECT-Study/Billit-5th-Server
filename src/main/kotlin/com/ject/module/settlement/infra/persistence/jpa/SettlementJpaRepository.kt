@@ -158,4 +158,45 @@ interface SettlementJpaRepository : JpaRepository<Settlement, Long> {
         tripId: Long,
         statuses: Collection<SettlementStatus>,
     ): Boolean
+
+    /** [tripMemberIds] 중 하나가 포함 지출의 결제자나 부담자이거나 송금 관계의 송금인이나 수령인인 정산을 정산 ID 오름차순으로 잠그며 조회합니다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query(
+        """
+        SELECT s
+        FROM Settlement s
+        WHERE s.deletedAt IS NULL AND s.status IN :statuses
+          AND (
+              EXISTS (
+                  SELECT se.id FROM SettlementExpense se
+                  WHERE se.settlementId = s.id
+                    AND (
+                        se.payerTripMemberId IN :tripMemberIds
+                        OR EXISTS (
+                            SELECT sh.id FROM SettlementExpenseShare sh
+                            WHERE sh.settlementExpenseId = se.id AND sh.tripMemberId IN :tripMemberIds
+                        )
+                    )
+              )
+              OR EXISTS (
+                  SELECT t.id FROM Transfer t
+                  WHERE t.settlementId = s.id
+                    AND (t.senderTripMemberId IN :tripMemberIds OR t.receiverTripMemberId IN :tripMemberIds)
+              )
+          )
+        ORDER BY s.id
+        """,
+    )
+    fun findForUpdateByParticipants(
+        @Param("tripMemberIds") tripMemberIds: Collection<Long>,
+        @Param("statuses") statuses: Collection<SettlementStatus>,
+    ): List<Settlement>
+
+    /** 처음 지운 시각을 남기도록 비어 있을 때만 [now]를 기록합니다. 벌크 UPDATE는 Auditing을 거치지 않으므로 수정 시각도 이 쿼리에서 바꿉니다. */
+    @Modifying(clearAutomatically = true)
+    @Query("UPDATE Settlement s SET s.recordsDeletedAt = COALESCE(s.recordsDeletedAt, :now), s.updatedAt = :now WHERE s.id IN :ids")
+    fun recordRecordsDeleted(
+        @Param("ids") ids: Collection<Long>,
+        @Param("now") now: Instant,
+    ): Int
 }

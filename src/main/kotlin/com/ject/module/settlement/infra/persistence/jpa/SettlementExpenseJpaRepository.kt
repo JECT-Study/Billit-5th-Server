@@ -75,4 +75,12 @@ interface SettlementExpenseJpaRepository : JpaRepository<SettlementExpense, Long
     fun insertShares(
         @Param("settlementId") settlementId: Long,
     ): Int
+
+    /** 부담액을 먼저 지운 뒤에 부릅니다. */
+    @Modifying(clearAutomatically = true)
+    @Query("DELETE FROM SettlementExpense se WHERE se.settlementId IN :settlementIds AND se.payerTripMemberId IN :tripMemberIds")
+    fun deleteByPayers(
+        @Param("settlementIds") settlementIds: Collection<Long>,
+        @Param("tripMemberIds") tripMemberIds: Collection<Long>,
+    ): Int
 }

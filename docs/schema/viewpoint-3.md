@@ -25,7 +25,7 @@
 | ------------------------------------------- | ------- | ------- | ---------- |
 | [public.trip](public.trip.md)               | 15      |         | BASE TABLE |
 | [public.trip_member](public.trip_member.md) | 10      |         | BASE TABLE |
-| [public.settlement](public.settlement.md)   | 12      |         | BASE TABLE |
+| [public.settlement](public.settlement.md)   | 13      |         | BASE TABLE |
 
 ## Relations
 
@@ -145,6 +145,7 @@ erDiagram
   uuid preparation_lock_token ""
   timestamp_with_time_zone deleted_at ""
   timestamp_with_time_zone canceled_at ""
+  timestamp_with_time_zone records_deleted_at ""
 }
 ```
 

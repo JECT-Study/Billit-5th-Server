@@ -6,6 +6,7 @@ import com.ject.module.settlement.domain.SettlementRepository
 import com.ject.module.settlement.domain.SettlementStatus
 import com.ject.module.settlement.domain.Transfer
 import com.ject.module.settlement.infra.persistence.jpa.SettlementExpenseJpaRepository
+import com.ject.module.settlement.infra.persistence.jpa.SettlementExpenseShareJpaRepository
 import com.ject.module.settlement.infra.persistence.jpa.SettlementJpaRepository
 import com.ject.module.settlement.infra.persistence.jpa.TransferJpaRepository
 import org.springframework.data.repository.findByIdOrNull
@@ -16,6 +17,7 @@ import java.time.Instant
 class SettlementRepositoryAdapter(
     private val settlementJpaRepository: SettlementJpaRepository,
     private val settlementExpenseJpaRepository: SettlementExpenseJpaRepository,
+    private val settlementExpenseShareJpaRepository: SettlementExpenseShareJpaRepository,
     private val transferJpaRepository: TransferJpaRepository,
 ) : SettlementRepository {
     override fun saveSettlement(settlement: Settlement): Long = checkNotNull(settlementJpaRepository.save(settlement).id)
@@ -126,4 +128,31 @@ class SettlementRepositoryAdapter(
 
     override fun existsActiveOrCompletedSettlement(tripId: Long): Boolean =
         settlementJpaRepository.existsByTripIdAndStatusIn(tripId, listOf(SettlementStatus.IN_PROGRESS, SettlementStatus.COMPLETED))
+
+    override fun deleteWithdrawnMemberRecords(
+        tripMemberIds: Collection<Long>,
+        now: Instant,
+    ): List<Long> {
+        if (tripMemberIds.isEmpty()) {
+            return emptyList()
+        }
+        val settlementIds =
+            settlementJpaRepository
+                .findForUpdateByParticipants(tripMemberIds, PUBLISHED_STATUSES)
+                .filter { it.status == SettlementStatus.COMPLETED || it.status == SettlementStatus.CANCELED }
+                .map { checkNotNull(it.id) }
+        if (settlementIds.isEmpty()) {
+            return emptyList()
+        }
+        // 잠근 정산은 모두 탈퇴 회원의 기록이 있어 찾은 것이므로, 지운 행 수를 세지 않고 모든 정산에 삭제 시각을 기록합니다.
+        transferJpaRepository.deleteByParticipants(settlementIds, tripMemberIds)
+        settlementExpenseShareJpaRepository.deleteByParticipants(settlementIds, tripMemberIds)
+        settlementExpenseJpaRepository.deleteByPayers(settlementIds, tripMemberIds)
+        settlementJpaRepository.recordRecordsDeleted(settlementIds, now)
+        return settlementIds
+    }
+
+    companion object {
+        private val PUBLISHED_STATUSES = listOf(SettlementStatus.IN_PROGRESS, SettlementStatus.COMPLETED, SettlementStatus.CANCELED)
+    }
 }
