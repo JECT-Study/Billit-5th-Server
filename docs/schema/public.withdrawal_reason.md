@@ -4,7 +4,7 @@
 
 | Name              | Type                   | Default | Nullable | Comment |
 | ----------------- | ---------------------- | ------- | -------- | ------- |
-| id                | bigint                 |         | false    |         |
+| id                | uuid                   |         | false    |         |
 | reason            | withdrawal_reason_type |         | false    |         |
 | other_reason_text | varchar(255)           |         | true     |         |
 | withdrawn_on      | date                   |         | false    |         |
@@ -34,7 +34,7 @@ erDiagram
 
 
 "public.withdrawal_reason" {
-  bigint id ""
+  uuid id ""
   withdrawal_reason_type reason ""
   varchar_255_ other_reason_text ""
   date withdrawn_on ""

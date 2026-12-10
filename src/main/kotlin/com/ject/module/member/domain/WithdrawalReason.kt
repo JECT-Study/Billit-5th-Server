@@ -11,6 +11,7 @@ import jakarta.persistence.Table
 import org.hibernate.annotations.JdbcTypeCode
 import org.hibernate.type.SqlTypes
 import java.time.LocalDate
+import java.util.UUID
 
 @Entity
 @Table(name = "withdrawal_reason")
@@ -25,9 +26,10 @@ class WithdrawalReason(
     @field:Column(name = "withdrawn_on", nullable = false, updatable = false)
     val withdrawnOn: LocalDate,
 ) {
+    /** 무작위 UUID입니다. 일련번호는 같은 날 탈퇴한 회원의 순서와 맞춰 회원을 알아낼 수 있어 쓰지 않습니다. */
     @field:Id
-    @field:GeneratedValue(strategy = GenerationType.IDENTITY)
+    @field:GeneratedValue(strategy = GenerationType.UUID)
     @field:Column(name = "id")
-    var id: Long? = null
+    var id: UUID? = null
         protected set
 }

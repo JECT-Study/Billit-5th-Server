@@ -49,16 +49,16 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
     private val memberIds = mutableListOf<Long>()
     private val tripIds = mutableListOf<Long>()
     private val imageKeys = mutableListOf<String>()
-    private var lastWithdrawalReasonId = 0L
+    private var existingWithdrawalReasonIds = emptySet<String>()
 
     init {
         beforeEach {
-            lastWithdrawalReasonId =
-                checkNotNull(jdbc.queryForObject("SELECT COALESCE(MAX(id), 0) FROM withdrawal_reason", Long::class.java))
+            existingWithdrawalReasonIds =
+                jdbc.queryForList("SELECT id::text FROM withdrawal_reason", String::class.java).filterNotNull().toSet()
         }
 
         afterEach {
-            jdbc.update("DELETE FROM withdrawal_reason WHERE id > ?", lastWithdrawalReasonId)
+            newWithdrawalReasons().forEach { jdbc.update("DELETE FROM withdrawal_reason WHERE id = ?::uuid", it["id"]) }
             tripIds.forEach { id ->
                 jdbc.update("DELETE FROM manual_exchange_rate WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM trip_member WHERE trip_id = ?", id)
@@ -166,21 +166,18 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
             withdrawMemberUseCase.withdraw(memberId, setOf(WithdrawalReasonType.NO_FEATURE, WithdrawalReasonType.ETC), otherReasonText)
 
             // then
-            jdbc.queryForList(
-                "SELECT reason::text AS reason, other_reason_text FROM withdrawal_reason WHERE id > ?",
-                lastWithdrawalReasonId,
-            ) shouldContainExactlyInAnyOrder
+            newWithdrawalReasons().map { it - "id" - "withdrawn_on" } shouldContainExactlyInAnyOrder
                 listOf(
                     mapOf("reason" to "NO_FEATURE", "other_reason_text" to null),
                     mapOf("reason" to "ETC", "other_reason_text" to otherReasonText),
                 )
-            jdbc.queryForList(
-                "SELECT DISTINCT r.withdrawn_on = (m.withdrawn_at AT TIME ZONE 'Asia/Seoul')::date " +
-                    "FROM withdrawal_reason r, member m WHERE r.id > ? AND m.id = ?",
-                Boolean::class.java,
-                lastWithdrawalReasonId,
-                memberId,
-            ) shouldBe listOf(true)
+            val withdrawnOn =
+                jdbc.queryForObject(
+                    "SELECT (withdrawn_at AT TIME ZONE 'Asia/Seoul')::date FROM member WHERE id = ?",
+                    java.sql.Date::class.java,
+                    memberId,
+                )
+            newWithdrawalReasons().map { it["withdrawn_on"] }.distinct() shouldBe listOf(withdrawnOn)
         }
 
         test("애플로 가입한 회원이 탈퇴하면 커밋한 뒤 애플 연결 해제를 요청하고 성공하면 저장된 토큰을 지운다") {
@@ -239,7 +236,7 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
             assertSoftly {
                 findStatus(memberId) shouldBe "ACTIVE"
                 count("SELECT count(*) FROM auth_session WHERE member_id = ?", memberId) shouldBe 1
-                count("SELECT count(*) FROM withdrawal_reason WHERE id > ?", lastWithdrawalReasonId) shouldBe 0
+                newWithdrawalReasons() shouldBe emptyList()
                 verifyNoInteractions(appleAuthorizationPort)
                 objectExists(imageKey) shouldBe true
             }
@@ -259,7 +256,7 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
             // then
             assertSoftly {
                 exception.errorCode shouldBe CommonErrorCode.UNAUTHORIZED
-                count("SELECT count(*) FROM withdrawal_reason WHERE id > ?", lastWithdrawalReasonId) shouldBe 0
+                newWithdrawalReasons() shouldBe emptyList()
             }
         }
     }
@@ -348,4 +345,10 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
         sql: String,
         id: Long,
     ): Long = checkNotNull(jdbc.queryForObject(sql, Long::class.java, id))
+
+    /** 이 테스트에서 새로 저장한 탈퇴 사유입니다. ID가 무작위라 테스트 전에 있던 ID를 빼서 찾습니다. */
+    private fun newWithdrawalReasons(): List<Map<String, Any?>> =
+        jdbc
+            .queryForList("SELECT id::text AS id, reason::text AS reason, other_reason_text, withdrawn_on FROM withdrawal_reason")
+            .filterNot { it["id"] in existingWithdrawalReasonIds }
 }

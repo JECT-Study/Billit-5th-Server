@@ -112,7 +112,7 @@ erDiagram
   varchar_255_ profile_image_key ""
 }
 "public.withdrawal_reason" {
-  bigint id ""
+  uuid id ""
   withdrawal_reason_type reason ""
   varchar_255_ other_reason_text ""
   date withdrawn_on ""

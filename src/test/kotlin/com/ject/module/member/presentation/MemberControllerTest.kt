@@ -40,16 +40,16 @@ class MemberControllerTest : IntegrationTestSupport() {
 
     private val httpClient = HttpClient.newHttpClient()
     private val memberIds = mutableListOf<Long>()
-    private var lastWithdrawalReasonId = 0L
+    private var existingWithdrawalReasonIds = emptySet<String>()
 
     init {
         beforeEach {
-            lastWithdrawalReasonId =
-                checkNotNull(jdbc.queryForObject("SELECT COALESCE(MAX(id), 0) FROM withdrawal_reason", Long::class.java))
+            existingWithdrawalReasonIds =
+                jdbc.queryForList("SELECT id::text FROM withdrawal_reason", String::class.java).filterNotNull().toSet()
         }
 
         afterEach {
-            jdbc.update("DELETE FROM withdrawal_reason WHERE id > ?", lastWithdrawalReasonId)
+            newWithdrawalReasons().forEach { jdbc.update("DELETE FROM withdrawal_reason WHERE id = ?::uuid", it["id"]) }
             memberIds
                 .flatMap { jdbc.queryForList("SELECT profile_image_key FROM member WHERE id = ?", String::class.java, it) }
                 .filterNotNull()
@@ -359,10 +359,7 @@ class MemberControllerTest : IntegrationTestSupport() {
                 // then
                 assertSoftly {
                     response.statusCode() shouldBe 204
-                    jdbc.queryForList(
-                        "SELECT reason::text AS reason, other_reason_text FROM withdrawal_reason WHERE id > ?",
-                        lastWithdrawalReasonId,
-                    ) shouldContainExactlyInAnyOrder
+                    newWithdrawalReasons().map { it - "id" - "withdrawn_on" } shouldContainExactlyInAnyOrder
                         listOf(
                             mapOf("reason" to "SETTLEMENT_DONE", "other_reason_text" to null),
                             mapOf("reason" to "ETC", "other_reason_text" to otherReasonText),
@@ -492,4 +489,10 @@ class MemberControllerTest : IntegrationTestSupport() {
         private const val WITHDRAWAL_PATH = "/api/v1/me/withdrawal"
         private val PNG = byteArrayOf(0x89.toByte()) + "PNG\r\n\u001A\n".toByteArray() + ByteArray(16)
     }
+
+    /** 이 테스트에서 새로 저장한 탈퇴 사유입니다. ID가 무작위라 테스트 전에 있던 ID를 빼서 찾습니다. */
+    private fun newWithdrawalReasons(): List<Map<String, Any?>> =
+        jdbc
+            .queryForList("SELECT id::text AS id, reason::text AS reason, other_reason_text, withdrawn_on FROM withdrawal_reason")
+            .filterNot { it["id"] in existingWithdrawalReasonIds }
 }

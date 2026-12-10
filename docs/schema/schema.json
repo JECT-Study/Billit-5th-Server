@@ -115,7 +115,7 @@
       "columns": [
         {
           "name": "id",
-          "type": "bigint",
+          "type": "uuid",
           "nullable": false
         },
         {
