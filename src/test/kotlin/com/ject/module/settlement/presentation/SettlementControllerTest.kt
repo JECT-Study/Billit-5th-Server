@@ -798,6 +798,7 @@ class SettlementControllerTest : IntegrationTestSupport() {
                                     "expenseCount" to 2,
                                     "createdAt" to findSettlementCreatedAt(trip.tripId).toString(),
                                     "totals" to listOf(mapOf("currency" to "KRW", "amount" to "40700.00")),
+                                    "hasDeletedRecords" to false,
                                     "tripMemberIds" to listOf(trip.adminId.toString(), friendId.toString(), guestId.toString()),
                                     "transfers" to
                                         listOf(
@@ -887,6 +888,7 @@ class SettlementControllerTest : IntegrationTestSupport() {
                                             mapOf("currency" to "KRW", "amount" to "12000.00"),
                                             mapOf("currency" to "USD", "amount" to "20.50"),
                                         ),
+                                    "hasDeletedRecords" to false,
                                     "tripMemberIds" to listOf(trip.adminId.toString(), friendId.toString(), guestId.toString()),
                                     "transfers" to
                                         listOf(
@@ -957,6 +959,7 @@ class SettlementControllerTest : IntegrationTestSupport() {
                                     "expenseCount" to 1,
                                     "createdAt" to findSettlementCreatedAt(trip.tripId).toString(),
                                     "totals" to listOf(mapOf("currency" to "KRW", "amount" to "12000.00")),
+                                    "hasDeletedRecords" to false,
                                     "tripMemberIds" to listOf(trip.adminId.toString()),
                                     "transfers" to emptyList<Any>(),
                                 ),
@@ -1243,6 +1246,45 @@ class SettlementControllerTest : IntegrationTestSupport() {
                     unauthorized.statusCode() shouldBe 401
                 }
             }
+            test("탈퇴 회원의 기록을 일부 삭제한 정산은 목록의 내 송금 총액이 null이고 상세와 정산서의 hasDeletedRecords가 true다") {
+                // given
+                val trip = createTrip()
+                val guestId = addTripMember(trip.tripId, null, "서연", "MEMBER", "GUEST")
+                val settlementId = insertPublishedSettlement(trip, "IN_PROGRESS", "SINGLE_CURRENCY", PUBLISHED_AT)
+                includeInSettlement(
+                    trip,
+                    settlementId,
+                    insertExpenseWithShares(trip, "KRW", 12000, 12000, trip.adminId, listOf(Share(guestId, 12000, 12000))),
+                )
+                insertTransfer(trip, settlementId, guestId, trip.adminId, "KRW", 12000)
+                jdbc.update("UPDATE settlement SET records_deleted_at = now() WHERE id = ?", settlementId)
+                val token = accessToken(trip.adminMemberId)
+                val tripPath = "/api/v1/trips/${trip.tripId}/settlements"
+                val myPath = "/api/v1/me/settlement-statements"
+
+                // when
+                val tripList = getPath(tripPath, token)
+                val myList = getPath(myPath, token)
+                val detail = getPath("$tripPath/$settlementId", token)
+                val statement = getPath("$tripPath/$settlementId/statements/$guestId", token)
+                val myStatement = getPath("$myPath/$settlementId", token)
+
+                // then
+                assertSoftly {
+                    listOf(tripList, myList, detail, statement, myStatement).map { it.statusCode() } shouldBe List(5) { 200 }
+                    ((body(tripList)["data"] as List<*>).single() as Map<*, *>).let {
+                        it.containsKey("mySendTotals") shouldBe true
+                        it["mySendTotals"] shouldBe null
+                    }
+                    ((body(myList)["data"] as List<*>).single() as Map<*, *>).let {
+                        it.containsKey("mySendTotals") shouldBe true
+                        it["mySendTotals"] shouldBe null
+                    }
+                    (body(detail)["data"] as Map<*, *>)["hasDeletedRecords"] shouldBe true
+                    (body(statement)["data"] as Map<*, *>)["hasDeletedRecords"] shouldBe true
+                    (body(myStatement)["data"] as Map<*, *>)["hasDeletedRecords"] shouldBe true
+                }
+            }
         }
 
         context("POST /api/v1/trips/{tripId}/settlements/{settlementId}/cancel") {
@@ -1373,6 +1415,7 @@ class SettlementControllerTest : IntegrationTestSupport() {
                                     "expenseCount" to 1,
                                     "createdAt" to PUBLISHED_AT.toString(),
                                     "totals" to listOf(mapOf("currency" to "KRW", "amount" to "12000.00")),
+                                    "hasDeletedRecords" to false,
                                     "tripMemberIds" to listOf(trip.adminId.toString(), guestId.toString()),
                                     "transfers" to
                                         listOf(
@@ -1436,6 +1479,7 @@ class SettlementControllerTest : IntegrationTestSupport() {
                                     "expenseCount" to 1,
                                     "createdAt" to PUBLISHED_AT.toString(),
                                     "totals" to listOf(mapOf("currency" to "USD", "amount" to "10.00")),
+                                    "hasDeletedRecords" to false,
                                     "tripMemberId" to guestId.toString(),
                                     "participants" to
                                         listOf(

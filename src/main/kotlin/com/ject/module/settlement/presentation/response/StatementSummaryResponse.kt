@@ -18,5 +18,5 @@ data class StatementSummaryResponse(
     val createdAt: Instant,
     val totals: List<SettlementSummaryResponse.CurrencyTotal>,
     val tripMemberId: String,
-    val mySendTotals: List<SettlementSummaryResponse.CurrencyTotal>,
+    val mySendTotals: List<SettlementSummaryResponse.CurrencyTotal>?,
 )

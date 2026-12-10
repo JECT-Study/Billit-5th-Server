@@ -18,6 +18,7 @@ data class SettlementDetailResponse(
     val expenseCount: Int,
     val createdAt: Instant,
     val totals: List<Total>,
+    val hasDeletedRecords: Boolean,
     val tripMemberIds: List<String>,
     val transfers: List<Transfer>,
 ) {

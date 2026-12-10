@@ -54,7 +54,7 @@ class MySettlementStatementController(
                             totals = item.summary.totals.map { SettlementSummaryResponse.CurrencyTotal(it.currency, amount(it.amount)) },
                             tripMemberId = item.tripMemberId.toString(),
                             mySendTotals =
-                                item.summary.mySendTotals.map {
+                                item.summary.mySendTotals?.map {
                                     SettlementSummaryResponse.CurrencyTotal(it.currency, amount(it.amount))
                                 },
                         )

@@ -75,7 +75,7 @@ class MySettlementUseCaseTest : IntegrationTestSupport() {
                 all.totalElements shouldBe 2
                 all.items.first().tripMemberId shouldBe trip.adminId
                 all.items.first().tripName shouldBe "도쿄 여행"
-                all.items.map { item -> item.summary.mySendTotals.map { it.currency to it.amount } } shouldContainExactly
+                all.items.map { item -> item.summary.mySendTotals?.map { it.currency to it.amount } } shouldContainExactly
                     listOf(listOf(ExpenseCurrency.KRW to BigDecimal("20000")), emptyList())
                 completed.items.map { it.summary.settlementId } shouldContainExactly listOf(older)
                 secondPage.items.map { it.summary.settlementId } shouldContainExactly listOf(older)

@@ -95,7 +95,7 @@ class SettlementController(
                                     )
                                 },
                             mySendTotals =
-                                item.mySendTotals.map {
+                                item.mySendTotals?.map {
                                     SettlementSummaryResponse.CurrencyTotal(currency = it.currency, amount = amount(it.amount))
                                 },
                         )
@@ -129,6 +129,7 @@ class SettlementController(
                         settlement.totals.map {
                             SettlementDetailResponse.Total(currency = it.currency, amount = amount(it.amount))
                         },
+                    hasDeletedRecords = settlement.hasDeletedRecords,
                     tripMemberIds = settlement.tripMemberIds.map { it.toString() },
                     transfers =
                         settlement.transfers.map {
@@ -380,6 +381,7 @@ class SettlementController(
                         settlement.totals.map {
                             SettlementDetailResponse.Total(currency = it.currency, amount = amount(it.amount))
                         },
+                    hasDeletedRecords = settlement.hasDeletedRecords,
                     tripMemberIds = settlement.tripMemberIds.map { it.toString() },
                     transfers =
                         settlement.transfers.map {
