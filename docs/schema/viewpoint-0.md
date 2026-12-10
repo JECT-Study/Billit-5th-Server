@@ -9,7 +9,7 @@
 | Name                                                    | Columns | Comment | Type       |
 | ------------------------------------------------------- | ------- | ------- | ---------- |
 | [public.member](public.member.md)                       | 12      |         | BASE TABLE |
-| [public.withdrawal_reason](public.withdrawal_reason.md) | 4       |         | BASE TABLE |
+| [public.withdrawal_reason](public.withdrawal_reason.md) | 5       |         | BASE TABLE |
 | [public.policy](public.policy.md)                       | 8       |         | BASE TABLE |
 | [public.member_consent](public.member_consent.md)       | 9       |         | BASE TABLE |
 
@@ -40,6 +40,7 @@ erDiagram
   withdrawal_reason_type reason ""
   varchar_255_ other_reason_text ""
   date withdrawn_on ""
+  uuid withdrawal_id ""
 }
 "public.policy" {
   bigint id ""

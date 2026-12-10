@@ -132,6 +132,11 @@
           "name": "withdrawn_on",
           "type": "date",
           "nullable": false
+        },
+        {
+          "name": "withdrawal_id",
+          "type": "uuid",
+          "nullable": false
         }
       ],
       "indexes": [

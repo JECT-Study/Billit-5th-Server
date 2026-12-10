@@ -8,6 +8,7 @@
 | reason            | withdrawal_reason_type |         | false    |         |
 | other_reason_text | varchar(255)           |         | true     |         |
 | withdrawn_on      | date                   |         | false    |         |
+| withdrawal_id     | uuid                   |         | false    |         |
 
 ## Viewpoints
 
@@ -38,6 +39,7 @@ erDiagram
   withdrawal_reason_type reason ""
   varchar_255_ other_reason_text ""
   date withdrawn_on ""
+  uuid withdrawal_id ""
 }
 ```
 

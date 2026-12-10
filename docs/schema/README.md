@@ -16,7 +16,7 @@
 | Name                                                                                      | Columns | Comment | Type       |
 | ----------------------------------------------------------------------------------------- | ------- | ------- | ---------- |
 | [public.member](public.member.md)                                                         | 12      |         | BASE TABLE |
-| [public.withdrawal_reason](public.withdrawal_reason.md)                                   | 4       |         | BASE TABLE |
+| [public.withdrawal_reason](public.withdrawal_reason.md)                                   | 5       |         | BASE TABLE |
 | [public.trip](public.trip.md)                                                             | 16      |         | BASE TABLE |
 | [public.trip_member](public.trip_member.md)                                               | 10      |         | BASE TABLE |
 | [public.expense](public.expense.md)                                                       | 25      |         | BASE TABLE |
@@ -116,6 +116,7 @@ erDiagram
   withdrawal_reason_type reason ""
   varchar_255_ other_reason_text ""
   date withdrawn_on ""
+  uuid withdrawal_id ""
 }
 "public.trip" {
   bigint id ""
