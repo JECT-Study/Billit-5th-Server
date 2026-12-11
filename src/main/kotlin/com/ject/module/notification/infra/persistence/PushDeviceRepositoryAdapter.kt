@@ -10,17 +10,15 @@ import java.util.UUID
 class PushDeviceRepositoryAdapter(
     private val pushDeviceJpaRepository: PushDeviceJpaRepository,
 ) : PushDeviceRepository {
-    override fun registerToActiveSession(
+    override fun register(
         authSessionId: UUID,
         memberId: Long,
         pushToken: String,
         registeredAt: Instant,
-    ): Boolean {
-        pushDeviceJpaRepository.lockActiveSession(authSessionId, memberId) ?: return false
+    ) {
         // 세션의 기존 토큰을 먼저 지워야, 토큰을 옮겨 오는 UPSERT가 세션 UNIQUE 제약과 부딪히지 않습니다.
         pushDeviceJpaRepository.deleteOtherTokensOfSession(authSessionId, pushToken)
         pushDeviceJpaRepository.upsertByPushToken(authSessionId, memberId, pushToken, registeredAt)
-        return true
     }
 
     override fun deleteByAuthSessionId(authSessionId: UUID) {

@@ -68,11 +68,12 @@ class RegisterPushTokenUseCaseTest : IntegrationTestSupport() {
             devices(memberId) shouldBe listOf(sessionId to "ExponentPushToken[new]")
         }
 
-        test("다른 계정의 세션이 같은 토큰을 등록하면 이전 세션의 연결을 지우고 새 세션에 저장한다") {
+        test("다른 계정의 세션이 같은 토큰을 등록하면 이전 세션의 연결을 지우고 새 세션의 등록 시각으로 저장한다") {
             // given
             val previousMemberId = createMember()
             val previousSessionId = sessionId(authTokenCreator.createMemberTokens(previousMemberId).accessToken)
             registerPushTokenUseCase.register(previousMemberId, previousSessionId, "ExponentPushToken[shared-phone]")
+            val previousCreatedAt = createdAt("ExponentPushToken[shared-phone]")
             val nextMemberId = createMember()
             val nextSessionId = sessionId(authTokenCreator.createMemberTokens(nextMemberId).accessToken)
 
@@ -83,6 +84,7 @@ class RegisterPushTokenUseCaseTest : IntegrationTestSupport() {
             assertSoftly {
                 devices(previousMemberId) shouldBe emptyList()
                 devices(nextMemberId) shouldBe listOf(nextSessionId to "ExponentPushToken[shared-phone]")
+                (createdAt("ExponentPushToken[shared-phone]") > previousCreatedAt) shouldBe true
             }
         }
 
@@ -221,6 +223,11 @@ class RegisterPushTokenUseCaseTest : IntegrationTestSupport() {
             executor.shutdown()
         }
     }
+
+    private fun createdAt(pushToken: String): java.time.Instant =
+        checkNotNull(
+            jdbc.queryForObject("SELECT created_at FROM push_device WHERE push_token = ?", java.time.OffsetDateTime::class.java, pushToken),
+        ).toInstant()
 
     private fun countByToken(pushToken: String): Long =
         checkNotNull(jdbc.queryForObject("SELECT count(*) FROM push_device WHERE push_token = ?", Long::class.java, pushToken))

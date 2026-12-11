@@ -2,6 +2,7 @@ package com.ject.module.notification.usecase
 
 import com.ject.global.error.BusinessException
 import com.ject.global.error.CommonErrorCode
+import com.ject.module.auth.domain.AuthSessionRepository
 import com.ject.module.member.domain.MemberRepository
 import com.ject.module.notification.domain.PushDeviceRepository
 import org.springframework.stereotype.Service
@@ -17,6 +18,7 @@ import java.util.UUID
 @Service
 class RegisterPushTokenUseCase(
     private val memberRepository: MemberRepository,
+    private val authSessionRepository: AuthSessionRepository,
     private val pushDeviceRepository: PushDeviceRepository,
     private val clock: Clock,
 ) {
@@ -35,9 +37,9 @@ class RegisterPushTokenUseCase(
         if (!memberRepository.lockIfNotWithdrawn(memberId)) {
             throw BusinessException(CommonErrorCode.UNAUTHORIZED)
         }
-        val registered = pushDeviceRepository.registerToActiveSession(authSessionId, memberId, pushToken, clock.instant())
-        if (!registered) {
+        if (!authSessionRepository.lockIfActive(authSessionId, memberId)) {
             throw BusinessException(CommonErrorCode.UNAUTHORIZED)
         }
+        pushDeviceRepository.register(authSessionId, memberId, pushToken, clock.instant())
     }
 }
