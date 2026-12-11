@@ -3,8 +3,8 @@ CREATE TABLE push_device (
     auth_session_id UUID NOT NULL, /** 토큰을 등록한 로그인 세션 → auth_session.id | 세션 하나에 토큰 하나 **/
     member_id BIGINT NOT NULL, /** 세션의 회원 ID → member.id | 수신자의 토큰 조회와 탈퇴 때 삭제에 씀 **/
     push_token VARCHAR(255) NOT NULL, /** Expo 푸시 토큰 ExponentPushToken[...] | 한 기기의 토큰은 한 세션에만 둠 **/
-    created_at TIMESTAMPTZ NOT NULL, /** 처음 등록한 시각 **/
-    updated_at TIMESTAMPTZ NOT NULL, /** 마지막으로 토큰을 바꾼 시각 **/
+    created_at TIMESTAMPTZ NOT NULL, /** 이 세션에 토큰을 등록한 시각 | 다른 세션의 토큰을 옮겨 오면 새로 씀 **/
+    updated_at TIMESTAMPTZ NOT NULL, /** 행을 마지막으로 바꾼 시각 | 같은 세션이 같은 토큰을 다시 등록하면 바꾸지 않음 **/
     CONSTRAINT pk_push_device PRIMARY KEY (id),
     CONSTRAINT uq_push_device_auth_session_id UNIQUE (auth_session_id),
     CONSTRAINT uq_push_device_push_token UNIQUE (push_token)
