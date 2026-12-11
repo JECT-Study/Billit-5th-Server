@@ -20,7 +20,7 @@
 | Name                   | Definition                                     |
 | ---------------------- | ---------------------------------------------- |
 | [인증](viewpoint-1.md) | 로그인 세션, Apple refresh token과 로그인 이력 |
-| [알림](viewpoint-6.md) | 기기별 푸시 토큰                               |
+| [알림](viewpoint-6.md) | 기기별 푸시 토큰과 알림 설정                   |
 
 ## Constraints
 

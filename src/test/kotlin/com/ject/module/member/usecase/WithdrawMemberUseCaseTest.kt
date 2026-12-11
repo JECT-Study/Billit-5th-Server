@@ -101,6 +101,7 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
                 jdbc.update("DELETE FROM apple_refresh_token WHERE member_id = ?", id)
                 jdbc.update("DELETE FROM login_history WHERE member_id = ?", id)
                 jdbc.update("DELETE FROM push_device WHERE member_id = ?", id)
+                jdbc.update("DELETE FROM notification_setting WHERE member_id = ?", id)
                 jdbc.update("DELETE FROM auth_session WHERE member_id = ?", id)
                 jdbc.update("DELETE FROM member WHERE id = ?", id)
             }
@@ -109,12 +110,18 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
             imageKeys.clear()
         }
 
-        test("탈퇴하면 회원은 탈퇴 상태가 되고 소셜 식별값, 닉네임, 선택 동의 시각, 로그인 세션, 모든 기기의 푸시 토큰과 프로필 이미지를 지운다") {
+        test("탈퇴하면 회원은 탈퇴 상태가 되고 소셜 식별값, 닉네임, 선택 동의 시각, 로그인 세션, 모든 기기의 푸시 토큰, 알림 설정과 프로필 이미지를 지운다") {
             // given
             val memberId = createMember("GOOGLE")
             val imageKey = putProfileImage(memberId)
             registerPushToken(memberId, authTokenCreator.createMemberTokens(memberId).accessToken, "ExponentPushToken[withdraw-phone]")
             registerPushToken(memberId, authTokenCreator.createMemberTokens(memberId).accessToken, "ExponentPushToken[withdraw-tablet]")
+            jdbc.update(
+                "INSERT INTO notification_setting " +
+                    "(member_id, settlement_push_enabled, received_push_enabled, expense_push_enabled, updated_at) " +
+                    "VALUES (?, FALSE, TRUE, TRUE, now())",
+                memberId,
+            )
 
             // when
             withdrawMemberUseCase.withdraw(memberId, emptySet(), null)
@@ -148,6 +155,7 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
                     )
                 count("SELECT count(*) FROM auth_session WHERE member_id = ?", memberId) shouldBe 0
                 count("SELECT count(*) FROM push_device WHERE member_id = ?", memberId) shouldBe 0
+                count("SELECT count(*) FROM notification_setting WHERE member_id = ?", memberId) shouldBe 0
                 objectExists(imageKey) shouldBe false
             }
         }

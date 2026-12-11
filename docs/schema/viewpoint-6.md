@@ -2,7 +2,7 @@
 
 ## Description
 
-기기별 푸시 토큰
+기기별 푸시 토큰과 알림 설정
 
 ## Tables
 
@@ -10,9 +10,10 @@
 
 알림 업무가 소유하는 테이블
 
-| Name                                        | Columns | Comment | Type       |
-| ------------------------------------------- | ------- | ------- | ---------- |
-| [public.push_device](public.push_device.md) | 6       |         | BASE TABLE |
+| Name                                                          | Columns | Comment | Type       |
+| ------------------------------------------------------------- | ------- | ------- | ---------- |
+| [public.push_device](public.push_device.md)                   | 6       |         | BASE TABLE |
+| [public.notification_setting](public.notification_setting.md) | 5       |         | BASE TABLE |
 
 ### 다른 업무
 
@@ -31,6 +32,7 @@ erDiagram
 "public.auth_session" }o--|| "public.member" : "FOREIGN KEY (member_id) REFERENCES member(id)"
 "public.push_device" }o--|| "public.member" : "FOREIGN KEY (member_id) REFERENCES member(id)"
 "public.push_device" |o--|| "public.auth_session" : "FOREIGN KEY (auth_session_id) REFERENCES auth_session(id)"
+"public.notification_setting" |o--|| "public.member" : "FOREIGN KEY (member_id) REFERENCES member(id)"
 
 "public.member" {
   bigint id ""
@@ -64,6 +66,13 @@ erDiagram
   bigint member_id ""
   varchar_255_ push_token ""
   timestamp_with_time_zone created_at ""
+  timestamp_with_time_zone updated_at ""
+}
+"public.notification_setting" {
+  bigint member_id ""
+  boolean settlement_push_enabled ""
+  boolean received_push_enabled ""
+  boolean expense_push_enabled ""
   timestamp_with_time_zone updated_at ""
 }
 ```

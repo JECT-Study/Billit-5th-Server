@@ -2,20 +2,20 @@
 
 ## Columns
 
-| Name                           | Type                     | Default | Nullable | Children                                                                                                                                                                                                                                                                                            | Comment |
-| ------------------------------ | ------------------------ | ------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
-| id                             | bigint                   |         | false    | [public.trip_member](public.trip_member.md) [public.member_consent](public.member_consent.md) [public.auth_session](public.auth_session.md) [public.apple_refresh_token](public.apple_refresh_token.md) [public.login_history](public.login_history.md) [public.push_device](public.push_device.md) |         |
-| social_provider                | auth_provider            |         | false    |                                                                                                                                                                                                                                                                                                     |         |
-| social_provider_user_id        | varchar(255)             |         | true     |                                                                                                                                                                                                                                                                                                     |         |
-| nickname                       | varchar(10)              |         | true     |                                                                                                                                                                                                                                                                                                     |         |
-| marketing_push_agreed_at       | timestamp with time zone |         | true     |                                                                                                                                                                                                                                                                                                     |         |
-| marketing_night_push_agreed_at | timestamp with time zone |         | true     |                                                                                                                                                                                                                                                                                                     |         |
-| ocr_agreed_at                  | timestamp with time zone |         | true     |                                                                                                                                                                                                                                                                                                     |         |
-| status                         | member_status            |         | false    |                                                                                                                                                                                                                                                                                                     |         |
-| withdrawn_at                   | timestamp with time zone |         | true     |                                                                                                                                                                                                                                                                                                     |         |
-| created_at                     | timestamp with time zone |         | false    |                                                                                                                                                                                                                                                                                                     |         |
-| updated_at                     | timestamp with time zone |         | false    |                                                                                                                                                                                                                                                                                                     |         |
-| profile_image_key              | varchar(255)             |         | true     |                                                                                                                                                                                                                                                                                                     |         |
+| Name                           | Type                     | Default | Nullable | Children                                                                                                                                                                                                                                                                                                                                                          | Comment |
+| ------------------------------ | ------------------------ | ------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| id                             | bigint                   |         | false    | [public.trip_member](public.trip_member.md) [public.member_consent](public.member_consent.md) [public.auth_session](public.auth_session.md) [public.apple_refresh_token](public.apple_refresh_token.md) [public.login_history](public.login_history.md) [public.push_device](public.push_device.md) [public.notification_setting](public.notification_setting.md) |         |
+| social_provider                | auth_provider            |         | false    |                                                                                                                                                                                                                                                                                                                                                                   |         |
+| social_provider_user_id        | varchar(255)             |         | true     |                                                                                                                                                                                                                                                                                                                                                                   |         |
+| nickname                       | varchar(10)              |         | true     |                                                                                                                                                                                                                                                                                                                                                                   |         |
+| marketing_push_agreed_at       | timestamp with time zone |         | true     |                                                                                                                                                                                                                                                                                                                                                                   |         |
+| marketing_night_push_agreed_at | timestamp with time zone |         | true     |                                                                                                                                                                                                                                                                                                                                                                   |         |
+| ocr_agreed_at                  | timestamp with time zone |         | true     |                                                                                                                                                                                                                                                                                                                                                                   |         |
+| status                         | member_status            |         | false    |                                                                                                                                                                                                                                                                                                                                                                   |         |
+| withdrawn_at                   | timestamp with time zone |         | true     |                                                                                                                                                                                                                                                                                                                                                                   |         |
+| created_at                     | timestamp with time zone |         | false    |                                                                                                                                                                                                                                                                                                                                                                   |         |
+| updated_at                     | timestamp with time zone |         | false    |                                                                                                                                                                                                                                                                                                                                                                   |         |
+| profile_image_key              | varchar(255)             |         | true     |                                                                                                                                                                                                                                                                                                                                                                   |         |
 
 ## Viewpoints
 
@@ -24,7 +24,7 @@
 | [회원](viewpoint-0.md) | 회원, 약관과 동의 이력, 탈퇴 사유              |
 | [인증](viewpoint-1.md) | 로그인 세션, Apple refresh token과 로그인 이력 |
 | [여행](viewpoint-2.md) | 여행과 여행 참여자                             |
-| [알림](viewpoint-6.md) | 기기별 푸시 토큰                               |
+| [알림](viewpoint-6.md) | 기기별 푸시 토큰과 알림 설정                   |
 
 ## Constraints
 
@@ -51,6 +51,7 @@ erDiagram
 "public.apple_refresh_token" |o--|| "public.member" : "FOREIGN KEY (member_id) REFERENCES member(id)"
 "public.login_history" }o--|| "public.member" : "FOREIGN KEY (member_id) REFERENCES member(id)"
 "public.push_device" }o--|| "public.member" : "FOREIGN KEY (member_id) REFERENCES member(id)"
+"public.notification_setting" |o--|| "public.member" : "FOREIGN KEY (member_id) REFERENCES member(id)"
 
 "public.member" {
   bigint id ""
@@ -121,6 +122,13 @@ erDiagram
   bigint member_id FK ""
   varchar_255_ push_token ""
   timestamp_with_time_zone created_at ""
+  timestamp_with_time_zone updated_at ""
+}
+"public.notification_setting" {
+  bigint member_id FK ""
+  boolean settlement_push_enabled ""
+  boolean received_push_enabled ""
+  boolean expense_push_enabled ""
   timestamp_with_time_zone updated_at ""
 }
 ```
