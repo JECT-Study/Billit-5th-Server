@@ -66,6 +66,14 @@ interface AuthSessionJpaRepository : JpaRepository<AuthSession, UUID> {
         @Param("memberId") memberId: Long,
     ): Int?
 
+    @Query(
+        nativeQuery = true,
+        value = "SELECT CAST(s.id AS VARCHAR) FROM auth_session s WHERE s.member_id = :memberId ORDER BY s.id FOR UPDATE",
+    )
+    fun lockByMemberId(
+        @Param("memberId") memberId: Long,
+    ): List<String>
+
     @Modifying
     @Query("DELETE FROM AuthSession s WHERE s.memberId = :memberId")
     fun deleteByMemberId(
