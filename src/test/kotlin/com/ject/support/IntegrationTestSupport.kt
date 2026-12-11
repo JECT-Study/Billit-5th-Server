@@ -3,8 +3,10 @@ package com.ject.support
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.extensions.spring.SpringExtension
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
@@ -23,6 +25,29 @@ abstract class IntegrationTestSupport : FunSpec() {
 
     @Autowired
     protected lateinit var jdbc: JdbcTemplate
+
+    @Autowired
+    @Qualifier("eventExecutor")
+    private lateinit var eventExecutor: ThreadPoolTaskExecutor
+
+    /**
+     * 정산 확정, 정산 취소, 수령 확인과 지출 저장은 커밋 뒤 비동기로 알림을 저장합니다.
+     * 이런 처리를 실행한 테스트는 정산과 지출을 지우기 전에 이 메서드로 알림 저장이 끝나기를 기다렸다가 알림을 모두 지웁니다.
+     */
+    protected fun deleteNotificationsAfterAsyncEvents() {
+        awaitAsyncEvents()
+        jdbc.update("DELETE FROM notification")
+    }
+
+    /** 커밋 뒤 비동기로 실행하는 이벤트 처리가 모두 끝날 때까지 최대 10초 기다립니다. */
+    protected fun awaitAsyncEvents() {
+        val pool = eventExecutor.threadPoolExecutor
+        val deadline = Instant.now().plusSeconds(10)
+        while (pool.completedTaskCount < pool.taskCount) {
+            check(Instant.now().isBefore(deadline)) { "비동기 이벤트 처리가 10초 안에 끝나지 않았습니다." }
+            Thread.sleep(10)
+        }
+    }
 
     /**
      * [lockHolder] 연결이 쥔 잠금을 직접 또는 다른 대기 세션을 거쳐 기다리는 세션이 [waiters]개가 될 때까지 최대 10초 기다립니다.

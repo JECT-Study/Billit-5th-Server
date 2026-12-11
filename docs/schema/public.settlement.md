@@ -2,21 +2,21 @@
 
 ## Columns
 
-| Name                                  | Type                     | Default | Nullable | Children                                                                                                                            | Parents                                     | Comment |
-| ------------------------------------- | ------------------------ | ------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- | ------- |
-| id                                    | bigint                   |         | false    | [public.expense](public.expense.md) [public.settlement_expense](public.settlement_expense.md) [public.transfer](public.transfer.md) |                                             |         |
-| trip_id                               | bigint                   |         | false    |                                                                                                                                     | [public.trip](public.trip.md)               |         |
-| settlement_method                     | settlement_method        |         | true     |                                                                                                                                     |                                             |         |
-| settlement_currency                   | character(3)             |         | true     |                                                                                                                                     |                                             |         |
-| status                                | settlement_status        |         | false    |                                                                                                                                     |                                             |         |
-| preparation_lock_expires_at           | timestamp with time zone |         | true     |                                                                                                                                     |                                             |         |
-| created_at                            | timestamp with time zone |         | true     |                                                                                                                                     |                                             |         |
-| updated_at                            | timestamp with time zone |         | false    |                                                                                                                                     |                                             |         |
-| preparation_lock_owner_trip_member_id | bigint                   |         | true     |                                                                                                                                     | [public.trip_member](public.trip_member.md) |         |
-| preparation_lock_token                | uuid                     |         | true     |                                                                                                                                     |                                             |         |
-| deleted_at                            | timestamp with time zone |         | true     |                                                                                                                                     |                                             |         |
-| canceled_at                           | timestamp with time zone |         | true     |                                                                                                                                     |                                             |         |
-| records_deleted_at                    | timestamp with time zone |         | true     |                                                                                                                                     |                                             |         |
+| Name                                  | Type                     | Default | Nullable | Children                                                                                                                                                                          | Parents                                     | Comment |
+| ------------------------------------- | ------------------------ | ------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- | ------- |
+| id                                    | bigint                   |         | false    | [public.expense](public.expense.md) [public.settlement_expense](public.settlement_expense.md) [public.transfer](public.transfer.md) [public.notification](public.notification.md) |                                             |         |
+| trip_id                               | bigint                   |         | false    |                                                                                                                                                                                   | [public.trip](public.trip.md)               |         |
+| settlement_method                     | settlement_method        |         | true     |                                                                                                                                                                                   |                                             |         |
+| settlement_currency                   | character(3)             |         | true     |                                                                                                                                                                                   |                                             |         |
+| status                                | settlement_status        |         | false    |                                                                                                                                                                                   |                                             |         |
+| preparation_lock_expires_at           | timestamp with time zone |         | true     |                                                                                                                                                                                   |                                             |         |
+| created_at                            | timestamp with time zone |         | true     |                                                                                                                                                                                   |                                             |         |
+| updated_at                            | timestamp with time zone |         | false    |                                                                                                                                                                                   |                                             |         |
+| preparation_lock_owner_trip_member_id | bigint                   |         | true     |                                                                                                                                                                                   | [public.trip_member](public.trip_member.md) |         |
+| preparation_lock_token                | uuid                     |         | true     |                                                                                                                                                                                   |                                             |         |
+| deleted_at                            | timestamp with time zone |         | true     |                                                                                                                                                                                   |                                             |         |
+| canceled_at                           | timestamp with time zone |         | true     |                                                                                                                                                                                   |                                             |         |
+| records_deleted_at                    | timestamp with time zone |         | true     |                                                                                                                                                                                   |                                             |         |
 
 ## Viewpoints
 
@@ -24,6 +24,7 @@
 | ---------------------- | ----------------------------------------- |
 | [지출](viewpoint-3.md) | 지출, 지출 항목과 참여자별 부담 금액      |
 | [정산](viewpoint-5.md) | 정산, 정산 대상 지출의 스냅숏과 송금 관계 |
+| [알림](viewpoint-6.md) | 기기별 푸시 토큰, 알림 설정과 알림함      |
 
 ## Constraints
 
@@ -47,6 +48,7 @@ erDiagram
 "public.expense" }o--o| "public.settlement" : "FOREIGN KEY (settlement_id) REFERENCES settlement(id)"
 "public.settlement_expense" }o--|| "public.settlement" : "FOREIGN KEY (settlement_id) REFERENCES settlement(id)"
 "public.transfer" }o--|| "public.settlement" : "FOREIGN KEY (settlement_id) REFERENCES settlement(id)"
+"public.notification" }o--o| "public.settlement" : "FOREIGN KEY (settlement_id) REFERENCES settlement(id)"
 "public.settlement" }o--|| "public.trip" : "FOREIGN KEY (trip_id) REFERENCES trip(id)"
 "public.settlement" }o--o| "public.trip_member" : "FOREIGN KEY (preparation_lock_owner_trip_member_id) REFERENCES trip_member(id)"
 
@@ -119,6 +121,16 @@ erDiagram
   timestamp_with_time_zone received_at ""
   timestamp_with_time_zone created_at ""
   timestamp_with_time_zone updated_at ""
+}
+"public.notification" {
+  bigint id ""
+  bigint member_id FK ""
+  notification_type type ""
+  bigint trip_id FK ""
+  bigint actor_trip_member_id FK ""
+  bigint settlement_id FK ""
+  bigint expense_id FK ""
+  timestamp_with_time_zone created_at ""
 }
 "public.trip" {
   bigint id ""

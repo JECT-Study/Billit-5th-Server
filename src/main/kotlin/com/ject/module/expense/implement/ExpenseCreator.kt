@@ -16,7 +16,9 @@ import com.ject.module.expense.domain.ExpenseRepository
 import com.ject.module.expense.domain.ExpenseShareAmount
 import com.ject.module.expense.domain.PaymentMethod
 import com.ject.module.expense.domain.RateSource
+import com.ject.module.expense.event.ExpenseCreated
 import com.ject.module.trip.domain.TripRepository
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
@@ -27,6 +29,7 @@ class ExpenseCreator(
     private val expenseRepository: ExpenseRepository,
     private val tripRepository: TripRepository,
     private val manualExchangeRateRepository: ManualExchangeRateRepository,
+    private val eventPublisher: ApplicationEventPublisher,
     private val clock: Clock,
 ) {
     /**
@@ -36,6 +39,8 @@ class ExpenseCreator(
      * - 직접 입력한 환율의 개인 환율 자동 저장은 [autoSaveManualExchangeRate]를 따르며 지출과 같은 트랜잭션에서 저장합니다.
      * - 같은 고유키의 지출이 이미 있으면 [ExpenseIdempotencyKeyDuplicatedException]으로 롤백합니다. 기존 지출 조회는 호출하는 쪽이 이 트랜잭션 밖에서 합니다.
      * - 저장 전에 여행 행을 잠가 여행 삭제와 순서를 맞춥니다. 그 사이 여행이 삭제됐으면 404입니다.
+     * - 저장한 뒤 [ExpenseCreated]를 발행합니다. 이 메서드가 지출 저장의 트랜잭션이므로 UseCase 대신 여기서 발행해야 커밋한 뒤에만 알림을 저장합니다.
+     *   고유키 중복으로 롤백하면 알림을 저장하지 않습니다.
      */
     @Transactional
     fun create(
@@ -74,6 +79,15 @@ class ExpenseCreator(
             )
         createItemsAndShareAmounts(tripId, expenseId, command, calculation)
         autoSaveManualExchangeRate(tripId, createdByTripMemberId, command)
+        eventPublisher.publishEvent(
+            ExpenseCreated(
+                tripId = tripId,
+                expenseId = expenseId,
+                createdByTripMemberId = createdByTripMemberId,
+                payerTripMemberId = command.payerTripMemberId,
+                shareTripMemberIds = calculation.shares.map { it.tripMemberId }.toSet(),
+            ),
+        )
         return expenseId
     }
 

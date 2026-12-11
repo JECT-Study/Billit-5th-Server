@@ -40,6 +40,7 @@ class DeleteTripUseCaseTest : IntegrationTestSupport() {
 
     init {
         afterEach {
+            deleteNotificationsAfterAsyncEvents()
             tripIds.forEach { id ->
                 jdbc.update("DELETE FROM expense_share_amount WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM expense WHERE trip_id = ?", id)

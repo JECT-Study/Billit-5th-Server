@@ -82,6 +82,7 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
         }
 
         afterEach {
+            deleteNotificationsAfterAsyncEvents()
             newWithdrawalReasons().forEach { jdbc.update("DELETE FROM withdrawal_reason WHERE id = ?::uuid", it["id"]) }
             tripIds.forEach { id ->
                 jdbc.update("DELETE FROM transfer WHERE trip_id = ?", id)
@@ -160,7 +161,7 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
             }
         }
 
-        test("탈퇴하면 참여 중이거나 나간 여행의 참여 정보를 탈퇴로 바꾸고 여행방 닉네임을 비우며 본인 개인 환율만 지운다") {
+        test("탈퇴하면 참여 중이거나 나간 여행의 참여 정보를 탈퇴로 바꾸고 여행방 닉네임을 비우며 본인 개인 환율과 본인이 받은 알림만 지운다") {
             // given
             val memberId = createMember("GOOGLE")
             val otherMemberId = createMember("GOOGLE")
@@ -172,6 +173,15 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
             addManualRate(tripId, myTripMemberId)
             addManualRate(leftTripId, leftTripMemberId)
             addManualRate(tripId, otherTripMemberId)
+            val settlementId = createSettlement(tripId, "CANCELED", myTripMemberId)
+            listOf(memberId, otherMemberId).forEach {
+                jdbc.update(
+                    "INSERT INTO notification (member_id, type, trip_id, settlement_id, created_at) VALUES (?, 'SETTLEMENT_CANCELED', ?, ?, now())",
+                    it,
+                    tripId,
+                    settlementId,
+                )
+            }
 
             // when
             withdrawMemberUseCase.withdraw(memberId, emptySet(), null)
@@ -196,6 +206,8 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
                     tripId,
                     leftTripId,
                 ) shouldBe listOf(otherTripMemberId)
+                jdbc.queryForList("SELECT member_id FROM notification WHERE trip_id = ?", Long::class.java, tripId) shouldBe
+                    listOf(otherMemberId)
             }
         }
 

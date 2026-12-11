@@ -44,16 +44,25 @@ class DeleteWithdrawnAdminTripRecordsUseCaseTest : IntegrationTestSupport() {
             memberIds.clear()
         }
 
-        test("관리자의 탈퇴일로부터 90일이 지난 여행은 정산서가 참조하지 않는 지출과 하위 행, 개인 환율을 지운다") {
+        test("관리자의 탈퇴일로부터 90일이 지난 여행은 정산서가 참조하지 않는 지출과 하위 행, 지출 등록 알림, 개인 환율을 지운다") {
             // given
             val tripId = createTrip(deleted = true)
             val admin = addTripMember(tripId, createMember(withdrawnAt = NOW.minusSeconds(90 * DAY)), "ADMIN", "WITHDRAWN")
-            val other = addTripMember(tripId, createMember(withdrawnAt = null), "MEMBER", "MEMBER")
+            val otherMemberId = createMember(withdrawnAt = null)
+            val other = addTripMember(tripId, otherMemberId, "MEMBER", "MEMBER")
 
             val inProgress = createSettlement(tripId, "IN_PROGRESS", admin)
             val referenced = insertExpense(tripId, payer = other, shares = listOf(admin, other), settlementId = inProgress)
             insertSnapshot(inProgress, referenced)
             val unreferenced = insertExpense(tripId, payer = admin, shares = listOf(admin, other))
+            jdbc.update(
+                "INSERT INTO notification (member_id, type, trip_id, actor_trip_member_id, expense_id, created_at) " +
+                    "VALUES (?, 'EXPENSE_CREATED', ?, ?, ?, now())",
+                otherMemberId,
+                tripId,
+                admin,
+                unreferenced,
+            )
             val alreadyDeleted = insertExpense(tripId, payer = other, shares = listOf(other), deleted = true)
             insertManualExchangeRate(tripId, admin)
             insertManualExchangeRate(tripId, other)
@@ -67,6 +76,7 @@ class DeleteWithdrawnAdminTripRecordsUseCaseTest : IntegrationTestSupport() {
                 countChildren(referenced) shouldBe 5
                 listOf(unreferenced, alreadyDeleted).map { countChildren(it) } shouldBe listOf(0, 0)
                 countManualExchangeRates(tripId) shouldBe 0
+                jdbc.queryForObject("SELECT count(*) FROM notification WHERE expense_id = ?", Long::class.java, unreferenced) shouldBe 0
             }
         }
 
