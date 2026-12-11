@@ -21,6 +21,7 @@ import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
@@ -227,7 +228,7 @@ class ReferenceExchangeRateControllerTest : IntegrationTestSupport() {
 
             test("가입 전용 토큰으로는 요청할 수 없다") {
                 // given
-                val registrationToken = authTokenCreator.createRegistrationToken(createMember())
+                val registrationToken = authTokenCreator.createRegistrationToken(createMember(), Instant.now())
 
                 // when
                 val response = request("currency=JPY&paidDate=${today.minusDays(10)}", registrationToken)

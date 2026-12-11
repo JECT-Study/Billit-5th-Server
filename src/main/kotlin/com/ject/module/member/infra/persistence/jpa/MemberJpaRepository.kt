@@ -68,6 +68,24 @@ interface MemberJpaRepository : JpaRepository<Member, Long> {
         @Param("updatedAt") updatedAt: Instant,
     ): Int
 
+    /** 이미 더 늦은 발급 시각이 기록돼 있으면 그 값을 유지합니다. PostgreSQL의 `greatest`는 `NULL`을 무시합니다. */
+    @Transactional
+    @Modifying
+    @Query(
+        """
+        UPDATE Member m
+        SET m.registrationTokenIssuedAt = greatest(m.registrationTokenIssuedAt, :issuedAt),
+            m.updatedAt = greatest(m.updatedAt, :issuedAt)
+        WHERE m.id = :id
+          AND m.status = :status
+        """,
+    )
+    fun updateRegistrationTokenIssuedAtByIdAndStatus(
+        @Param("id") id: Long,
+        @Param("status") status: MemberStatus,
+        @Param("issuedAt") issuedAt: Instant,
+    ): Int
+
     /** 같은 조건의 회원 행을 `SELECT ... FOR UPDATE` 계열 잠금으로 조회합니다. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT m FROM Member m WHERE m.id = :id AND m.status = :status")

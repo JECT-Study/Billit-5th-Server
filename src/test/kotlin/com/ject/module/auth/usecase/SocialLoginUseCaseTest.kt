@@ -13,6 +13,8 @@ import com.ject.support.IntegrationTestSupport
 import com.nimbusds.jwt.SignedJWT
 import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.comparables.shouldBeGreaterThanOrEqualTo
+import io.kotest.matchers.comparables.shouldBeLessThanOrEqualTo
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import org.mockito.Mockito.doAnswer
@@ -23,8 +25,12 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean
+import java.sql.Timestamp
+import java.time.Duration
+import java.time.Instant
 import java.util.Base64
 import java.util.UUID
+import java.util.concurrent.Callable
 import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -32,6 +38,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
+import javax.sql.DataSource
 
 class SocialLoginUseCaseTest : IntegrationTestSupport() {
     @Autowired
@@ -45,6 +52,9 @@ class SocialLoginUseCaseTest : IntegrationTestSupport() {
 
     @MockitoSpyBean
     private lateinit var memberRepository: MemberRepository
+
+    @Autowired
+    private lateinit var dataSource: DataSource
 
     private val providerUserIds = mutableListOf<String>()
 
@@ -214,6 +224,94 @@ class SocialLoginUseCaseTest : IntegrationTestSupport() {
             }
         }
 
+        test("처음 로그인한 소셜 계정의 가입 중 회원에는 가입 전용 토큰의 발급 시각을 마지막 발급 시각으로 저장한다") {
+            // given
+            val providerUserId = givenVerifiedIdToken(AuthProvider.GOOGLE, "google-id-token")
+
+            // when
+            val result = socialLoginUseCase.login(AuthProvider.GOOGLE, "google-id-token")
+
+            // then
+            val registrationRequired = result.shouldBeInstanceOf<SocialLoginResult.RegistrationRequired>()
+            val memberId = findMembers(AuthProvider.GOOGLE, providerUserId).single()["id"] as Long
+            findRegistrationTokenIssuedAt(memberId).shouldBeIssueTimeOf(registrationRequired.registrationToken)
+        }
+
+        test("가입을 마치지 않은 회원이 다시 로그인하면 마지막 가입 전용 토큰 발급 시각을 새 토큰의 발급 시각으로 바꾼다") {
+            // given
+            val providerUserId = givenVerifiedIdToken(AuthProvider.KAKAO, "kakao-id-token")
+            val memberId = insertMember(AuthProvider.KAKAO, providerUserId, "PENDING", issuedBefore = Duration.ofHours(23))
+            val previousIssuedAt = checkNotNull(findRegistrationTokenIssuedAt(memberId))
+
+            // when
+            val result = socialLoginUseCase.login(AuthProvider.KAKAO, "kakao-id-token")
+
+            // then
+            val registrationRequired = result.shouldBeInstanceOf<SocialLoginResult.RegistrationRequired>()
+            val storedIssuedAt = checkNotNull(findRegistrationTokenIssuedAt(memberId))
+            assertSoftly {
+                storedIssuedAt.isAfter(previousIssuedAt) shouldBe true
+                storedIssuedAt.shouldBeIssueTimeOf(registrationRequired.registrationToken)
+            }
+        }
+
+        test("조회한 가입 중 회원이 발급 시각을 기록하기 전에 가입을 완료했으면 회원용 토큰을 반환한다") {
+            // given
+            val providerUserId = givenVerifiedIdToken(AuthProvider.GOOGLE, "google-id-token")
+            val memberId = insertMember(AuthProvider.GOOGLE, providerUserId, "PENDING")
+            // 첫 조회가 가입 중 회원을 반환한 직후에 다른 요청이 가입을 완료한 상황을 만듭니다.
+            val lookups = AtomicInteger()
+            doAnswer { invocation ->
+                val result = invocation.callRealMethod()
+                if (lookups.incrementAndGet() == 1) {
+                    jdbc.update("UPDATE member SET status = 'ACTIVE' WHERE id = ?", memberId)
+                }
+                result
+            }.`when`(memberRepository).findBySocialAccount(AuthProvider.GOOGLE, providerUserId)
+
+            // when
+            val result = socialLoginUseCase.login(AuthProvider.GOOGLE, "google-id-token")
+
+            // then
+            val authenticated = result.shouldBeInstanceOf<SocialLoginResult.Authenticated>()
+            assertSoftly {
+                claims(authenticated.tokens.accessToken) shouldBe mapOf("sub" to memberId.toString(), "token_type" to "ACCESS")
+                countSessions(memberId) shouldBe 1
+            }
+        }
+
+        test("주기 삭제가 먼저 잠근 가입 중 회원으로 로그인하면 삭제가 끝난 뒤 새 가입 중 회원을 만들어 그 회원의 가입 전용 토큰을 반환한다") {
+            // given
+            val providerUserId = givenVerifiedIdToken(AuthProvider.KAKAO, "kakao-id-token")
+            val expiredMemberId = insertMember(AuthProvider.KAKAO, providerUserId, "PENDING", issuedBefore = Duration.ofHours(25))
+            val executor = Executors.newSingleThreadExecutor()
+
+            // when
+            val result =
+                try {
+                    dataSource.connection.use { connection ->
+                        connection.autoCommit = false
+                        // 주기 삭제가 회원 행을 지우고 아직 커밋하지 않은 상태입니다.
+                        connection.createStatement().use { it.execute(DELETE_EXPIRED_PENDING_MEMBERS_SQL) }
+                        val login = executor.submit(Callable { socialLoginUseCase.login(AuthProvider.KAKAO, "kakao-id-token") })
+                        awaitLockWaiters(connection)
+                        connection.commit()
+                        login.get(20, TimeUnit.SECONDS)
+                    }
+                } finally {
+                    executor.shutdownNow()
+                }
+
+            // then
+            val registrationRequired = result.shouldBeInstanceOf<SocialLoginResult.RegistrationRequired>()
+            val member = findMembers(AuthProvider.KAKAO, providerUserId).single()
+            assertSoftly {
+                (member["id"] != expiredMemberId) shouldBe true
+                member["status"] shouldBe "PENDING"
+                claims(registrationRequired.registrationToken)["sub"] shouldBe member["id"].toString()
+            }
+        }
+
         context("애플 로그인") {
             test("처음 로그인한 애플 계정은 가입 중 회원을 만들고 애플 Refresh Token을 암호화해 저장한다") {
                 // given
@@ -301,6 +399,46 @@ class SocialLoginUseCaseTest : IntegrationTestSupport() {
                 failures.map { it.errorCode } shouldBe errorCodes
                 verifyNoInteractions(memberRepository)
             }
+
+            test("주기 삭제가 먼저 잠근 가입 중 애플 회원으로 로그인하면 삭제가 끝난 뒤 새 가입 중 회원에 애플 Refresh Token을 저장한다") {
+                // given
+                val providerUserId = givenVerifiedIdToken(AuthProvider.APPLE, "apple-id-token")
+                val expiredMemberId = insertMember(AuthProvider.APPLE, providerUserId, "PENDING", issuedBefore = Duration.ofHours(25))
+                jdbc.update(
+                    "INSERT INTO apple_refresh_token (member_id, encrypted_refresh_token, created_at, updated_at) " +
+                        "VALUES (?, 'encrypted-old', now(), now())",
+                    expiredMemberId,
+                )
+                givenExchangedAuthorizationCode("authorization-code", subject = providerUserId, refreshToken = "apple-refresh-token-new")
+                val executor = Executors.newSingleThreadExecutor()
+
+                // when
+                val result =
+                    try {
+                        dataSource.connection.use { connection ->
+                            connection.autoCommit = false
+                            // 주기 삭제가 회원 행과 애플 Refresh Token을 지우고 아직 커밋하지 않은 상태입니다.
+                            connection.createStatement().use { it.execute(DELETE_EXPIRED_PENDING_MEMBERS_SQL) }
+                            val login =
+                                executor.submit(Callable { socialLoginUseCase.loginWithApple("apple-id-token", "authorization-code") })
+                            awaitLockWaiters(connection)
+                            connection.commit()
+                            login.get(20, TimeUnit.SECONDS)
+                        }
+                    } finally {
+                        executor.shutdownNow()
+                    }
+
+                // then
+                val registrationRequired = result.shouldBeInstanceOf<SocialLoginResult.RegistrationRequired>()
+                val memberId = findMembers(AuthProvider.APPLE, providerUserId).single()["id"] as Long
+                assertSoftly {
+                    (memberId != expiredMemberId) shouldBe true
+                    claims(registrationRequired.registrationToken)["sub"] shouldBe memberId.toString()
+                    countAppleRefreshTokens(expiredMemberId) shouldBe 0
+                    decryptAppleRefreshToken(findEncryptedAppleRefreshToken(memberId), memberId) shouldBe "apple-refresh-token-new"
+                }
+            }
         }
     }
 
@@ -351,21 +489,39 @@ class SocialLoginUseCaseTest : IntegrationTestSupport() {
         return providerUserId
     }
 
+    /** [issuedBefore]는 마지막 가입 전용 토큰 발급 시각이 지금보다 얼마나 앞서는지입니다. */
     private fun insertMember(
         provider: AuthProvider,
         providerUserId: String,
         status: String,
+        issuedBefore: Duration = Duration.ZERO,
     ): Long =
         checkNotNull(
             jdbc.queryForObject(
-                "INSERT INTO member (social_provider, social_provider_user_id, status, created_at, updated_at) " +
-                    "VALUES (?::auth_provider, ?, ?::member_status, now(), now()) RETURNING id",
+                "INSERT INTO member " +
+                    "(social_provider, social_provider_user_id, status, registration_token_issued_at, created_at, updated_at) " +
+                    "VALUES (?::auth_provider, ?, ?::member_status, now() - make_interval(secs => ?), now(), now()) RETURNING id",
                 Long::class.java,
                 provider.name,
                 providerUserId,
                 status,
+                issuedBefore.toSeconds(),
             ),
         )
+
+    private fun findRegistrationTokenIssuedAt(memberId: Long): Instant? =
+        jdbc.queryForObject("SELECT registration_token_issued_at FROM member WHERE id = ?", Timestamp::class.java, memberId)?.toInstant()
+
+    /** JWT는 발급 시각을 초 단위로 내리고 DB는 마이크로초로 반올림하므로, 저장한 발급 시각은 [token]의 발급 시각부터 1초 안입니다. */
+    private fun Instant?.shouldBeIssueTimeOf(token: String) {
+        val tokenIssuedAt =
+            SignedJWT
+                .parse(token)
+                .jwtClaimsSet.issueTime
+                .toInstant()
+        checkNotNull(this) shouldBeGreaterThanOrEqualTo tokenIssuedAt
+        this shouldBeLessThanOrEqualTo tokenIssuedAt.plusSeconds(1)
+    }
 
     private fun findMembers(
         provider: AuthProvider,
@@ -388,5 +544,8 @@ class SocialLoginUseCaseTest : IntegrationTestSupport() {
     companion object {
         /** `application-test.yml`의 `app.auth.token-encryption.key`입니다. */
         private const val TEST_TOKEN_ENCRYPTION_KEY = "YmlsbGl0LXRlc3Qtb25seS10b2tlbi1lbmMta2V5ISE="
+
+        /** 개발 환경의 pg_cron 작업이 실행하는 SQL입니다. */
+        private const val DELETE_EXPIRED_PENDING_MEMBERS_SQL = "SELECT delete_expired_pending_members(INTERVAL '24 hours')"
     }
 }

@@ -64,6 +64,11 @@
           "name": "profile_image_key",
           "type": "varchar(255)",
           "nullable": true
+        },
+        {
+          "name": "registration_token_issued_at",
+          "type": "timestamp with time zone",
+          "nullable": true
         }
       ],
       "indexes": [
@@ -2791,6 +2796,14 @@
       "def": "FOREIGN KEY (settlement_expense_id) REFERENCES settlement_expense(id)"
     }
   ],
+  "functions": [
+    {
+      "name": "public.delete_expired_pending_members",
+      "return_type": "int4",
+      "arguments": "retention interval",
+      "type": "FUNCTION"
+    }
+  ],
   "enums": [
     {
       "name": "public.auth_provider",
@@ -2928,7 +2941,7 @@
   ],
   "driver": {
     "name": "postgres",
-    "database_version": "PostgreSQL 17.12 on aarch64-unknown-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit",
+    "database_version": "PostgreSQL 17.11 on aarch64-unknown-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit",
     "meta": {
       "current_schema": "public",
       "search_paths": [

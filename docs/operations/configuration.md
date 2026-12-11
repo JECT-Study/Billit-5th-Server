@@ -145,6 +145,61 @@ timeout은 결제일 기준 환율 조회와 일일 수집의 외부 호출에 �
 - 새 로그인 세션 발급과 토큰 갱신은 `login_history`에 회원 ID, 접속 IP 주소와 시각을 남깁니다. IP 주소는 `server.forward-headers-strategy: native`로 해석한 접속 주소입니다. `app.auth.login-history.cleanup-cron`은 네 프로필 모두 `0 30 3 * * *`(한국 시각 매일 03:30, 운영 DB 백업 04:00 전)이며 3개월이 지난 기록을 지웁니다.
 - `app.auth.apple-revoke-retry.cron`은 네 프로필 모두 `0 45 3 * * *`(한국 시각 매일 03:45)입니다. 탈퇴한 회원의 애플 Refresh Token이 남아 있으면 애플 연결 해제를 다시 요청하고, 성공하면 토큰을 지웁니다. 한 회원이 실패해도 `apple_authorization_revoke_retry_failed` WARN 로그를 남기고 다음 회원을 처리합니다.
 
+## 가입 중 회원 주기 삭제
+
+가입을 마치지 않은 가입 중(`PENDING`) 회원 행은 서버 예약 작업이 아니라 PostgreSQL의 [pg_cron](https://github.com/citusdata/pg_cron) 작업이 DB 함수 `delete_expired_pending_members(retention)`를 호출해 지웁니다. `app.scheduling.enabled`와 무관하며 서버 설정 키가 없습니다.
+
+### 삭제 함수
+
+함수는 [migration](../../src/main/resources/db/migration/V20261210160100__create_delete_expired_pending_members_function.sql)이 만듭니다.
+
+- 삭제 대상은 `status`가 `PENDING`이고 `member.registration_token_issued_at`(마지막 가입 전용 토큰 발급 시각)이 `now() - retention`과 같거나 그보다 이전인 행입니다. 발급 시각이 `NULL`인 행은 지우지 않습니다.
+- [SocialLoginUseCase](../../src/main/kotlin/com/ject/module/auth/usecase/SocialLoginUseCase.kt)는 가입 전용 토큰을 발급하기 전에 발급 시각을 회원 행에 커밋하고, 이미 기록된 시각보다 이른 값으로는 바꾸지 않습니다.
+- 가입 전용 토큰 유효 기간이 30분이므로 함수는 30분 이하의 `retention`을 거절합니다. 유효 기간을 바꾸면 새 migration으로 함수의 하한도 함께 바꿉니다.
+- 함수는 DB의 `now()`를, 발급 시각은 서버 시계를 기준으로 합니다([시간 처리](time.md#예외-db에서-실행하는-작업)). 30분 하한은 잘못된 값을 막는 용도이므로, `retention`은 30분에 서버와 DB의 시계 차이와 요청 처리 시간을 넘는 여유를 더해 정합니다.
+- 함수는 대상 회원 행을 `FOR UPDATE`로 잠근 뒤 `apple_refresh_token`과 `member` 행을 한 트랜잭션에서 지웁니다. 가입 완료나 토큰 재발급이 먼저 커밋되면 그 회원은 대상에서 빠지고, 함수가 먼저 잠그면 로그인은 삭제가 끝난 뒤 새 가입 중 회원을 만듭니다. 애플 연결 해제는 요청하지 않습니다.
+- 가입 중 회원에게 있을 수 없는 `auth_session`, `login_history`, `member_consent`, `trip_member` 행이 남아 있으면 외래 키 위반으로 그 실행 전체가 실패하고 아무 행도 지우지 않습니다.
+
+### 작업 등록
+
+pg_cron 설치와 작업 등록은 migration에 넣지 않고 Billit-5th-Infra에서 환경별로 관리합니다. pg_cron은 DB 서버 기동 설정(`shared_preload_libraries = pg_cron`)과 superuser의 `CREATE EXTENSION`이 필요하고, 작업은 앱 DB가 아닌 `cron.database_name`(기본 `postgres`) DB에서 등록합니다. 테스트와 로컬의 `postgres` 이미지에는 pg_cron이 없습니다.
+
+| 환경 | 작업 등록 | 기준 |
+| --- | --- | --- |
+| local, test | 없음 | pg_cron이 없습니다. 테스트는 함수를 직접 호출합니다. |
+| dev | 하루 한 번 | 마지막 가입 전용 토큰 발급 후 24시간(`INTERVAL '24 hours'`) |
+| prod | 운영값이 정해질 때까지 등록하지 않음 | 24시간은 개발 환경의 시험 기준이며 운영값이 아닙니다. |
+
+작업은 DB 관리자 역할(superuser)로 `cron.database_name` DB에서 등록하고, 앱 DB에서 앱 역할로 실행되게 합니다.
+
+```sql
+SELECT cron.schedule_in_database('delete-expired-pending-members', '35 3 * * *', $$SELECT delete_expired_pending_members(INTERVAL '24 hours')$$, '<앱 DB>', '<앱 역할>');
+```
+
+- 실행 시각은 `cron.timezone`(기본 GMT)을 따릅니다. `Asia/Seoul`로 두면 위 식은 한국 시각 매일 03:35이며, 서버 예약 작업(03:00, 03:30, 03:40, 03:45, 03:50)과 시작 시각이 겹치지 않고 운영 DB 백업 04:00 전입니다.
+- pg_cron은 기본 설정에서 `localhost`로 접속해 작업을 실행합니다. 공식 `postgres` 이미지의 `pg_hba.conf`는 `127.0.0.1`을 `trust`로 두어 앱 역할이 비밀번호 없이 접속합니다. `trust`가 아니면 [pg_cron 안내](https://github.com/citusdata/pg_cron#setting-up-pg_cron)대로 `.pgpass`나 `cron.use_background_workers`를 설정합니다.
+- 같은 이름과 같은 실행 역할로 다시 등록하면 기존 작업의 실행 주기, 명령과 대상 DB가 바뀌고 `active`는 바뀌지 않습니다. 실행 역할이 다르면 같은 이름의 작업이 하나 더 생깁니다.
+- 등록한 작업은 `cron.job`, 실행 결과는 `cron.job_run_details`에서 확인합니다. `cron.job_run_details`는 자동으로 지워지지 않습니다.
+- 함수는 실행마다 PostgreSQL 로그에 `event=pending_member_expired_deleted deletedCount=<지운 회원 수> cutoff=<기준 시각(UTC ISO 8601)>`을 남깁니다. 실패는 PostgreSQL 로그의 ERROR와 `cron.job_run_details`의 `failed`에만 남고 서버 로그와 경보로 이어지지 않습니다.
+
+### 배포와 롤백
+
+- 이 함수를 만든 서버 버전을 배포한 뒤에 작업을 등록합니다. 컬럼을 추가하는 migration이 기존 가입 중 행의 발급 시각을 적용 시각으로 채우므로, 그 행은 적용하고 `retention`이 지난 뒤부터 지워집니다.
+- 이 변경 이전의 서버 이미지로 되돌리면 이전 서버는 발급 시각을 기록하지 않고 가입 전용 토큰을 발급하며, 새로 만든 가입 중 행의 발급 시각은 `NULL`입니다. 작업을 등록했으면 되돌리기 전에 `cron.database_name` DB에서 작업을 멈춥니다.
+
+```sql
+SELECT cron.alter_job(job_id := jobid, active := false) FROM cron.job WHERE jobname = 'delete-expired-pending-members' AND username = '<앱 역할>';
+```
+
+- 이 migration을 적용한 DB에서 이전 서버 이미지가 실행된 적이 있으면(배포 실패 뒤 자동 복구 포함), 다시 배포한 뒤 작업을 등록하거나 켜기 전에 앱 DB에서 가입 중 행의 발급 시각을 현재 시각으로 올립니다. 이전 서버가 발급한 가입 전용 토큰이 유효한 회원과 발급 시각이 `NULL`인 회원이 함께 보호되고, 그 행은 `retention`이 지난 뒤부터 지워집니다. 서버가 이미 기록한 더 늦은 시각은 유지합니다.
+
+```sql
+-- 앱 DB
+UPDATE member SET registration_token_issued_at = greatest(registration_token_issued_at, now()) WHERE status = 'PENDING';
+-- cron.database_name DB
+SELECT cron.alter_job(job_id := jobid, active := true) FROM cron.job WHERE jobname = 'delete-expired-pending-members' AND username = '<앱 역할>';
+```
+
 ## 소셜 로그인
 
 네 프로필의 `app.auth.social`에서 구글과 카카오 ID 토큰 검증 값을 설정합니다. ID 토큰의 `aud`가 아래 값과 같아야 로그인할 수 있습니다.

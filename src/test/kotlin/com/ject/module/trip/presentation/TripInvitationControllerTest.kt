@@ -16,6 +16,7 @@ import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.nio.charset.StandardCharsets
+import java.time.Instant
 import java.util.UUID
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -425,7 +426,7 @@ class TripInvitationControllerTest : IntegrationTestSupport() {
                 val responses =
                     mapOf(
                         "Access Token 없음" to join(trip.inviteCode, "지훈", token = null),
-                        "가입 전용 토큰" to join(trip.inviteCode, "지훈", authTokenCreator.createRegistrationToken(pendingMemberId)),
+                        "가입 전용 토큰" to join(trip.inviteCode, "지훈", authTokenCreator.createRegistrationToken(pendingMemberId, Instant.now())),
                     )
 
                 // then

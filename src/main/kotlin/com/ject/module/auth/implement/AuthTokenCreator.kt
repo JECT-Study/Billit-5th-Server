@@ -64,9 +64,15 @@ class AuthTokenCreator(
             refreshToken = encode(memberId, TokenType.REFRESH, sessionId, issuedAt, REFRESH_TOKEN_TTL),
         )
 
-    /** 가입을 완료하지 않은 회원의 가입 전용 토큰을 발급합니다. 세션을 만들지 않습니다. */
-    fun createRegistrationToken(memberId: Long): String =
-        encode(memberId, TokenType.REGISTRATION, sessionId = null, issuedAt = clock.instant(), ttl = REGISTRATION_TOKEN_TTL)
+    /**
+     * 가입을 완료하지 않은 회원의 가입 전용 토큰을 발급합니다. 세션을 만들지 않습니다.
+     *
+     * 만료 시각은 [issuedAt]에 [REGISTRATION_TOKEN_TTL]을 더한 값입니다. 호출하는 쪽이 회원 행에 기록한 마지막 가입 전용 토큰 발급 시각과 같은 시각을 전달합니다.
+     */
+    fun createRegistrationToken(
+        memberId: Long,
+        issuedAt: Instant,
+    ): String = encode(memberId, TokenType.REGISTRATION, sessionId = null, issuedAt = issuedAt, ttl = REGISTRATION_TOKEN_TTL)
 
     private fun encode(
         memberId: Long,

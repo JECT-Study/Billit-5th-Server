@@ -36,6 +36,7 @@ class MemberRepositoryAdapter(
     override fun createPendingMember(
         socialProvider: AuthProvider,
         socialProviderUserId: String,
+        registrationTokenIssuedAt: Instant,
     ): Long? {
         val member =
             Member(
@@ -48,6 +49,7 @@ class MemberRepositoryAdapter(
                 status = MemberStatus.PENDING,
                 withdrawnAt = null,
                 profileImageKey = null,
+                registrationTokenIssuedAt = registrationTokenIssuedAt,
             )
         return try {
             checkNotNull(memberJpaRepository.saveAndFlush(member).id)
@@ -58,6 +60,11 @@ class MemberRepositoryAdapter(
             null
         }
     }
+
+    override fun recordRegistrationTokenIssuedIfPending(
+        memberId: Long,
+        issuedAt: Instant,
+    ): Boolean = memberJpaRepository.updateRegistrationTokenIssuedAtByIdAndStatus(memberId, MemberStatus.PENDING, issuedAt) == 1
 
     override fun findActiveProfile(memberId: Long): MemberProfileResult? = memberJpaRepository.findProfile(memberId, MemberStatus.ACTIVE)
 

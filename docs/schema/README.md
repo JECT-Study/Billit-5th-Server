@@ -15,7 +15,7 @@
 
 | Name                                                                                      | Columns | Comment | Type       |
 | ----------------------------------------------------------------------------------------- | ------- | ------- | ---------- |
-| [public.member](public.member.md)                                                         | 12      |         | BASE TABLE |
+| [public.member](public.member.md)                                                         | 13      |         | BASE TABLE |
 | [public.withdrawal_reason](public.withdrawal_reason.md)                                   | 5       |         | BASE TABLE |
 | [public.trip](public.trip.md)                                                             | 16      |         | BASE TABLE |
 | [public.trip_member](public.trip_member.md)                                               | 10      |         | BASE TABLE |
@@ -35,6 +35,12 @@
 | [public.reference_exchange_rate](public.reference_exchange_rate.md)                       | 7       |         | BASE TABLE |
 | [public.reference_exchange_rate_collection](public.reference_exchange_rate_collection.md) | 6       |         | BASE TABLE |
 | [public.settlement_expense_share](public.settlement_expense_share.md)                     | 5       |         | BASE TABLE |
+
+## Stored procedures and functions
+
+| Name                                  | ReturnType | Arguments          | Type     |
+| ------------------------------------- | ---------- | ------------------ | -------- |
+| public.delete_expired_pending_members | int4       | retention interval | FUNCTION |
 
 ## Enums
 
@@ -110,6 +116,7 @@ erDiagram
   timestamp_with_time_zone created_at ""
   timestamp_with_time_zone updated_at ""
   varchar_255_ profile_image_key ""
+  timestamp_with_time_zone registration_token_issued_at ""
 }
 "public.withdrawal_reason" {
   uuid id ""
