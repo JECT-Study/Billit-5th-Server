@@ -14,10 +14,12 @@ import com.ject.module.member.presentation.response.ProfileImageResponse
 import com.ject.module.member.presentation.response.RegistrationCompletedResponse
 import com.ject.module.member.presentation.response.RegistrationInfoResponse
 import com.ject.module.member.presentation.response.RegistrationStatus
+import com.ject.module.member.presentation.response.WithdrawalPreviewResponse
 import com.ject.module.member.usecase.ChangeProfileImageUseCase
 import com.ject.module.member.usecase.CompleteRegistrationUseCase
 import com.ject.module.member.usecase.GetMyProfileUseCase
 import com.ject.module.member.usecase.GetRegistrationUseCase
+import com.ject.module.member.usecase.GetWithdrawalPreviewUseCase
 import com.ject.module.member.usecase.WithdrawMemberUseCase
 import jakarta.validation.Valid
 import org.springframework.http.MediaType
@@ -35,13 +37,14 @@ import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.multipart.MaxUploadSizeExceededException
 import org.springframework.web.multipart.MultipartFile
 
-/** 회원 API입니다. 가입 API 두 개는 가입 전용 토큰으로, 내 프로필 조회, 프로필 이미지 변경과 회원 탈퇴는 회원용 Access Token으로 호출합니다. */
+/** 회원 API입니다. 가입 API 두 개는 가입 전용 토큰으로, 내 프로필 조회, 프로필 이미지 변경, 탈퇴 영향 조회와 회원 탈퇴는 회원용 Access Token으로 호출합니다. */
 @RestController
 @RequestMapping("/api/v1")
 class MemberController(
     private val getRegistrationUseCase: GetRegistrationUseCase,
     private val completeRegistrationUseCase: CompleteRegistrationUseCase,
     private val getMyProfileUseCase: GetMyProfileUseCase,
+    private val getWithdrawalPreviewUseCase: GetWithdrawalPreviewUseCase,
     private val withdrawMemberUseCase: WithdrawMemberUseCase,
     private val changeProfileImageUseCase: ChangeProfileImageUseCase,
 ) {
@@ -99,6 +102,27 @@ class MemberController(
                 nickname = profile.nickname,
                 profileImageUrl = profile.profileImageUrl,
                 socialProvider = profile.socialProvider,
+            ),
+        )
+    }
+
+    @GetMapping("/me/withdrawal-preview")
+    fun getWithdrawalPreview(
+        @AuthenticationPrincipal accessToken: Jwt,
+    ): ApiResponse<WithdrawalPreviewResponse> {
+        val preview = getWithdrawalPreviewUseCase.get(memberId(accessToken))
+
+        return ApiResponse(
+            WithdrawalPreviewResponse(
+                incompleteTrips =
+                    preview.incompleteTrips.map {
+                        WithdrawalPreviewResponse.IncompleteTrip(
+                            tripId = it.tripId.toString(),
+                            tripName = it.tripName,
+                            incompleteTransferCount = it.incompleteTransferCount,
+                        )
+                    },
+                affectedCreatedTripIds = preview.affectedCreatedTripIds.map { it.toString() },
             ),
         )
     }
