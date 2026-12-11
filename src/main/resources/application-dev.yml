@@ -117,6 +117,8 @@ app:
   settlement:
     withdrawn-records:
       cleanup-cron: "0 50 3 * * *"
+  notification:
+    cleanup-cron: "0 55 3 * * *"
   expense:
     receipt-recognition:
       provider: ${RECEIPT_RECOGNITION_PROVIDER:gemini}

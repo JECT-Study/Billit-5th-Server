@@ -43,7 +43,7 @@ module/
 | `expense` | 지출을 담당합니다. |
 | `exchangerate` | 고시 기관의 기준 환율 조회와 저장, 참여자의 개인 환율 기록을 담당합니다. |
 | `settlement` | 정산을 담당합니다. |
-| `notification` | 기기의 푸시 토큰, 알림 설정과 알림 발송을 담당합니다. |
+| `notification` | 기기의 푸시 토큰, 알림 설정, 알림함과 알림 발송을 담당합니다. 정산과 지출의 이벤트를 받아 알림을 저장합니다. |
 
 각 영역은 자신의 Entity, UseCase와 Repository를 소유합니다. 업무 간 Repository 접근은 [업무 간 접근](#업무-간-접근)을 따릅니다. 패키지 분리는 별도 서버나 데이터베이스로 분리한다는 의미가 아닙니다.
 
@@ -172,7 +172,7 @@ DB 접근의 `domain/*Repository`도 Port 역할을 하며 `infra/persistence/*R
 
 ### 발행과 소유권
 
-발행 UseCase에서 Spring의 `ApplicationEventPublisher`를 직접 호출합니다. 공통 발행 wrapper나 Entity의 이벤트 발행 기능은 추가하지 않습니다.
+발행 UseCase에서 Spring의 `ApplicationEventPublisher`를 직접 호출합니다. 공통 발행 wrapper나 Entity의 이벤트 발행 기능은 추가하지 않습니다. UseCase가 트랜잭션 밖에서 협력 객체의 트랜잭션을 부르는 경우(`ExpenseCreator`)에는 커밋 뒤에만 리스너가 실행되도록 그 협력 객체의 트랜잭션 안에서 발행합니다.
 
 이벤트는 발행 업무의 `event` 패키지에 Kotlin `data class`로 선언합니다. `ExpenseCreated`, `TripClosed`처럼 완료된 사실로 이름을 짓고, 수신 처리에 필요한 식별자와 값만 담습니다. JPA Entity나 HTTP DTO를 전달하지 않습니다.
 

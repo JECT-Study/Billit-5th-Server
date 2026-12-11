@@ -51,7 +51,7 @@ class DeleteWithdrawnPayerExpensesUseCaseTest : IntegrationTestSupport() {
             memberIds.clear()
         }
 
-        test("탈퇴일로부터 90일이 지난 결제자의 지출은 정산의 포함 지출과 함께 지우고 목록에서 빼며 삭제 표시를 남긴다") {
+        test("탈퇴일로부터 90일이 지난 결제자의 지출은 정산의 포함 지출, 지출 등록 알림과 함께 지우고 목록에서 빼며 삭제 표시를 남긴다") {
             // given
             val tripId = createTrip()
             val adminMemberId = createMember(withdrawnAt = null)
@@ -67,6 +67,14 @@ class DeleteWithdrawnPayerExpensesUseCaseTest : IntegrationTestSupport() {
             val oldInDraft = insertExpense(tripId, payer = old, shares = listOf(admin), settlementId = draft)
             val recentExpense = insertExpense(tripId, payer = recent, shares = listOf(recent, admin))
             val adminExpense = insertExpense(tripId, payer = admin, shares = listOf(old, admin))
+            jdbc.update(
+                "INSERT INTO notification (member_id, type, trip_id, actor_trip_member_id, expense_id, created_at) " +
+                    "VALUES (?, 'EXPENSE_CREATED', ?, ?, ?, now())",
+                adminMemberId,
+                tripId,
+                old,
+                oldUnsettled,
+            )
 
             // when
             cleanupScheduler.deleteExpired()
@@ -81,6 +89,7 @@ class DeleteWithdrawnPayerExpensesUseCaseTest : IntegrationTestSupport() {
                 list.items.map { it.expenseId } shouldContainExactlyInAnyOrder listOf(oldInDraft, recentExpense, adminExpense)
                 list.hasDeletedRecords shouldBe true
                 findRecordsDeletedAt(tripId) shouldBe NOW
+                jdbc.queryForObject("SELECT count(*) FROM notification WHERE expense_id = ?", Long::class.java, oldUnsettled) shouldBe 0
             }
         }
 
