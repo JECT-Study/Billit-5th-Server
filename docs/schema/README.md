@@ -10,7 +10,7 @@
 | [지출](viewpoint-3.md) | 지출, 지출 항목과 참여자별 부담 금액           |
 | [환율](viewpoint-4.md) | 수동 환율과 기준 환율 수집                     |
 | [정산](viewpoint-5.md) | 정산, 정산 대상 지출의 스냅숏과 송금 관계      |
-| [알림](viewpoint-6.md) | 기기별 푸시 토큰과 알림 설정                   |
+| [알림](viewpoint-6.md) | 기기별 푸시 토큰, 알림 설정과 알림함           |
 
 ## Tables
 
@@ -38,28 +38,30 @@
 | [public.settlement_expense_share](public.settlement_expense_share.md)                     | 5       |         | BASE TABLE |
 | [public.push_device](public.push_device.md)                                               | 6       |         | BASE TABLE |
 | [public.notification_setting](public.notification_setting.md)                             | 5       |         | BASE TABLE |
+| [public.notification](public.notification.md)                                             | 8       |         | BASE TABLE |
 
 ## Enums
 
-| Name                          | Values                                                       |
-| ----------------------------- | ------------------------------------------------------------ |
-| public.auth_provider          | GOOGLE, APPLE, KAKAO                                         |
-| public.member_status          | PENDING, ACTIVE, WITHDRAWN                                   |
-| public.trip_member_role       | ADMIN, MEMBER                                                |
-| public.payment_method         | CARD, CASH, TRAVEL_CARD                                      |
-| public.rate_source            | AUTO, MANUAL                                                 |
-| public.settlement_status      | DRAFT, IN_PROGRESS, COMPLETED, CANCELED                      |
-| public.settlement_method      | SINGLE_CURRENCY, BY_CURRENCY                                 |
-| public.split_type             | EQUAL, ITEM                                                  |
-| public.exchange_method        | CASH, TRAVEL_CARD                                            |
-| public.withdrawal_reason_type | SETTLEMENT_DONE, NO_CURRENCY, NO_FEATURE, OTHER_SERVICE, ETC |
-| public.policy_type            | TERMS, PRIVACY, MARKETING, OCR                               |
-| public.consent_channel        | PUSH, NIGHT_PUSH                                             |
-| public.consent_source         | SIGNUP, SETTINGS, RECONSENT, RECONFIRM                       |
-| public.platform_type          | IOS, ANDROID                                                 |
-| public.trip_status            | UNCONFIRMED, CONFIRMED                                       |
-| public.login_history_type     | LOGIN, TOKEN_REFRESH                                         |
-| public.trip_member_status     | MEMBER, GUEST, LEFT, WITHDRAWN                               |
+| Name                          | Values                                                                        |
+| ----------------------------- | ----------------------------------------------------------------------------- |
+| public.auth_provider          | GOOGLE, APPLE, KAKAO                                                          |
+| public.member_status          | PENDING, ACTIVE, WITHDRAWN                                                    |
+| public.trip_member_role       | ADMIN, MEMBER                                                                 |
+| public.payment_method         | CARD, CASH, TRAVEL_CARD                                                       |
+| public.rate_source            | AUTO, MANUAL                                                                  |
+| public.settlement_status      | DRAFT, IN_PROGRESS, COMPLETED, CANCELED                                       |
+| public.settlement_method      | SINGLE_CURRENCY, BY_CURRENCY                                                  |
+| public.split_type             | EQUAL, ITEM                                                                   |
+| public.exchange_method        | CASH, TRAVEL_CARD                                                             |
+| public.withdrawal_reason_type | SETTLEMENT_DONE, NO_CURRENCY, NO_FEATURE, OTHER_SERVICE, ETC                  |
+| public.policy_type            | TERMS, PRIVACY, MARKETING, OCR                                                |
+| public.consent_channel        | PUSH, NIGHT_PUSH                                                              |
+| public.consent_source         | SIGNUP, SETTINGS, RECONSENT, RECONFIRM                                        |
+| public.platform_type          | IOS, ANDROID                                                                  |
+| public.trip_status            | UNCONFIRMED, CONFIRMED                                                        |
+| public.login_history_type     | LOGIN, TOKEN_REFRESH                                                          |
+| public.trip_member_status     | MEMBER, GUEST, LEFT, WITHDRAWN                                                |
+| public.notification_type      | SETTLEMENT_REQUESTED, SETTLEMENT_CANCELED, TRANSFER_RECEIVED, EXPENSE_CREATED |
 
 ## Relations
 
@@ -102,6 +104,11 @@ erDiagram
 "public.push_device" }o--|| "public.member" : "FOREIGN KEY (member_id) REFERENCES member(id)"
 "public.push_device" |o--|| "public.auth_session" : "FOREIGN KEY (auth_session_id) REFERENCES auth_session(id)"
 "public.notification_setting" |o--|| "public.member" : "FOREIGN KEY (member_id) REFERENCES member(id)"
+"public.notification" }o--|| "public.member" : "FOREIGN KEY (member_id) REFERENCES member(id)"
+"public.notification" }o--|| "public.trip" : "FOREIGN KEY (trip_id) REFERENCES trip(id)"
+"public.notification" }o--o| "public.trip_member" : "FOREIGN KEY (actor_trip_member_id) REFERENCES trip_member(id)"
+"public.notification" }o--o| "public.expense" : "FOREIGN KEY (expense_id) REFERENCES expense(id)"
+"public.notification" }o--o| "public.settlement" : "FOREIGN KEY (settlement_id) REFERENCES settlement(id)"
 
 "public.member" {
   bigint id ""
@@ -348,6 +355,16 @@ erDiagram
   boolean received_push_enabled ""
   boolean expense_push_enabled ""
   timestamp_with_time_zone updated_at ""
+}
+"public.notification" {
+  bigint id ""
+  bigint member_id FK ""
+  notification_type type ""
+  bigint trip_id FK ""
+  bigint actor_trip_member_id FK ""
+  bigint settlement_id FK ""
+  bigint expense_id FK ""
+  timestamp_with_time_zone created_at ""
 }
 ```
 

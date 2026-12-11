@@ -12,6 +12,7 @@ import com.ject.module.trip.domain.TripListItemResult
 import com.ject.module.trip.domain.TripMember
 import com.ject.module.trip.domain.TripMemberRole
 import com.ject.module.trip.domain.TripMemberStatus
+import com.ject.module.trip.domain.TripNameResult
 import com.ject.module.trip.domain.TripNicknameDuplicatedException
 import com.ject.module.trip.domain.TripParticipantResult
 import com.ject.module.trip.domain.TripRepository
@@ -120,6 +121,16 @@ class TripRepositoryAdapter(
     override fun findTripStatus(tripId: Long): TripStatus? = findTrip(tripId)?.status
 
     override fun findTripName(tripId: Long): String? = findTrip(tripId)?.name
+
+    override fun findTripNames(tripIds: Collection<Long>): List<TripNameResult> =
+        if (tripIds.isEmpty()) {
+            emptyList()
+        } else {
+            tripJpaRepository
+                .findAllById(
+                    tripIds,
+                ).map { TripNameResult(tripId = checkNotNull(it.id), name = it.name, isDeleted = it.isDeleted()) }
+        }
 
     override fun findMemberTrips(memberId: Long): List<MemberTripResult> = tripMemberJpaRepository.findMemberTrips(memberId)
 

@@ -95,6 +95,8 @@ paths:
     $ref: './domains/notification.yml#/paths/~1api~1v1~1me~1push-token'
   '/api/v1/me/notification-settings':
     $ref: './domains/notification.yml#/paths/~1api~1v1~1me~1notification-settings'
+  '/api/v1/me/notifications':
+    $ref: './domains/notification.yml#/paths/~1api~1v1~1me~1notifications'
 components:
   securitySchemes:
     registrationBearerAuth:

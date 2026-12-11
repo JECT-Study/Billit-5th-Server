@@ -2552,6 +2552,198 @@
           ]
         }
       ]
+    },
+    {
+      "name": "public.notification",
+      "type": "BASE TABLE",
+      "columns": [
+        {
+          "name": "id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "member_id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "type",
+          "type": "notification_type",
+          "nullable": false
+        },
+        {
+          "name": "trip_id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "actor_trip_member_id",
+          "type": "bigint",
+          "nullable": true
+        },
+        {
+          "name": "settlement_id",
+          "type": "bigint",
+          "nullable": true
+        },
+        {
+          "name": "expense_id",
+          "type": "bigint",
+          "nullable": true
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        }
+      ],
+      "indexes": [
+        {
+          "name": "pk_notification",
+          "def": "CREATE UNIQUE INDEX pk_notification ON public.notification USING btree (id)",
+          "table": "public.notification",
+          "columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "idx_notification_member_id_created_at_id",
+          "def": "CREATE INDEX idx_notification_member_id_created_at_id ON public.notification USING btree (member_id, created_at DESC, id DESC)",
+          "table": "public.notification",
+          "columns": [
+            "member_id",
+            "created_at",
+            "id"
+          ]
+        },
+        {
+          "name": "idx_notification_created_at",
+          "def": "CREATE INDEX idx_notification_created_at ON public.notification USING btree (created_at)",
+          "table": "public.notification",
+          "columns": [
+            "created_at"
+          ]
+        },
+        {
+          "name": "idx_notification_expense_id",
+          "def": "CREATE INDEX idx_notification_expense_id ON public.notification USING btree (expense_id)",
+          "table": "public.notification",
+          "columns": [
+            "expense_id"
+          ]
+        }
+      ],
+      "constraints": [
+        {
+          "name": "ck_notification_actor_trip_member_id",
+          "type": "CHECK",
+          "def": "CHECK (((type = ANY (ARRAY['TRANSFER_RECEIVED'::notification_type, 'EXPENSE_CREATED'::notification_type])) = (actor_trip_member_id IS NOT NULL)))",
+          "table": "public.notification",
+          "referenced_table": "",
+          "columns": [
+            "type",
+            "actor_trip_member_id"
+          ]
+        },
+        {
+          "name": "ck_notification_expense_id",
+          "type": "CHECK",
+          "def": "CHECK (((type = 'EXPENSE_CREATED'::notification_type) = (expense_id IS NOT NULL)))",
+          "table": "public.notification",
+          "referenced_table": "",
+          "columns": [
+            "type",
+            "expense_id"
+          ]
+        },
+        {
+          "name": "ck_notification_settlement_id",
+          "type": "CHECK",
+          "def": "CHECK (((type = 'EXPENSE_CREATED'::notification_type) = (settlement_id IS NULL)))",
+          "table": "public.notification",
+          "referenced_table": "",
+          "columns": [
+            "type",
+            "settlement_id"
+          ]
+        },
+        {
+          "name": "fk_notification_member_id",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (member_id) REFERENCES member(id)",
+          "table": "public.notification",
+          "referenced_table": "public.member",
+          "columns": [
+            "member_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "fk_notification_trip_id",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (trip_id) REFERENCES trip(id)",
+          "table": "public.notification",
+          "referenced_table": "public.trip",
+          "columns": [
+            "trip_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "fk_notification_actor_trip_member_id",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (actor_trip_member_id) REFERENCES trip_member(id)",
+          "table": "public.notification",
+          "referenced_table": "public.trip_member",
+          "columns": [
+            "actor_trip_member_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "fk_notification_expense_id",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (expense_id) REFERENCES expense(id)",
+          "table": "public.notification",
+          "referenced_table": "public.expense",
+          "columns": [
+            "expense_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "fk_notification_settlement_id",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (settlement_id) REFERENCES settlement(id)",
+          "table": "public.notification",
+          "referenced_table": "public.settlement",
+          "columns": [
+            "settlement_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "pk_notification",
+          "type": "PRIMARY KEY",
+          "def": "PRIMARY KEY (id)",
+          "table": "public.notification",
+          "referenced_table": "",
+          "columns": [
+            "id"
+          ]
+        }
+      ]
     }
   ],
   "relations": [
@@ -3022,6 +3214,71 @@
       ],
       "parent_cardinality": "exactly_one",
       "def": "FOREIGN KEY (member_id) REFERENCES member(id)"
+    },
+    {
+      "table": "public.notification",
+      "columns": [
+        "member_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.member",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (member_id) REFERENCES member(id)"
+    },
+    {
+      "table": "public.notification",
+      "columns": [
+        "trip_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.trip",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (trip_id) REFERENCES trip(id)"
+    },
+    {
+      "table": "public.notification",
+      "columns": [
+        "actor_trip_member_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.trip_member",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "zero_or_one",
+      "def": "FOREIGN KEY (actor_trip_member_id) REFERENCES trip_member(id)"
+    },
+    {
+      "table": "public.notification",
+      "columns": [
+        "expense_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.expense",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "zero_or_one",
+      "def": "FOREIGN KEY (expense_id) REFERENCES expense(id)"
+    },
+    {
+      "table": "public.notification",
+      "columns": [
+        "settlement_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.settlement",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "zero_or_one",
+      "def": "FOREIGN KEY (settlement_id) REFERENCES settlement(id)"
     }
   ],
   "enums": [
@@ -3156,6 +3413,15 @@
         "GUEST",
         "LEFT",
         "WITHDRAWN"
+      ]
+    },
+    {
+      "name": "public.notification_type",
+      "values": [
+        "SETTLEMENT_REQUESTED",
+        "SETTLEMENT_CANCELED",
+        "TRANSFER_RECEIVED",
+        "EXPENSE_CREATED"
       ]
     }
   ],
@@ -3338,12 +3604,17 @@
     },
     {
       "name": "알림",
-      "desc": "기기별 푸시 토큰과 알림 설정",
+      "desc": "기기별 푸시 토큰, 알림 설정과 알림함",
       "tables": [
         "public.push_device",
         "public.notification_setting",
+        "public.notification",
         "public.auth_session",
-        "public.member"
+        "public.member",
+        "public.trip",
+        "public.trip_member",
+        "public.settlement",
+        "public.expense"
       ],
       "groups": [
         {
@@ -3351,7 +3622,8 @@
           "desc": "알림 업무가 소유하는 테이블",
           "tables": [
             "public.push_device",
-            "public.notification_setting"
+            "public.notification_setting",
+            "public.notification"
           ]
         },
         {
@@ -3359,7 +3631,11 @@
           "desc": "외래 키로 참조하는 다른 업무의 테이블",
           "tables": [
             "public.auth_session",
-            "public.member"
+            "public.member",
+            "public.trip",
+            "public.trip_member",
+            "public.settlement",
+            "public.expense"
           ]
         }
       ]

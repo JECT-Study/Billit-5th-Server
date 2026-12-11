@@ -37,6 +37,7 @@ class ReceiveTransferUseCaseTest : IntegrationTestSupport() {
 
     init {
         afterEach {
+            deleteNotificationsAfterAsyncEvents()
             tripIds.forEach { id ->
                 jdbc.update("DELETE FROM transfer WHERE trip_id = ?", id)
                 jdbc.update(

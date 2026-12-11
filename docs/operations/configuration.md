@@ -288,6 +288,8 @@ timeout은 결제일 기준 환율 조회와 일일 수집의 외부 호출에 �
 
 `app.settlement.withdrawn-records.cleanup-cron`은 네 프로필 모두 `0 50 3 * * *`(한국 시각 매일 03:50, 운영 DB 백업 04:00 전)입니다. 탈퇴 뒤 완료·취소된 정산의 탈퇴 회원 기록과, 정산중 정산에서 탈퇴 시각이 한국 시간 기준 90일 이상 지난 회원의 기록을 지웁니다. 정산마다 한 트랜잭션으로 처리하며, 한 정산이 실패해도 `withdrawn_settlement_records_delete_failed` WARN 로그를 남기고 다음 정산을 처리합니다.
 
+`app.notification.cleanup-cron`은 네 프로필 모두 `0 55 3 * * *`(한국 시각 매일 03:55, 운영 DB 백업 04:00 전)이며 받은 지 30일이 지난 `notification` 행을 지웁니다. 알림함 조회는 이 작업과 관계없이 30일이 지난 알림을 빼고 보여 줍니다.
+
 같은 작업이 정산 기록을 지운 뒤 탈퇴 회원이 결제한 지출을 지웁니다. 결제자의 탈퇴 시각이 한국 시간 기준 90일 이상 지난 지출은 지출 행과 하위 행을 모두 지우고 여행에 `records_deleted_at`을 남기며, 정산 준비가 점유한 지출은 다음 실행으로 미룹니다. 점유한 정산이 완료된 지출은 품목만 지웁니다. 지출마다 한 트랜잭션으로 처리하며, 실패하면 `withdrawn_payer_expense_delete_failed` 또는 `withdrawn_payer_expense_items_delete_failed` WARN 로그를 남기고 다음 지출을 처리합니다.
 
 마지막으로 관리자의 탈퇴 시각이 한국 시간 기준 90일 이상 지난 여행에서 정산의 포함 지출이 참조하지 않는 지출과 하위 행, 개인 환율 기록을 지웁니다. 지출은 하나씩 한 트랜잭션으로 지우며, 실패하면 `withdrawn_admin_trip_expense_delete_failed` WARN 로그를 남기고 다음 지출을 처리합니다. 개인 환율은 한 번의 삭제 쿼리로 지웁니다.
