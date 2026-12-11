@@ -19,7 +19,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
-/** 지출 초안 상세를 DB에 저장된 값 그대로 읽습니다. 마지막 임시 저장 시각도 DB의 정밀도로 읽습니다. */
+/** 지출 임시저장본 상세를 DB에 저장된 값 그대로 읽습니다. 마지막 임시 저장 시각도 DB의 정밀도로 읽습니다. */
 private const val DRAFT_RESULT_SELECT =
     """
     SELECT new com.ject.module.expense.domain.ExpenseDraftResult(
@@ -156,7 +156,7 @@ interface ExpenseDraftJpaRepository : JpaRepository<ExpenseDraft, Long> {
     ): Long
 
     /**
-     * 여러 지출 초안을 지우는 아래 쿼리는 하위 쿼리의 `ORDER BY id FOR UPDATE`로 지출 초안 ID 오름차순으로 행 잠금을 먼저 얻습니다.
+     * 여러 지출 임시저장본을 지우는 아래 쿼리는 하위 쿼리의 `ORDER BY id FOR UPDATE`로 지출 임시저장본 ID 오름차순으로 행 잠금을 먼저 얻습니다.
      * 서로 관리자인 두 회원이 동시에 탈퇴하는 것처럼 같은 행들을 다른 순서로 지우면 교착이 나기 때문입니다.
      * 여행 삭제 시각처럼 먼저 바꾼 값이 SQL 순서로도 먼저 반영되도록 실행 전에 영속성 컨텍스트를 flush하고, 컨텍스트는 비우지 않습니다.
      */
@@ -206,7 +206,7 @@ interface ExpenseDraftJpaRepository : JpaRepository<ExpenseDraft, Long> {
         @Param("memberId") memberId: Long,
     ): Int
 
-    /** [deleteByMemberId]의 지출 초안과 [tripIds] 여행의 모든 지출 초안을 한 번에 같은 순서로 잠가 지웁니다. [tripIds]는 비어 있으면 안 됩니다. */
+    /** [deleteByMemberId]의 지출 임시저장본과 [tripIds] 여행의 모든 지출 임시저장본을 한 번에 같은 순서로 잠가 지웁니다. [tripIds]는 비어 있으면 안 됩니다. */
     @Modifying(flushAutomatically = true)
     @Query(
         """

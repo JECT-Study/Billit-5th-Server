@@ -69,7 +69,7 @@ class GetExpenseDraftUseCaseTest : IntegrationTestSupport() {
             }
         }
 
-        test("다른 참여자의 지출 초안을 조회하면 관리자여도 지출 초안이 있는지 알리지 않고 404로 거절한다") {
+        test("다른 참여자의 지출 임시저장본을 조회하면 관리자여도 지출 임시저장본이 있는지 알리지 않고 404로 거절한다") {
             // given
             val trip = confirmedTrip()
             val created = createExpenseDraftUseCase.create(trip.memberMemberId, trip.tripId, UUID.randomUUID(), nameOnly("식사"))
@@ -82,7 +82,7 @@ class GetExpenseDraftUseCaseTest : IntegrationTestSupport() {
             exception.errorCode shouldBe CommonErrorCode.NOT_FOUND
         }
 
-        test("다른 여행의 경로로 지출 초안을 조회하면 404로 거절한다") {
+        test("다른 여행의 경로로 지출 임시저장본을 조회하면 404로 거절한다") {
             // given
             val trip = confirmedTrip()
             val otherTrip = confirmedTrip()

@@ -56,7 +56,7 @@ class LeaveTripUseCaseTest : IntegrationTestSupport() {
             memberIds.clear()
         }
 
-        test("회원이 여행을 나가면 그 회원이 이 여행에 저장한 지출 초안만 지우고 다른 참여자와 다른 여행의 지출 초안은 남긴다") {
+        test("회원이 여행을 나가면 그 회원이 이 여행에 저장한 지출 임시저장본만 지우고 다른 참여자와 다른 여행의 지출 임시저장본은 남긴다") {
             // given
             val adminMemberId = createMember()
             val memberId = createMember()
@@ -90,7 +90,7 @@ class LeaveTripUseCaseTest : IntegrationTestSupport() {
             }
         }
 
-        test("관리자가 여행을 나가려 하면 403으로 거절하고 관리자가 이 여행에 저장한 지출 초안을 남긴다") {
+        test("관리자가 여행을 나가려 하면 403으로 거절하고 관리자가 이 여행에 저장한 지출 임시저장본을 남긴다") {
             // given
             val adminMemberId = createMember()
             val tripId = createTrip()
@@ -113,7 +113,7 @@ class LeaveTripUseCaseTest : IntegrationTestSupport() {
             }
         }
 
-        test("같은 회원의 탈퇴가 지출 초안을 지우고 커밋하기 전에 나가기가 오면 탈퇴를 기다렸다가 403으로 거절하고 탈퇴한 참여 정보를 덮어쓰지 않는다") {
+        test("같은 회원의 탈퇴가 지출 임시저장본을 지우고 커밋하기 전에 나가기가 오면 탈퇴를 기다렸다가 403으로 거절하고 탈퇴한 참여 정보를 덮어쓰지 않는다") {
             // given
             val adminMemberId = createMember()
             val memberId = createMember()
@@ -124,7 +124,7 @@ class LeaveTripUseCaseTest : IntegrationTestSupport() {
             val deleted = CountDownLatch(1)
             val release = CountDownLatch(1)
             val withdrawPid = AtomicInteger()
-            // 탈퇴가 회원의 지출 초안 행을 잠가 지운 뒤, 참여 정보를 바꾸기 전에 멈춥니다.
+            // 탈퇴가 회원의 지출 임시저장본 행을 잠가 지운 뒤, 참여 정보를 바꾸기 전에 멈춥니다.
             doAnswer { invocation ->
                 val deletedCount = invocation.callRealMethod()
                 withdrawPid.set(currentBackendPid())
@@ -138,7 +138,7 @@ class LeaveTripUseCaseTest : IntegrationTestSupport() {
             val (withdrawn, left) =
                 try {
                     val withdraw = executor.submit(Callable { withdrawMemberUseCase.withdraw(memberId, emptySet(), null) })
-                    check(deleted.await(10, TimeUnit.SECONDS)) { "탈퇴가 지출 초안을 지우지 않았습니다." }
+                    check(deleted.await(10, TimeUnit.SECONDS)) { "탈퇴가 지출 임시저장본을 지우지 않았습니다." }
                     val leave = executor.submit(Callable { leaveTripUseCase.leave(memberId, tripId) })
                     awaitLockWaiters(withdrawPid.get())
                     release.countDown()

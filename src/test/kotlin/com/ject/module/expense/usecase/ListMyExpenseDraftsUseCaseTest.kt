@@ -30,7 +30,7 @@ class ListMyExpenseDraftsUseCaseTest : IntegrationTestSupport() {
             memberIds.clear()
         }
 
-        test("여러 여행의 지출 초안을 최근에 만든 여행부터 여행별로 이어서, 같은 여행 안에서는 마지막 임시 저장 시각의 역순으로 반환한다") {
+        test("여러 여행의 지출 임시저장본을 최근에 만든 여행부터 여행별로 이어서, 같은 여행 안에서는 마지막 임시 저장 시각의 역순으로 반환한다") {
             // given
             val olderTrip = confirmedTrip(createdAt = "2026-10-01T00:00:00Z")
             val newerTrip = confirmedTrip(createdAt = "2026-10-20T00:00:00Z")
@@ -52,7 +52,7 @@ class ListMyExpenseDraftsUseCaseTest : IntegrationTestSupport() {
             }
         }
 
-        test("여행을 만든 시각이 같으면 여행 ID가 큰 여행을, 임시 저장 시각이 같으면 지출 초안 ID가 큰 지출 초안을 먼저 반환한다") {
+        test("여행을 만든 시각이 같으면 여행 ID가 큰 여행을, 임시 저장 시각이 같으면 지출 임시저장본 ID가 큰 지출 임시저장본을 먼저 반환한다") {
             // given
             val firstTrip = confirmedTrip(createdAt = "2026-10-01T00:00:00Z")
             val secondTrip = confirmedTrip(createdAt = "2026-10-01T00:00:00Z")
@@ -69,7 +69,7 @@ class ListMyExpenseDraftsUseCaseTest : IntegrationTestSupport() {
             result.items.map { it.expenseDraftId } shouldBe listOf(secondTripLater, secondTripEarlier, firstTripDraft)
         }
 
-        test("나간 여행, 삭제된 여행과 다른 회원의 지출 초안은 목록과 전체 건수에 넣지 않는다") {
+        test("나간 여행, 삭제된 여행과 다른 회원의 지출 임시저장본은 목록과 전체 건수에 넣지 않는다") {
             // given
             val activeTrip = confirmedTrip()
             val leftTrip = confirmedTrip()
@@ -81,7 +81,7 @@ class ListMyExpenseDraftsUseCaseTest : IntegrationTestSupport() {
             saveDraft(activeTrip.tripId, activeTrip.adminMemberId, "관리자 지출", savedAt = "2026-11-05T03:00:00Z")
             saveDraft(leftTrip.tripId, memberId, "나간 여행 지출", savedAt = "2026-11-05T03:00:00Z")
             saveDraft(deletedTrip.tripId, memberId, "삭제된 여행 지출", savedAt = "2026-11-05T03:00:00Z")
-            // 나가기와 삭제는 지출 초안을 함께 지우므로, 남아 있어도 목록이 거르는지 보도록 상태만 직접 바꿉니다.
+            // 나가기와 삭제는 지출 임시저장본을 함께 지우므로, 남아 있어도 목록이 거르는지 보도록 상태만 직접 바꿉니다.
             jdbc.update("UPDATE trip_member SET status = 'LEFT', left_at = now() WHERE id = ?", leftTripMemberId)
             jdbc.update("UPDATE trip SET deleted_at = now() WHERE id = ?", deletedTrip.tripId)
 
@@ -96,7 +96,7 @@ class ListMyExpenseDraftsUseCaseTest : IntegrationTestSupport() {
         }
     }
 
-    /** [memberId]의 지출 초안을 저장하고 마지막 임시 저장 시각을 [savedAt]으로 맞춥니다. */
+    /** [memberId]의 지출 임시저장본을 저장하고 마지막 임시 저장 시각을 [savedAt]으로 맞춥니다. */
     private fun saveDraft(
         tripId: Long,
         memberId: Long,

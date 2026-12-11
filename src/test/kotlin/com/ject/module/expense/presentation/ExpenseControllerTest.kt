@@ -474,7 +474,7 @@ class ExpenseControllerTest : IntegrationTestSupport() {
             }
 
             test(
-                "expenseDraftId를 보내면 지출을 등록하고 그 지출 초안을 지우며, 숫자가 아니거나 비었거나 공백이 붙은 expenseDraftId는 400을 반환하고 지출을 저장하지 않는다",
+                "expenseDraftId를 보내면 지출을 등록하고 그 지출 임시저장본을 지우며, 숫자가 아니거나 비었거나 공백이 붙은 expenseDraftId는 400을 반환하고 지출을 저장하지 않는다",
             ) {
                 // given
                 val trip = createTrip()
@@ -510,7 +510,7 @@ class ExpenseControllerTest : IntegrationTestSupport() {
                 }
             }
 
-            test("0이나 음수 expenseDraftId는 어떤 지출 초안도 가리키지 않으므로 무시하고 지출을 등록하며 지출 초안을 남긴다") {
+            test("0이나 음수 expenseDraftId는 어떤 지출 임시저장본도 가리키지 않으므로 무시하고 지출을 등록하며 지출 임시저장본을 남긴다") {
                 // given
                 val trip = createTrip()
                 val accessToken = accessToken(trip.adminMemberId)
@@ -1184,7 +1184,7 @@ class ExpenseControllerTest : IntegrationTestSupport() {
 
     private fun accessToken(memberId: Long): String = authTokenCreator.createMemberTokens(memberId).accessToken
 
-    /** 지출명만 입력한 지출 초안을 저장하고 ID를 반환합니다. */
+    /** 지출명만 입력한 지출 임시저장본을 저장하고 ID를 반환합니다. */
     private fun insertDraft(
         tripId: Long,
         createdByTripMemberId: Long,

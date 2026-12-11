@@ -732,7 +732,7 @@ class CreateExpenseUseCaseTest : IntegrationTestSupport() {
             }
         }
 
-        test("지출 초안 ID를 보낸 지출 등록이 성공하면 요청한 회원의 그 지출 초안을 지우고 다른 지출 초안은 남긴다") {
+        test("지출 임시저장본 ID를 보낸 지출 등록이 성공하면 요청한 회원의 그 지출 임시저장본을 지우고 다른 지출 임시저장본은 남긴다") {
             // given
             val trip = confirmedTrip()
             val loaded = saveDraft(trip.tripId, trip.adminMemberId)
@@ -755,7 +755,7 @@ class CreateExpenseUseCaseTest : IntegrationTestSupport() {
             }
         }
 
-        test("다른 참여자의 지출 초안이나 이미 지운 지출 초안의 ID를 보내도 지출을 저장하고 다른 참여자의 지출 초안은 지우지 않는다") {
+        test("다른 참여자의 지출 임시저장본이나 이미 지운 지출 임시저장본의 ID를 보내도 지출을 저장하고 다른 참여자의 지출 임시저장본은 지우지 않는다") {
             // given
             val trip = confirmedTrip()
             val othersDraft = saveDraft(trip.tripId, trip.memberMemberId)
@@ -780,7 +780,7 @@ class CreateExpenseUseCaseTest : IntegrationTestSupport() {
             }
         }
 
-        test("다른 여행에 저장한 본인 지출 초안의 ID를 보내면 지출을 저장하고 그 지출 초안은 지우지 않는다") {
+        test("다른 여행에 저장한 본인 지출 임시저장본의 ID를 보내면 지출을 저장하고 그 지출 임시저장본은 지우지 않는다") {
             // given
             val trip = confirmedTrip()
             val otherTrip = confirmedTrip()
@@ -803,7 +803,7 @@ class CreateExpenseUseCaseTest : IntegrationTestSupport() {
             }
         }
 
-        test("지출 초안 생성에 쓴 고유키를 지출 생성에 다시 써도 서로 대조하지 않고 각각 저장하며 각자의 재요청은 처음 결과를 반환한다") {
+        test("지출 임시저장본 생성에 쓴 고유키를 지출 생성에 다시 써도 서로 대조하지 않고 각각 저장하며 각자의 재요청은 처음 결과를 반환한다") {
             // given
             val trip = confirmedTrip()
             val sharedKey = UUID.randomUUID()
@@ -824,7 +824,7 @@ class CreateExpenseUseCaseTest : IntegrationTestSupport() {
             }
         }
 
-        test("지출 초안 ID를 보낸 지출 등록이 금액 검증에 실패하면 지출 초안을 남긴다") {
+        test("지출 임시저장본 ID를 보낸 지출 등록이 금액 검증에 실패하면 지출 임시저장본을 남긴다") {
             // given
             val trip = confirmedTrip()
             val loaded = saveDraft(trip.tripId, trip.adminMemberId)
@@ -848,7 +848,7 @@ class CreateExpenseUseCaseTest : IntegrationTestSupport() {
             }
         }
 
-        test("지출 초안을 지우고 지출을 넣은 뒤 같은 트랜잭션이 실패하면 지출과 지출 초안 삭제를 함께 롤백한다") {
+        test("지출 임시저장본을 지우고 지출을 넣은 뒤 같은 트랜잭션이 실패하면 지출과 지출 임시저장본 삭제를 함께 롤백한다") {
             // given
             val trip = confirmedTrip()
             val loaded = saveDraft(trip.tripId, trip.adminMemberId)
@@ -877,7 +877,7 @@ class CreateExpenseUseCaseTest : IntegrationTestSupport() {
             }
         }
 
-        test("지출 초안 ID를 보낸 지출 저장이 커밋하기 전에 같은 회원이 탈퇴해도 교착 없이 지출을 저장하고 탈퇴를 마친다") {
+        test("지출 임시저장본 ID를 보낸 지출 저장이 커밋하기 전에 같은 회원이 탈퇴해도 교착 없이 지출을 저장하고 탈퇴를 마친다") {
             // given
             val trip = confirmedTrip()
             val loaded = saveDraft(trip.tripId, trip.memberMemberId)
@@ -928,7 +928,7 @@ class CreateExpenseUseCaseTest : IntegrationTestSupport() {
             }
         }
 
-        test("지출 초안 ID를 보내 같은 Idempotency-Key로 다시 요청하면 처음 만든 지출을 반환하고 지출 초안은 지우지 않는다") {
+        test("지출 임시저장본 ID를 보내 같은 Idempotency-Key로 다시 요청하면 처음 만든 지출을 반환하고 지출 임시저장본은 지우지 않는다") {
             // given
             val trip = confirmedTrip()
             val idempotencyKey = UUID.randomUUID()
@@ -954,7 +954,7 @@ class CreateExpenseUseCaseTest : IntegrationTestSupport() {
         }
     }
 
-    /** [memberId]가 지출명만 입력한 지출 초안을 [idempotencyKey]로 저장하고 ID를 반환합니다. */
+    /** [memberId]가 지출명만 입력한 지출 임시저장본을 [idempotencyKey]로 저장하고 ID를 반환합니다. */
     private fun saveDraft(
         tripId: Long,
         memberId: Long,

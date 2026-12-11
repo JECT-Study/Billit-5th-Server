@@ -327,7 +327,7 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
             }
         }
 
-        test("탈퇴하면 회원이 여러 여행에 저장한 지출 초안을 모두 지우고 다른 참여자의 지출 초안은 남긴다") {
+        test("탈퇴하면 회원이 여러 여행에 저장한 지출 임시저장본을 모두 지우고 다른 참여자의 지출 임시저장본은 남긴다") {
             // given
             val memberId = createMember("GOOGLE")
             val adminMemberId = createMember("GOOGLE")
@@ -353,7 +353,7 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
             ) shouldBe listOf(adminDraftId)
         }
 
-        test("관리자가 탈퇴하면 그 관리자의 여행에 다른 참여자가 저장한 지출 초안도 지운다") {
+        test("관리자가 탈퇴하면 그 관리자의 여행에 다른 참여자가 저장한 지출 임시저장본도 지운다") {
             // given
             val adminMemberId = createMember("GOOGLE")
             val memberId = createMember("GOOGLE")
@@ -369,7 +369,7 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
             count("SELECT count(*) FROM expense_draft WHERE trip_id = ?", tripId) shouldBe 0
         }
 
-        test("서로의 여행에 지출 초안을 저장한 두 관리자가 동시에 탈퇴해도 교착 없이 둘 다 탈퇴하고 두 여행의 지출 초안을 모두 지운다") {
+        test("서로의 여행에 지출 임시저장본을 저장한 두 관리자가 동시에 탈퇴해도 교착 없이 둘 다 탈퇴하고 두 여행의 지출 임시저장본을 모두 지운다") {
             // given
             val firstAdminId = createMember("GOOGLE")
             val secondAdminId = createMember("GOOGLE")
@@ -381,7 +381,7 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
             addTripMember(secondTripId, firstAdminId, "민지", "MEMBER", "MEMBER")
             createExpenseDraftUseCase.create(secondAdminId, firstTripId, UUID.randomUUID(), draft())
             createExpenseDraftUseCase.create(firstAdminId, secondTripId, UUID.randomUUID(), draft())
-            // 두 탈퇴가 모두 지출 초안을 지우기 직전에 만나게 합니다.
+            // 두 탈퇴가 모두 지출 임시저장본을 지우기 직전에 만나게 합니다.
             val barrier = CyclicBarrier(2)
             doAnswer { invocation ->
                 barrier.await(10, TimeUnit.SECONDS)

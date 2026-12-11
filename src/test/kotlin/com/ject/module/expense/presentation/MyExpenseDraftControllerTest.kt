@@ -46,7 +46,7 @@ class MyExpenseDraftControllerTest : IntegrationTestSupport() {
         }
 
         context("GET /api/v1/me/expense-drafts") {
-            test("참여 중인 여러 여행의 본인 지출 초안을 최근에 만든 여행부터 ExpenseDraftSummary 목록과 page로 받는다") {
+            test("참여 중인 여러 여행의 본인 지출 임시저장본을 최근에 만든 여행부터 ExpenseDraftSummary 목록과 page로 받는다") {
                 // given
                 val memberId = createMember()
                 val olderTripId = createTrip("도쿄 우정 여행", createdAt = "2026-10-01T00:00:00Z", memberId)
@@ -148,7 +148,7 @@ class MyExpenseDraftControllerTest : IntegrationTestSupport() {
         return tripId
     }
 
-    /** 지출 초안 생성 API로 저장하고 마지막 임시 저장 시각을 [savedAt]으로 맞춥니다. */
+    /** 지출 임시저장본 생성 API로 저장하고 마지막 임시 저장 시각을 [savedAt]으로 맞춥니다. */
     private fun createDraft(
         tripId: Long,
         memberId: Long,

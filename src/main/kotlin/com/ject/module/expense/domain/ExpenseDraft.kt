@@ -77,7 +77,7 @@ class ExpenseDraft(
         protected set
 
     companion object {
-        /** [command]의 입력값으로 [createdByTripMemberId]가 [tripId]에 저장하는 새 지출 초안을 만듭니다. */
+        /** [command]의 입력값으로 [createdByTripMemberId]가 [tripId]에 저장하는 새 지출 임시저장본을 만듭니다. */
         fun create(
             tripId: Long,
             createdByTripMemberId: Long,

@@ -33,7 +33,7 @@ class DeleteExpenseDraftUseCaseTest : IntegrationTestSupport() {
             memberIds.clear()
         }
 
-        test("본인 지출 초안을 지우면 행과 고유키를 함께 지운다") {
+        test("본인 지출 임시저장본을 지우면 행과 고유키를 함께 지운다") {
             // given
             val trip = confirmedTrip()
             val idempotencyKey = UUID.randomUUID()
@@ -48,7 +48,7 @@ class DeleteExpenseDraftUseCaseTest : IntegrationTestSupport() {
             ) shouldBe 0
         }
 
-        test("이미 지운 지출 초안을 다시 지우면 404로 거절한다") {
+        test("이미 지운 지출 임시저장본을 다시 지우면 404로 거절한다") {
             // given
             val trip = confirmedTrip()
             val created = createExpenseDraftUseCase.create(trip.memberMemberId, trip.tripId, UUID.randomUUID(), nameOnly("식사"))
@@ -68,7 +68,7 @@ class DeleteExpenseDraftUseCaseTest : IntegrationTestSupport() {
             exception.errorCode shouldBe CommonErrorCode.NOT_FOUND
         }
 
-        test("다른 참여자의 지출 초안을 지우면 관리자여도 404로 거절하고 행을 남긴다") {
+        test("다른 참여자의 지출 임시저장본을 지우면 관리자여도 404로 거절하고 행을 남긴다") {
             // given
             val trip = confirmedTrip()
             val created = createExpenseDraftUseCase.create(trip.memberMemberId, trip.tripId, UUID.randomUUID(), nameOnly("식사"))

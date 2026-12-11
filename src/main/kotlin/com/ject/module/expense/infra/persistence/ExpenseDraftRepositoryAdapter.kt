@@ -103,7 +103,7 @@ class ExpenseDraftRepositoryAdapter(
 
     override fun deleteTripDrafts(tripId: Long): Int = expenseDraftJpaRepository.deleteByTripId(tripId)
 
-    /** 네이티브 쿼리의 `IN`은 빈 목록을 받지 못하므로, 관리자인 여행이 없으면 회원의 지출 초안만 지우는 쿼리를 씁니다. */
+    /** 네이티브 쿼리의 `IN`은 빈 목록을 받지 못하므로, 관리자인 여행이 없으면 회원의 지출 임시저장본만 지우는 쿼리를 씁니다. */
     override fun deleteWithdrawnMemberDrafts(
         memberId: Long,
         administeredTripIds: Collection<Long>,

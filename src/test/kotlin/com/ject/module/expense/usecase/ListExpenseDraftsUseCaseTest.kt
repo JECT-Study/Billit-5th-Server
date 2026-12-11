@@ -34,7 +34,7 @@ class ListExpenseDraftsUseCaseTest : IntegrationTestSupport() {
             memberIds.clear()
         }
 
-        test("관리자가 목록을 요청해도 본인이 저장한 지출 초안만 마지막 임시 저장 시각의 역순, 같으면 지출 초안 ID의 역순으로 반환한다") {
+        test("관리자가 목록을 요청해도 본인이 저장한 지출 임시저장본만 마지막 임시 저장 시각의 역순, 같으면 지출 임시저장본 ID의 역순으로 반환한다") {
             // given
             val trip = confirmedTrip()
             val first = saveDraft(trip.tripId, trip.adminMemberId, "점심", savedAt = "2026-11-05T03:00:00Z")
@@ -104,7 +104,7 @@ class ListExpenseDraftsUseCaseTest : IntegrationTestSupport() {
         }
     }
 
-    /** [memberId]의 지출 초안을 저장하고 마지막 임시 저장 시각을 [savedAt]으로 맞춥니다. */
+    /** [memberId]의 지출 임시저장본을 저장하고 마지막 임시 저장 시각을 [savedAt]으로 맞춥니다. */
     private fun saveDraft(
         tripId: Long,
         memberId: Long,

@@ -80,7 +80,7 @@ class CreateExpenseDraftUseCaseTest : IntegrationTestSupport() {
             memberIds.clear()
         }
 
-        test("지출명만 보낸 지출 초안을 저장하면 분배 방식은 EQUAL, 나머지 입력값은 비워 저장하고 지출은 만들지 않는다") {
+        test("지출명만 보낸 지출 임시저장본을 저장하면 분배 방식은 EQUAL, 나머지 입력값은 비워 저장하고 지출은 만들지 않는다") {
             // given
             val trip = confirmedTrip()
 
@@ -112,7 +112,7 @@ class CreateExpenseDraftUseCaseTest : IntegrationTestSupport() {
             }
         }
 
-        test("분배 방식이 EQUAL인데 품목도 보낸 지출 초안도 저장하고 부담자와 품목을 받은 순서대로, 금액은 소수점 이하 2자리 문자열로 저장한다") {
+        test("분배 방식이 EQUAL인데 품목도 보낸 지출 임시저장본도 저장하고 부담자와 품목을 받은 순서대로, 금액은 소수점 이하 2자리 문자열로 저장한다") {
             // given
             val trip = confirmedTrip()
             val command =
@@ -180,7 +180,7 @@ class CreateExpenseDraftUseCaseTest : IntegrationTestSupport() {
             }
         }
 
-        test("확정 전 여행에 지출 초안을 저장하면 409 EXPENSE_TRIP_NOT_CONFIRMED로 거절하고 저장하지 않는다") {
+        test("확정 전 여행에 지출 임시저장본을 저장하면 409 EXPENSE_TRIP_NOT_CONFIRMED로 거절하고 저장하지 않는다") {
             // given
             val trip = confirmedTrip(status = "UNCONFIRMED")
 
@@ -197,7 +197,7 @@ class CreateExpenseDraftUseCaseTest : IntegrationTestSupport() {
             }
         }
 
-        test("참여하지 않은 회원이 확정 전 여행에 지출 초안을 저장하면 409가 아닌 403으로 거절한다") {
+        test("참여하지 않은 회원이 확정 전 여행에 지출 임시저장본을 저장하면 409가 아닌 403으로 거절한다") {
             // given
             val trip = confirmedTrip(status = "UNCONFIRMED")
             val outsiderMemberId = createMember()
@@ -212,7 +212,7 @@ class CreateExpenseDraftUseCaseTest : IntegrationTestSupport() {
             exception.errorCode shouldBe CommonErrorCode.FORBIDDEN
         }
 
-        test("나간 회원이 지출 초안을 저장하면 403으로 거절하고 저장하지 않는다") {
+        test("나간 회원이 지출 임시저장본을 저장하면 403으로 거절하고 저장하지 않는다") {
             // given
             val trip = confirmedTrip()
 
@@ -229,7 +229,7 @@ class CreateExpenseDraftUseCaseTest : IntegrationTestSupport() {
             }
         }
 
-        test("탈퇴한 회원이 지출 초안을 저장하면 참여 확인보다 먼저 401로 거절한다") {
+        test("탈퇴한 회원이 지출 임시저장본을 저장하면 참여 확인보다 먼저 401로 거절한다") {
             // given
             val trip = confirmedTrip()
             withdrawMemberUseCase.withdraw(trip.memberMemberId, emptySet(), null)
@@ -244,7 +244,7 @@ class CreateExpenseDraftUseCaseTest : IntegrationTestSupport() {
             exception.errorCode shouldBe CommonErrorCode.UNAUTHORIZED
         }
 
-        test("삭제된 여행에 지출 초안을 저장하면 404로 거절한다") {
+        test("삭제된 여행에 지출 임시저장본을 저장하면 404로 거절한다") {
             // given
             val trip = confirmedTrip()
             jdbc.update("UPDATE trip SET deleted_at = now() WHERE id = ?", trip.tripId)
@@ -259,7 +259,7 @@ class CreateExpenseDraftUseCaseTest : IntegrationTestSupport() {
             exception.errorCode shouldBe CommonErrorCode.NOT_FOUND
         }
 
-        test("같은 회원이 같은 고유키로 다시 저장하면 새로 만들지 않고 처음 만든 지출 초안의 현재 값을 반환한다") {
+        test("같은 회원이 같은 고유키로 다시 저장하면 새로 만들지 않고 처음 만든 지출 임시저장본의 현재 값을 반환한다") {
             // given
             val trip = confirmedTrip()
             val idempotencyKey = UUID.randomUUID()
@@ -276,7 +276,7 @@ class CreateExpenseDraftUseCaseTest : IntegrationTestSupport() {
             }
         }
 
-        test("다른 회원이 사용한 고유키로 지출 초안을 저장하면 409 EXPENSE_IDEMPOTENCY_KEY_REUSED로 거절한다") {
+        test("다른 회원이 사용한 고유키로 지출 임시저장본을 저장하면 409 EXPENSE_IDEMPOTENCY_KEY_REUSED로 거절한다") {
             // given
             val trip = confirmedTrip()
             val idempotencyKey = UUID.randomUUID()
@@ -295,7 +295,7 @@ class CreateExpenseDraftUseCaseTest : IntegrationTestSupport() {
             }
         }
 
-        test("같은 회원이 다른 여행에서 사용한 고유키로 지출 초안을 저장하면 409 EXPENSE_IDEMPOTENCY_KEY_REUSED로 거절한다") {
+        test("같은 회원이 다른 여행에서 사용한 고유키로 지출 임시저장본을 저장하면 409 EXPENSE_IDEMPOTENCY_KEY_REUSED로 거절한다") {
             // given
             val trip = confirmedTrip()
             val otherTrip = confirmedTrip()
@@ -316,7 +316,7 @@ class CreateExpenseDraftUseCaseTest : IntegrationTestSupport() {
             }
         }
 
-        test("지출 초안을 삭제한 뒤 같은 고유키로 저장하면 새 지출 초안을 만든다") {
+        test("지출 임시저장본을 삭제한 뒤 같은 고유키로 저장하면 새 지출 임시저장본을 만든다") {
             // given
             val trip = confirmedTrip()
             val idempotencyKey = UUID.randomUUID()
@@ -334,11 +334,11 @@ class CreateExpenseDraftUseCaseTest : IntegrationTestSupport() {
             }
         }
 
-        test("같은 고유키의 저장이 동시에 오면 지출 초안을 한 건만 저장하고 모든 요청에 그 지출 초안을 반환한다") {
+        test("같은 고유키의 저장이 동시에 오면 지출 임시저장본을 한 건만 저장하고 모든 요청에 그 지출 임시저장본을 반환한다") {
             // given
             val trip = confirmedTrip()
             val idempotencyKey = UUID.randomUUID()
-            // 두 요청이 모두 기존 지출 초안 없음을 확인한 뒤에 저장하도록 첫 조회 두 번을 맞춥니다.
+            // 두 요청이 모두 기존 지출 임시저장본 없음을 확인한 뒤에 저장하도록 첫 조회 두 번을 맞춥니다.
             val barrier = CyclicBarrier(2)
             val lookups = AtomicInteger()
             doAnswer { invocation ->
@@ -364,14 +364,14 @@ class CreateExpenseDraftUseCaseTest : IntegrationTestSupport() {
 
             // then
             assertSoftly {
-                // 세 번째 조회는 늦은 요청이 고유키 유니크 제약 위반으로 롤백된 뒤 먼저 저장된 지출 초안을 다시 찾는 조회입니다.
+                // 세 번째 조회는 늦은 요청이 고유키 유니크 제약 위반으로 롤백된 뒤 먼저 저장된 지출 임시저장본을 다시 찾는 조회입니다.
                 lookups.get() shouldBe 3
                 results[0] shouldBe results[1]
                 countRows("expense_draft", trip.tripId) shouldBe 1
             }
         }
 
-        test("같은 고유키의 동시 저장에서 먼저 저장한 지출 초안이 늦은 요청의 재조회 전에 지워지면 늦은 요청은 새로 저장하지 않고 409로 거절한다") {
+        test("같은 고유키의 동시 저장에서 먼저 저장한 지출 임시저장본이 늦은 요청의 재조회 전에 지워지면 늦은 요청은 새로 저장하지 않고 409로 거절한다") {
             // given
             val trip = confirmedTrip()
             val idempotencyKey = UUID.randomUUID()
@@ -379,7 +379,7 @@ class CreateExpenseDraftUseCaseTest : IntegrationTestSupport() {
             val lookups = AtomicInteger()
             doAnswer { invocation ->
                 val lookup = lookups.incrementAndGet()
-                // 세 번째 조회는 늦은 요청이 고유키 유니크 제약 위반으로 롤백된 뒤의 재조회입니다. 그 직전에 먼저 저장된 지출 초안을 지웁니다.
+                // 세 번째 조회는 늦은 요청이 고유키 유니크 제약 위반으로 롤백된 뒤의 재조회입니다. 그 직전에 먼저 저장된 지출 임시저장본을 지웁니다.
                 if (lookup == 3) {
                     jdbc.update("DELETE FROM expense_draft WHERE idempotency_key = ?", idempotencyKey)
                 }
@@ -414,7 +414,7 @@ class CreateExpenseDraftUseCaseTest : IntegrationTestSupport() {
             }
         }
 
-        test("지출 초안 저장이 커밋하기 전에 같은 회원의 나가기가 오면 나가기는 저장의 커밋을 기다렸다가 그 지출 초안을 지운다") {
+        test("지출 임시저장본 저장이 커밋하기 전에 같은 회원의 나가기가 오면 나가기는 저장의 커밋을 기다렸다가 그 지출 임시저장본을 지운다") {
             // given
             val trip = confirmedTrip()
 
@@ -429,7 +429,7 @@ class CreateExpenseDraftUseCaseTest : IntegrationTestSupport() {
             }
         }
 
-        test("지출 초안 저장이 커밋하기 전에 같은 회원의 탈퇴가 오면 탈퇴는 저장의 커밋을 기다렸다가 그 지출 초안을 지운다") {
+        test("지출 임시저장본 저장이 커밋하기 전에 같은 회원의 탈퇴가 오면 탈퇴는 저장의 커밋을 기다렸다가 그 지출 임시저장본을 지운다") {
             // given
             val trip = confirmedTrip()
 
@@ -444,7 +444,7 @@ class CreateExpenseDraftUseCaseTest : IntegrationTestSupport() {
             }
         }
 
-        test("지출 초안 저장이 커밋하기 전에 관리자의 탈퇴가 오면 탈퇴는 저장의 커밋을 기다렸다가 여행을 삭제하고 그 지출 초안을 지운다") {
+        test("지출 임시저장본 저장이 커밋하기 전에 관리자의 탈퇴가 오면 탈퇴는 저장의 커밋을 기다렸다가 여행을 삭제하고 그 지출 임시저장본을 지운다") {
             // given
             val trip = confirmedTrip()
 
@@ -459,7 +459,7 @@ class CreateExpenseDraftUseCaseTest : IntegrationTestSupport() {
             }
         }
 
-        test("지출 초안 저장이 커밋하기 전에 여행 삭제가 오면 삭제는 저장의 커밋을 기다렸다가 여행을 삭제하고 그 지출 초안을 지운다") {
+        test("지출 임시저장본 저장이 커밋하기 전에 여행 삭제가 오면 삭제는 저장의 커밋을 기다렸다가 여행을 삭제하고 그 지출 임시저장본을 지운다") {
             // given
             val trip = confirmedTrip()
 
@@ -474,7 +474,7 @@ class CreateExpenseDraftUseCaseTest : IntegrationTestSupport() {
             }
         }
 
-        test("여행 행 잠금을 기다리는 나가기 뒤에 같은 회원의 지출 초안 저장이 오면 저장은 나가기가 끝난 뒤 403으로 거절하고 지출 초안을 남기지 않는다") {
+        test("여행 행 잠금을 기다리는 나가기 뒤에 같은 회원의 지출 임시저장본 저장이 오면 저장은 나가기가 끝난 뒤 403으로 거절하고 지출 임시저장본을 남기지 않는다") {
             // given
             val trip = confirmedTrip()
             val executor = Executors.newFixedThreadPool(2)
@@ -515,7 +515,7 @@ class CreateExpenseDraftUseCaseTest : IntegrationTestSupport() {
             }
         }
 
-        test("회원 행 잠금을 기다리는 탈퇴 뒤에 같은 회원의 지출 초안 저장이 오면 저장은 탈퇴가 끝난 뒤 401로 거절하고 지출 초안을 남기지 않는다") {
+        test("회원 행 잠금을 기다리는 탈퇴 뒤에 같은 회원의 지출 임시저장본 저장이 오면 저장은 탈퇴가 끝난 뒤 401로 거절하고 지출 임시저장본을 남기지 않는다") {
             // given
             val trip = confirmedTrip()
             val executor = Executors.newFixedThreadPool(2)
@@ -560,7 +560,7 @@ class CreateExpenseDraftUseCaseTest : IntegrationTestSupport() {
             }
         }
 
-        test("여행 행 잠금을 기다리는 관리자 탈퇴 뒤에 다른 참여자의 지출 초안 저장이 오면 저장은 여행 삭제 뒤 404로 거절하고 지출 초안을 남기지 않는다") {
+        test("여행 행 잠금을 기다리는 관리자 탈퇴 뒤에 다른 참여자의 지출 임시저장본 저장이 오면 저장은 여행 삭제 뒤 404로 거절하고 지출 임시저장본을 남기지 않는다") {
             // given
             val trip = confirmedTrip()
             val executor = Executors.newFixedThreadPool(2)
@@ -603,7 +603,7 @@ class CreateExpenseDraftUseCaseTest : IntegrationTestSupport() {
     }
 
     /**
-     * 참여자의 지출 초안 저장이 행을 넣고 커밋하기 전에 멈춘 사이 [action]을 시작합니다.
+     * 참여자의 지출 임시저장본 저장이 행을 넣고 커밋하기 전에 멈춘 사이 [action]을 시작합니다.
      * [action]이 저장 트랜잭션의 잠금을 기다리는 것을 확인한 뒤 저장을 커밋하고, 저장과 [action]의 결과를 반환합니다.
      */
     private fun <T> createThenRun(
@@ -626,7 +626,7 @@ class CreateExpenseDraftUseCaseTest : IntegrationTestSupport() {
                 executor.submit(
                     Callable { createExpenseDraftUseCase.create(trip.memberMemberId, trip.tripId, UUID.randomUUID(), nameOnly("식사")) },
                 )
-            check(inserted.await(10, TimeUnit.SECONDS)) { "지출 초안 저장이 행을 넣지 않았습니다." }
+            check(inserted.await(10, TimeUnit.SECONDS)) { "지출 임시저장본 저장이 행을 넣지 않았습니다." }
             val other = executor.submit(Callable { action() })
             awaitLockWaiters(createPid.get())
             release.countDown()
@@ -641,7 +641,7 @@ class CreateExpenseDraftUseCaseTest : IntegrationTestSupport() {
     private fun currentBackendPid(): Int {
         val connection = DataSourceUtils.getConnection(dataSource)
         try {
-            check(DataSourceUtils.isConnectionTransactional(connection, dataSource)) { "지출 초안 저장 트랜잭션의 연결이 아닙니다." }
+            check(DataSourceUtils.isConnectionTransactional(connection, dataSource)) { "지출 임시저장본 저장 트랜잭션의 연결이 아닙니다." }
             return connection.createStatement().use { statement ->
                 statement.executeQuery("SELECT pg_backend_pid()").use {
                     it.next()

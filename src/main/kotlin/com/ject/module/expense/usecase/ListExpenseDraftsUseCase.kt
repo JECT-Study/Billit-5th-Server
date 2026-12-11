@@ -10,7 +10,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Transactional
 
-/** 참여 중인 여행에 본인이 저장한 지출 초안을 페이지 단위로 조회합니다. 여행 관리자도 다른 참여자의 지출 초안은 볼 수 없습니다. */
+/** 참여 중인 여행에 본인이 저장한 지출 임시저장본을 페이지 단위로 조회합니다. 여행 관리자도 다른 참여자의 지출 임시저장본은 볼 수 없습니다. */
 @Service
 class ListExpenseDraftsUseCase(
     private val tripRepository: TripRepository,
@@ -18,7 +18,7 @@ class ListExpenseDraftsUseCase(
 ) {
     /**
      * 1. 여행이 없거나 삭제됐으면 404, 요청한 회원이 이 여행에 참여 중(`MEMBER`)이 아니면 403입니다.
-     * 2. 요청한 회원이 이 여행에 저장한 지출 초안을 마지막 임시 저장 시각의 역순, 같으면 지출 초안 ID의 역순으로 정렬해 페이지로 나눕니다.
+     * 2. 요청한 회원이 이 여행에 저장한 지출 임시저장본을 마지막 임시 저장 시각의 역순, 같으면 지출 임시저장본 ID의 역순으로 정렬해 페이지로 나눕니다.
      *
      * 전체 건수와 페이지 항목이 같은 시점의 데이터를 보도록 `REPEATABLE READ` 읽기 전용 트랜잭션 하나로 조회합니다.
      */
@@ -36,7 +36,7 @@ class ListExpenseDraftsUseCase(
 
         val offset = page.toLong() * size
         val totalElements = expenseDraftRepository.countMyTripDrafts(tripId, requester.tripMemberId)
-        // 조회 시작 위치가 전체 건수 이상이거나 JPA가 받는 Int 범위를 넘으면 꺼낼 지출 초안이 없으므로 조회하지 않습니다.
+        // 조회 시작 위치가 전체 건수 이상이거나 JPA가 받는 Int 범위를 넘으면 꺼낼 지출 임시저장본이 없으므로 조회하지 않습니다.
         val drafts =
             if (offset >= totalElements || offset > Int.MAX_VALUE) {
                 emptyList()

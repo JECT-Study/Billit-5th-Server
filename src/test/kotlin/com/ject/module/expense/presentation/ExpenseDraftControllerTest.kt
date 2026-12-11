@@ -47,7 +47,7 @@ class ExpenseDraftControllerTest : IntegrationTestSupport() {
         }
 
         context("POST /api/v1/trips/{tripId}/expense-drafts") {
-            test("지출명만 보내면 201, 지출 초안 Location과 입력하지 않은 값을 null과 빈 배열로 담은 지출 초안을 받는다") {
+            test("지출명만 보내면 201, 지출 임시저장본 Location과 입력하지 않은 값을 null과 빈 배열로 담은 지출 임시저장본을 받는다") {
                 // given
                 val trip = createTrip()
 
@@ -140,7 +140,7 @@ class ExpenseDraftControllerTest : IntegrationTestSupport() {
                 }
             }
 
-            test("같은 고유키로 다시 보내면 201과 같은 Location으로 처음 만든 지출 초안을 받는다") {
+            test("같은 고유키로 다시 보내면 201과 같은 Location으로 처음 만든 지출 임시저장본을 받는다") {
                 // given
                 val trip = createTrip()
                 val accessToken = accessToken(trip.memberMemberId)
@@ -159,7 +159,7 @@ class ExpenseDraftControllerTest : IntegrationTestSupport() {
                 }
             }
 
-            test("형식이나 범위를 벗어난 요청은 400 COMMON_INVALID_REQUEST를 반환하고 지출 초안을 저장하지 않는다") {
+            test("형식이나 범위를 벗어난 요청은 400 COMMON_INVALID_REQUEST를 반환하고 지출 임시저장본을 저장하지 않는다") {
                 // given
                 val trip = createTrip()
                 val accessToken = accessToken(trip.memberMemberId)
@@ -302,7 +302,7 @@ class ExpenseDraftControllerTest : IntegrationTestSupport() {
         }
 
         context("GET /api/v1/trips/{tripId}/expense-drafts") {
-            test("본인이 저장한 지출 초안을 ExpenseDraftSummary 목록과 page로 받는다") {
+            test("본인이 저장한 지출 임시저장본을 ExpenseDraftSummary 목록과 page로 받는다") {
                 // given
                 val trip = createTrip()
                 val expenseDraftId =
@@ -357,7 +357,7 @@ class ExpenseDraftControllerTest : IntegrationTestSupport() {
         }
 
         context("GET /api/v1/trips/{tripId}/expense-drafts/{expenseDraftId}") {
-            test("다른 참여자의 지출 초안이면 404, 지출 초안 ID가 숫자가 아니면 400을 반환한다") {
+            test("다른 참여자의 지출 임시저장본이면 404, 지출 임시저장본 ID가 숫자가 아니면 400을 반환한다") {
                 // given
                 val trip = createTrip()
                 val expenseDraftId = createDraft(trip.tripId, trip.memberMemberId, """{"name": "식사"}""")
@@ -377,7 +377,7 @@ class ExpenseDraftControllerTest : IntegrationTestSupport() {
         }
 
         context("PUT /api/v1/trips/{tripId}/expense-drafts/{expenseDraftId}") {
-            test("수정하면 200과 BY_ITEM 분배 방식, 참여자 ID 문자열과 소수점 이하 2자리 금액으로 바꾼 지출 초안을 받고 상세 조회도 같은 값을 준다") {
+            test("수정하면 200과 BY_ITEM 분배 방식, 참여자 ID 문자열과 소수점 이하 2자리 금액으로 바꾼 지출 임시저장본을 받고 상세 조회도 같은 값을 준다") {
                 // given
                 val trip = createTrip()
                 val accessToken = accessToken(trip.memberMemberId)
@@ -447,7 +447,7 @@ class ExpenseDraftControllerTest : IntegrationTestSupport() {
                 }
             }
 
-            test("이미 지운 지출 초안을 수정하면 404를 반환하고 새로 만들지 않는다") {
+            test("이미 지운 지출 임시저장본을 수정하면 404를 반환하고 새로 만들지 않는다") {
                 // given
                 val trip = createTrip()
                 val accessToken = accessToken(trip.memberMemberId)
@@ -507,7 +507,7 @@ class ExpenseDraftControllerTest : IntegrationTestSupport() {
                 }
             }
 
-            test("지출 초안 ID가 숫자가 아니면 400, 다른 참여자의 지출 초안이면 404를 반환하고 지출 초안을 남긴다") {
+            test("지출 임시저장본 ID가 숫자가 아니면 400, 다른 참여자의 지출 임시저장본이면 404를 반환하고 지출 임시저장본을 남긴다") {
                 // given
                 val trip = createTrip()
                 val expenseDraftId = createDraft(trip.tripId, trip.memberMemberId, """{"name": "식사"}""")

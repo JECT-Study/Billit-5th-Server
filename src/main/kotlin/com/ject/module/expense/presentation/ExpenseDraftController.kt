@@ -86,7 +86,7 @@ class ExpenseDraftController(
     ): ResponseEntity<ApiResponse<ExpenseDraftResponse>> =
         ResponseEntity.ok(ApiResponse(getExpenseDraftUseCase.get(memberId(accessToken), tripId, expenseDraftId).toResponse()))
 
-    /** 이미 지운 지출 초안이면 새로 만들지 않고 404로 응답합니다. */
+    /** 이미 지운 지출 임시저장본이면 새로 만들지 않고 404로 응답합니다. */
     @PutMapping("/{expenseDraftId}")
     fun updateExpenseDraft(
         @AuthenticationPrincipal accessToken: Jwt,
@@ -99,7 +99,7 @@ class ExpenseDraftController(
         return ResponseEntity.ok(ApiResponse(draft.toResponse()))
     }
 
-    /** 이미 지운 지출 초안을 다시 지우면 404로 응답합니다. */
+    /** 이미 지운 지출 임시저장본을 다시 지우면 404로 응답합니다. */
     @DeleteMapping("/{expenseDraftId}")
     fun deleteExpenseDraft(
         @AuthenticationPrincipal accessToken: Jwt,
@@ -115,7 +115,7 @@ class ExpenseDraftController(
     private fun participantId(value: String): Long =
         value.takeIf { POSITIVE_ID.matches(it) }?.toLongOrNull() ?: throw BusinessException(CommonErrorCode.INVALID_REQUEST)
 
-    /** 지출 초안 생성과 수정이 같은 요청 본문을 받으므로 업무 입력으로 바꾸는 변환도 함께 씁니다. */
+    /** 지출 임시저장본 생성과 수정이 같은 요청 본문을 받으므로 업무 입력으로 바꾸는 변환도 함께 씁니다. */
     private fun SaveExpenseDraftRequest.toCommand(): SaveExpenseDraftCommand =
         SaveExpenseDraftCommand(
             name = name,

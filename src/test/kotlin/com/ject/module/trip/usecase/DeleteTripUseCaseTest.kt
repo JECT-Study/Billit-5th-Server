@@ -69,7 +69,7 @@ class DeleteTripUseCaseTest : IntegrationTestSupport() {
             findDeletedAt(trip.tripId) shouldNotBe null
         }
 
-        test("지출 초안만 있는 여행을 관리자가 삭제하면 여행을 삭제하고 다른 참여자의 것까지 그 여행의 지출 초안을 모두 지운다") {
+        test("지출 임시저장본만 있는 여행을 관리자가 삭제하면 여행을 삭제하고 다른 참여자의 것까지 그 여행의 지출 임시저장본을 모두 지운다") {
             // given
             val trip = confirmedTrip()
             val memberMemberId = createMember()

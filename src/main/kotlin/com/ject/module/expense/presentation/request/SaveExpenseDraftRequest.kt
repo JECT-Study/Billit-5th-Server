@@ -15,7 +15,7 @@ import jakarta.validation.constraints.Size
 import java.time.LocalDate
 
 /**
- * 지출 초안 생성과 수정이 함께 쓰는 요청 본문입니다. 명세의 `ExpenseDraftInput`입니다. 수정도 생략한 필드를 기존 값으로 두지 않고 입력 전체를 다시 받습니다.
+ * 지출 임시저장본 생성과 수정이 함께 쓰는 요청 본문입니다. 명세의 `ExpenseDraftInput`입니다. 수정도 생략한 필드를 기존 값으로 두지 않고 입력 전체를 다시 받습니다.
  *
  * [name]을 뺀 모든 필드는 생략하거나 `null`로 보낼 수 있으며 둘 다 입력하지 않은 값입니다. [splitType]을 입력하지 않으면 `EQUAL`입니다.
  * 필드마다 형식과 범위만 검사하고 필드 사이 조건은 지출을 등록할 때 검증합니다. 참여자 ID는 문자열로 받아 Controller가 양의 정수인지 확인해 숫자로 바꿉니다.

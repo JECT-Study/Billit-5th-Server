@@ -45,7 +45,7 @@ class UpdateExpenseDraftUseCaseTest : IntegrationTestSupport() {
         }
 
         test(
-            "지출 초안을 수정하면 행을 늘리지 않고 같은 행의 입력값을 바꾸고 마지막 임시 저장 시각을 수정 시각으로 바꾸며, 처음 저장한 시각과 고유키는 그대로 둔다",
+            "지출 임시저장본을 수정하면 행을 늘리지 않고 같은 행의 입력값을 바꾸고 마지막 임시 저장 시각을 수정 시각으로 바꾸며, 처음 저장한 시각과 고유키는 그대로 둔다",
         ) {
             // given
             val trip = confirmedTrip()
@@ -134,7 +134,7 @@ class UpdateExpenseDraftUseCaseTest : IntegrationTestSupport() {
             }
         }
 
-        test("다른 참여자의 지출 초안을 수정하면 관리자여도 404로 거절하고 행을 바꾸지 않는다") {
+        test("다른 참여자의 지출 임시저장본을 수정하면 관리자여도 404로 거절하고 행을 바꾸지 않는다") {
             // given
             val trip = confirmedTrip()
             val created = createExpenseDraftUseCase.create(trip.memberMemberId, trip.tripId, UUID.randomUUID(), nameOnly("식사"))
@@ -152,7 +152,7 @@ class UpdateExpenseDraftUseCaseTest : IntegrationTestSupport() {
             }
         }
 
-        test("이미 지운 지출 초안을 수정하면 새로 만들지 않고 404로 거절한다") {
+        test("이미 지운 지출 임시저장본을 수정하면 새로 만들지 않고 404로 거절한다") {
             // given
             val trip = confirmedTrip()
             val created = createExpenseDraftUseCase.create(trip.memberMemberId, trip.tripId, UUID.randomUUID(), nameOnly("식사"))
@@ -171,7 +171,7 @@ class UpdateExpenseDraftUseCaseTest : IntegrationTestSupport() {
             }
         }
 
-        test("여행에 참여 중이 아닌 회원이 지출 초안을 수정하면 403으로 거절한다") {
+        test("여행에 참여 중이 아닌 회원이 지출 임시저장본을 수정하면 403으로 거절한다") {
             // given
             val trip = confirmedTrip()
             val created = createExpenseDraftUseCase.create(trip.memberMemberId, trip.tripId, UUID.randomUUID(), nameOnly("식사"))
