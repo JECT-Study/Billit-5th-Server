@@ -2,24 +2,25 @@
 
 ## Columns
 
-| Name                        | Type                     | Default | Nullable | Parents                           | Comment |
-| --------------------------- | ------------------------ | ------- | -------- | --------------------------------- | ------- |
-| id                          | uuid                     |         | false    |                                   |         |
-| member_id                   | bigint                   |         | false    | [public.member](public.member.md) |         |
-| refresh_token_hash          | varchar(64)              |         | false    |                                   |         |
-| refresh_token_expires_at    | timestamp with time zone |         | false    |                                   |         |
-| previous_refresh_token_hash | varchar(64)              |         | true     |                                   |         |
-| refresh_token_rotated_at    | timestamp with time zone |         | true     |                                   |         |
-| revoked_at                  | timestamp with time zone |         | true     |                                   |         |
-| version                     | bigint                   |         | false    |                                   |         |
-| created_at                  | timestamp with time zone |         | false    |                                   |         |
-| updated_at                  | timestamp with time zone |         | false    |                                   |         |
+| Name                        | Type                     | Default | Nullable | Children                                    | Parents                           | Comment |
+| --------------------------- | ------------------------ | ------- | -------- | ------------------------------------------- | --------------------------------- | ------- |
+| id                          | uuid                     |         | false    | [public.push_device](public.push_device.md) |                                   |         |
+| member_id                   | bigint                   |         | false    |                                             | [public.member](public.member.md) |         |
+| refresh_token_hash          | varchar(64)              |         | false    |                                             |                                   |         |
+| refresh_token_expires_at    | timestamp with time zone |         | false    |                                             |                                   |         |
+| previous_refresh_token_hash | varchar(64)              |         | true     |                                             |                                   |         |
+| refresh_token_rotated_at    | timestamp with time zone |         | true     |                                             |                                   |         |
+| revoked_at                  | timestamp with time zone |         | true     |                                             |                                   |         |
+| version                     | bigint                   |         | false    |                                             |                                   |         |
+| created_at                  | timestamp with time zone |         | false    |                                             |                                   |         |
+| updated_at                  | timestamp with time zone |         | false    |                                             |                                   |         |
 
 ## Viewpoints
 
 | Name                   | Definition                                     |
 | ---------------------- | ---------------------------------------------- |
 | [인증](viewpoint-1.md) | 로그인 세션, Apple refresh token과 로그인 이력 |
+| [알림](viewpoint-6.md) | 기기별 푸시 토큰                               |
 
 ## Constraints
 
@@ -40,6 +41,7 @@
 ```mermaid
 erDiagram
 
+"public.push_device" |o--|| "public.auth_session" : "FOREIGN KEY (auth_session_id) REFERENCES auth_session(id)"
 "public.auth_session" }o--|| "public.member" : "FOREIGN KEY (member_id) REFERENCES member(id)"
 
 "public.auth_session" {
@@ -51,6 +53,14 @@ erDiagram
   timestamp_with_time_zone refresh_token_rotated_at ""
   timestamp_with_time_zone revoked_at ""
   bigint version ""
+  timestamp_with_time_zone created_at ""
+  timestamp_with_time_zone updated_at ""
+}
+"public.push_device" {
+  bigint id ""
+  uuid auth_session_id FK ""
+  bigint member_id FK ""
+  varchar_255_ push_token ""
   timestamp_with_time_zone created_at ""
   timestamp_with_time_zone updated_at ""
 }

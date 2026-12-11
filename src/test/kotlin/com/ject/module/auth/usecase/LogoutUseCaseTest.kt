@@ -3,6 +3,7 @@ package com.ject.module.auth.usecase
 import com.ject.global.error.BusinessException
 import com.ject.global.error.CommonErrorCode
 import com.ject.module.auth.implement.AuthTokenCreator
+import com.ject.module.notification.usecase.RegisterPushTokenUseCase
 import com.ject.support.IntegrationTestSupport
 import com.nimbusds.jwt.SignedJWT
 import io.kotest.assertions.assertSoftly
@@ -27,6 +28,9 @@ class LogoutUseCaseTest : IntegrationTestSupport() {
     private lateinit var authTokenCreator: AuthTokenCreator
 
     @Autowired
+    private lateinit var registerPushTokenUseCase: RegisterPushTokenUseCase
+
+    @Autowired
     @Qualifier("memberJwtDecoder")
     private lateinit var memberJwtDecoder: JwtDecoder
 
@@ -36,6 +40,7 @@ class LogoutUseCaseTest : IntegrationTestSupport() {
         afterEach {
             memberIds.forEach { id ->
                 jdbc.update("DELETE FROM login_history WHERE member_id = ?", id)
+                jdbc.update("DELETE FROM push_device WHERE member_id = ?", id)
                 jdbc.update("DELETE FROM auth_session WHERE member_id = ?", id)
                 jdbc.update("DELETE FROM member WHERE id = ?", id)
             }
@@ -74,6 +79,22 @@ class LogoutUseCaseTest : IntegrationTestSupport() {
                 shouldThrow<JwtException> { memberJwtDecoder.decode(current.accessToken) }
                 shouldThrow<BusinessException> { refreshTokensUseCase.refresh(current.refreshToken) }
             }
+        }
+
+        test("로그아웃하면 그 세션의 푸시 토큰만 지우고 같은 회원의 다른 세션 토큰은 유지한다") {
+            // given
+            val memberId = createMember()
+            val current = authTokenCreator.createMemberTokens(memberId)
+            val other = authTokenCreator.createMemberTokens(memberId)
+            registerPushTokenUseCase.register(memberId, sessionId(current.accessToken), "ExponentPushToken[logout-current]")
+            registerPushTokenUseCase.register(memberId, sessionId(other.accessToken), "ExponentPushToken[logout-other]")
+
+            // when
+            logoutUseCase.logoutByRefreshToken(current.refreshToken)
+
+            // then
+            jdbc.queryForList("SELECT push_token FROM push_device WHERE member_id = ?", String::class.java, memberId) shouldBe
+                listOf("ExponentPushToken[logout-other]")
         }
 
         test("이미 종료된 세션은 Access Token과 Refresh Token 모두 401 COMMON_UNAUTHORIZED로 실패한다") {
