@@ -43,7 +43,7 @@ module/
 | `expense` | 지출을 담당합니다. |
 | `exchangerate` | 고시 기관의 기준 환율 조회와 저장, 참여자의 개인 환율 기록을 담당합니다. |
 | `settlement` | 정산을 담당합니다. |
-| `notification` | 기기의 푸시 토큰과 알림 발송을 담당합니다. |
+| `notification` | 기기의 푸시 토큰, 알림 설정과 알림 발송을 담당합니다. |
 
 각 영역은 자신의 Entity, UseCase와 Repository를 소유합니다. 업무 간 Repository 접근은 [업무 간 접근](#업무-간-접근)을 따릅니다. 패키지 분리는 별도 서버나 데이터베이스로 분리한다는 의미가 아닙니다.
 

@@ -75,3 +75,135 @@ paths:
                     code: COMMON_UNAUTHORIZED
                     message: 인증이 필요합니다.
                     errors: null
+  '/api/v1/me/notification-settings':
+    get:
+      tags:
+      - Notification
+      operationId: 'getNotificationSettings'
+      summary: 알림 설정 조회
+      description: |
+        알림 종류별 푸시 수신 여부를 조회합니다.
+
+        ### 처리 조건
+        가입을 마친 회원만 요청할 수 있습니다. 설정을 바꾼 적이 없으면 세 설정 모두 `true`입니다.
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: 알림 설정 조회 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/NotificationSettings'
+              examples:
+                default:
+                  summary: 설정을 바꾼 적이 없는 회원
+                  value:
+                    data:
+                      isSettlementPushEnabled: true
+                      isReceivedPushEnabled: true
+                      isExpensePushEnabled: true
+        '401':
+          $ref: '../common/components.yml#/responses/Unauthorized'
+    patch:
+      tags:
+      - Notification
+      operationId: 'updateNotificationSettings'
+      summary: 알림 설정 수정
+      description: |
+        알림 종류별 푸시 수신 여부를 바꿉니다.
+
+        ### 처리 조건
+        가입을 마친 회원만 요청할 수 있습니다. 보낸 필드만 바꾸고 생략한 필드는 유지합니다. 필드를 하나도 보내지 않으면 바꾸지 않고 현재 설정을 반환합니다.
+        설정은 계정에 저장하므로 로그인한 모든 기기에 같이 적용됩니다.
+
+        ### 사용 시 주의
+        설정은 푸시에만 적용합니다. 푸시를 꺼도 알림함에는 알림이 쌓입니다.
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                isSettlementPushEnabled:
+                  type: boolean
+                  description: 정산 요청과 정산 취소 알림의 푸시 수신 여부입니다.
+                isReceivedPushEnabled:
+                  type: boolean
+                  description: 받았어요 알림의 푸시 수신 여부입니다.
+                isExpensePushEnabled:
+                  type: boolean
+                  description: 지출 등록 알림의 푸시 수신 여부입니다.
+            examples:
+              turnOffExpense:
+                summary: 지출 등록 알림의 푸시만 끄기
+                value:
+                  isExpensePushEnabled: false
+      responses:
+        '200':
+          description: 알림 설정 수정 성공. 바뀐 뒤의 설정을 반환합니다.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/NotificationSettings'
+              examples:
+                turnOffExpense:
+                  summary: 지출 등록 알림의 푸시만 끈 결과
+                  value:
+                    data:
+                      isSettlementPushEnabled: true
+                      isReceivedPushEnabled: true
+                      isExpensePushEnabled: false
+        '400':
+          description: |
+            필드 값이 `null`이거나 불리언으로 읽을 수 없습니다.
+
+            **오류 코드:** `COMMON_INVALID_REQUEST`
+          content:
+            application/json:
+              schema:
+                $ref: '../common/components.yml#/schemas/ErrorResponse'
+              examples:
+                COMMON_INVALID_REQUEST:
+                  summary: 필드 값이 null
+                  value:
+                    code: COMMON_INVALID_REQUEST
+                    message: 요청이 올바르지 않습니다.
+                    errors: null
+        '401':
+          $ref: '../common/components.yml#/responses/Unauthorized'
+components:
+  schemas:
+    NotificationSettings:
+      type: object
+      required:
+      - isSettlementPushEnabled
+      - isReceivedPushEnabled
+      - isExpensePushEnabled
+      additionalProperties: false
+      properties:
+        isSettlementPushEnabled:
+          type: boolean
+          description: 정산 요청과 정산 취소 알림의 푸시 수신 여부입니다.
+        isReceivedPushEnabled:
+          type: boolean
+          description: 받았어요 알림의 푸시 수신 여부입니다.
+        isExpensePushEnabled:
+          type: boolean
+          description: 지출 등록 알림의 푸시 수신 여부입니다.
