@@ -75,6 +75,8 @@ class WithdrawMemberUseCase(
         val now = clock.instant()
         val withdrawal = memberRepository.withdrawIfActive(memberId, now) ?: throw BusinessException(CommonErrorCode.UNAUTHORIZED)
 
+        // 로그아웃과 푸시 토큰 등록처럼 세션 행을 먼저 잠근 뒤 푸시 토큰을 지워 교착 상태를 막습니다.
+        authSessionRepository.lockByMemberId(memberId)
         pushDeviceRepository.deleteByMemberId(memberId)
         authSessionRepository.deleteByMemberId(memberId)
         val tripMemberIds = tripRepository.findMemberTrips(memberId).map { it.tripMemberId }
