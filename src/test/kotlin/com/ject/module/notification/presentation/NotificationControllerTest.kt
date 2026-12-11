@@ -12,6 +12,10 @@ import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
+import java.sql.Timestamp
+import java.time.Duration
+import java.time.Instant
+import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -66,15 +70,18 @@ class NotificationControllerTest : IntegrationTestSupport() {
                             tripId,
                         ),
                     )
+                // 알림함은 실제 시각 기준 30일 안의 알림만 보여 주므로 받은 시각을 지금 기준으로 둡니다.
+                val createdAt = Instant.now().truncatedTo(ChronoUnit.SECONDS).minus(Duration.ofDays(1))
                 val notificationId =
                     checkNotNull(
                         jdbc.queryForObject(
                             "INSERT INTO notification (member_id, type, trip_id, settlement_id, created_at) " +
-                                "VALUES (?, 'SETTLEMENT_REQUESTED', ?, ?, '2026-12-10T09:00:00Z') RETURNING id",
+                                "VALUES (?, 'SETTLEMENT_REQUESTED', ?, ?, ?) RETURNING id",
                             Long::class.java,
                             memberId,
                             tripId,
                             settlementId,
+                            Timestamp.from(createdAt),
                         ),
                     )
                 val accessToken = authTokenCreator.createMemberTokens(memberId).accessToken
@@ -97,7 +104,7 @@ class NotificationControllerTest : IntegrationTestSupport() {
                                         "settlementId" to settlementId.toString(),
                                         "expenseId" to null,
                                         "isTripAvailable" to true,
-                                        "createdAt" to "2026-12-10T09:00:00Z",
+                                        "createdAt" to createdAt.toString(),
                                     ),
                                 ),
                             "page" to mapOf("page" to 0, "size" to 20, "totalElements" to 1, "hasNext" to false),
