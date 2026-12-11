@@ -9,6 +9,7 @@ import com.ject.module.expense.domain.CreateExpenseCommand
 import com.ject.module.expense.domain.Expense
 import com.ject.module.expense.domain.ExpenseCalculation
 import com.ject.module.expense.domain.ExpenseCurrency
+import com.ject.module.expense.domain.ExpenseDraftRepository
 import com.ject.module.expense.domain.ExpenseIdempotencyKeyDuplicatedException
 import com.ject.module.expense.domain.ExpenseItem
 import com.ject.module.expense.domain.ExpenseItemMember
@@ -25,6 +26,7 @@ import java.util.UUID
 @Component
 class ExpenseCreator(
     private val expenseRepository: ExpenseRepository,
+    private val expenseDraftRepository: ExpenseDraftRepository,
     private val tripRepository: TripRepository,
     private val manualExchangeRateRepository: ManualExchangeRateRepository,
     private val clock: Clock,
@@ -36,6 +38,10 @@ class ExpenseCreator(
      * - 직접 입력한 환율의 개인 환율 자동 저장은 [autoSaveManualExchangeRate]를 따르며 지출과 같은 트랜잭션에서 저장합니다.
      * - 같은 고유키의 지출이 이미 있으면 [ExpenseIdempotencyKeyDuplicatedException]으로 롤백합니다. 기존 지출 조회는 호출하는 쪽이 이 트랜잭션 밖에서 합니다.
      * - 저장 전에 여행 행을 잠가 여행 삭제와 순서를 맞춥니다. 그 사이 여행이 삭제됐으면 404입니다.
+     * - [expenseDraftId]가 있으면 [createdByTripMemberId]가 이 여행에 저장한 그 지출 임시저장본을 같은 트랜잭션에서 지웁니다.
+     *   지울 지출 임시저장본이 없거나 다른 참여자의 지출 임시저장본이면 지우지 않고 지출 저장을 계속합니다. 지출 저장이 롤백되면 지출 임시저장본도 남습니다.
+     * - 지출 임시저장본은 지출 행을 넣기 전에 지웁니다. 지출 행을 넣으면 외래 키 검사가 기록자의 참여 정보 행을 커밋까지 공유 잠금으로 쥐므로,
+     *   그 뒤에 지출 임시저장본 잠금을 기다리면 지출 임시저장본을 먼저 잠그고 참여 정보를 바꾸는 같은 회원의 탈퇴와 서로 기다리는 교착이 납니다.
      */
     @Transactional
     fun create(
@@ -44,8 +50,13 @@ class ExpenseCreator(
         idempotencyKey: UUID,
         command: CreateExpenseCommand,
         calculation: ExpenseCalculation,
+        expenseDraftId: Long?,
     ): Long {
         tripRepository.findTripForUpdate(tripId) ?: throw BusinessException(CommonErrorCode.NOT_FOUND)
+        if (expenseDraftId != null) {
+            // 다른 기기에서 먼저 지운 지출 임시저장본 때문에 지출 저장을 막지 않도록 지운 건수는 확인하지 않습니다.
+            expenseDraftRepository.deleteMyDraft(expenseDraftId, tripId, createdByTripMemberId)
+        }
         val expenseId =
             expenseRepository.saveExpense(
                 Expense(

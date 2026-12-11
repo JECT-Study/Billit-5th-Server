@@ -7,6 +7,10 @@ import com.ject.module.auth.domain.AppleRefreshTokenRepository
 import com.ject.module.auth.domain.AuthErrorCode
 import com.ject.module.auth.implement.AuthTokenCreator
 import com.ject.module.auth.usecase.port.AppleAuthorizationPort
+import com.ject.module.expense.domain.ExpenseDraftRepository
+import com.ject.module.expense.domain.SaveExpenseDraftCommand
+import com.ject.module.expense.domain.SplitType
+import com.ject.module.expense.usecase.CreateExpenseDraftUseCase
 import com.ject.module.member.domain.WithdrawalReasonType
 import com.ject.module.settlement.domain.SettlementStatus
 import com.ject.module.settlement.usecase.GetSettlementDetailUseCase
@@ -21,6 +25,7 @@ import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
+import org.mockito.ArgumentMatchers.anyCollection
 import org.mockito.ArgumentMatchers.anyLong
 import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.doThrow
@@ -33,6 +38,9 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean
 import java.sql.Timestamp
 import java.time.Instant
 import java.util.UUID
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
     @Autowired
@@ -57,6 +65,9 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
     private lateinit var getTripDetailUseCase: GetTripDetailUseCase
 
     @Autowired
+    private lateinit var createExpenseDraftUseCase: CreateExpenseDraftUseCase
+
+    @Autowired
     private lateinit var listMySettlementsUseCase: ListMySettlementsUseCase
 
     @MockitoBean
@@ -64,6 +75,9 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
 
     @MockitoSpyBean
     private lateinit var tripRepository: TripRepository
+
+    @MockitoSpyBean
+    private lateinit var expenseDraftRepository: ExpenseDraftRepository
 
     private val memberIds = mutableListOf<Long>()
     private val tripIds = mutableListOf<Long>()
@@ -88,6 +102,7 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
                 jdbc.update("DELETE FROM expense WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM settlement WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM manual_exchange_rate WHERE trip_id = ?", id)
+                jdbc.update("DELETE FROM expense_draft WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM trip_member WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM trip WHERE id = ?", id)
             }
@@ -309,6 +324,92 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
                     ).items
                     .map { it.summary.settlementId to it.summary.status } shouldBe
                     listOf(inProgress to SettlementStatus.IN_PROGRESS)
+            }
+        }
+
+        test("탈퇴하면 회원이 여러 여행에 저장한 지출 임시저장본을 모두 지우고 다른 참여자의 지출 임시저장본은 남긴다") {
+            // given
+            val memberId = createMember("GOOGLE")
+            val adminMemberId = createMember("GOOGLE")
+            val tripId = createTrip()
+            val otherTripId = createTrip()
+            addTripMember(tripId, adminMemberId, "민지", "ADMIN", "MEMBER")
+            addTripMember(tripId, memberId, "지훈", "MEMBER", "MEMBER")
+            addTripMember(otherTripId, adminMemberId, "민지", "ADMIN", "MEMBER")
+            addTripMember(otherTripId, memberId, "지훈", "MEMBER", "MEMBER")
+            createExpenseDraftUseCase.create(memberId, tripId, UUID.randomUUID(), draft())
+            createExpenseDraftUseCase.create(memberId, otherTripId, UUID.randomUUID(), draft())
+            val adminDraftId = createExpenseDraftUseCase.create(adminMemberId, tripId, UUID.randomUUID(), draft()).expenseDraftId
+
+            // when
+            withdrawMemberUseCase.withdraw(memberId, emptySet(), null)
+
+            // then
+            jdbc.queryForList(
+                "SELECT id FROM expense_draft WHERE trip_id IN (?, ?)",
+                Long::class.java,
+                tripId,
+                otherTripId,
+            ) shouldBe listOf(adminDraftId)
+        }
+
+        test("관리자가 탈퇴하면 그 관리자의 여행에 다른 참여자가 저장한 지출 임시저장본도 지운다") {
+            // given
+            val adminMemberId = createMember("GOOGLE")
+            val memberId = createMember("GOOGLE")
+            val tripId = createTrip()
+            addTripMember(tripId, adminMemberId, "민지", "ADMIN", "MEMBER")
+            addTripMember(tripId, memberId, "지훈", "MEMBER", "MEMBER")
+            createExpenseDraftUseCase.create(memberId, tripId, UUID.randomUUID(), draft())
+
+            // when
+            withdrawMemberUseCase.withdraw(adminMemberId, emptySet(), null)
+
+            // then
+            count("SELECT count(*) FROM expense_draft WHERE trip_id = ?", tripId) shouldBe 0
+        }
+
+        test("서로의 여행에 지출 임시저장본을 저장한 두 관리자가 동시에 탈퇴해도 교착 없이 둘 다 탈퇴하고 두 여행의 지출 임시저장본을 모두 지운다") {
+            // given
+            val firstAdminId = createMember("GOOGLE")
+            val secondAdminId = createMember("GOOGLE")
+            val firstTripId = createTrip()
+            val secondTripId = createTrip()
+            addTripMember(firstTripId, firstAdminId, "민지", "ADMIN", "MEMBER")
+            addTripMember(firstTripId, secondAdminId, "지훈", "MEMBER", "MEMBER")
+            addTripMember(secondTripId, secondAdminId, "지훈", "ADMIN", "MEMBER")
+            addTripMember(secondTripId, firstAdminId, "민지", "MEMBER", "MEMBER")
+            createExpenseDraftUseCase.create(secondAdminId, firstTripId, UUID.randomUUID(), draft())
+            createExpenseDraftUseCase.create(firstAdminId, secondTripId, UUID.randomUUID(), draft())
+            // 두 탈퇴가 모두 지출 임시저장본을 지우기 직전에 만나게 합니다.
+            val barrier = CyclicBarrier(2)
+            doAnswer { invocation ->
+                barrier.await(10, TimeUnit.SECONDS)
+                invocation.callRealMethod()
+            }.`when`(expenseDraftRepository).deleteWithdrawnMemberDrafts(anyLong(), anyCollection())
+            val executor = Executors.newFixedThreadPool(2)
+
+            // when
+            val results =
+                try {
+                    listOf(firstAdminId, secondAdminId)
+                        .map { memberId -> executor.submit { withdrawMemberUseCase.withdraw(memberId, emptySet(), null) } }
+                        .map { runCatching { it.get(30, TimeUnit.SECONDS) } }
+                } finally {
+                    executor.shutdownNow()
+                }
+
+            // then
+            assertSoftly {
+                results.map {
+                    it
+                        .exceptionOrNull()
+                        ?.cause
+                        ?.javaClass
+                        ?.simpleName
+                } shouldBe listOf(null, null)
+                count("SELECT count(*) FROM expense_draft WHERE trip_id = ?", firstTripId) shouldBe 0
+                count("SELECT count(*) FROM expense_draft WHERE trip_id = ?", secondTripId) shouldBe 0
             }
         }
 
@@ -647,6 +748,24 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
         sql: String,
         id: Long,
     ): Long = checkNotNull(jdbc.queryForObject(sql, Long::class.java, id))
+
+    private fun draft(): SaveExpenseDraftCommand =
+        SaveExpenseDraftCommand(
+            name = "식사",
+            splitType = SplitType.EQUAL,
+            currency = null,
+            paidDate = null,
+            paymentMethod = null,
+            payerTripMemberId = null,
+            amount = null,
+            discountAmount = null,
+            exchangeRate = null,
+            exchangeRateSource = null,
+            exchangeRateProvider = null,
+            exchangeRateBaseDate = null,
+            tripMemberIds = emptyList(),
+            items = emptyList(),
+        )
 
     /** 이 테스트에서 새로 저장한 탈퇴 사유입니다. ID가 무작위라 테스트 전에 있던 ID를 빼서 찾습니다. */
     private fun newWithdrawalReasons(): List<Map<String, Any?>> =

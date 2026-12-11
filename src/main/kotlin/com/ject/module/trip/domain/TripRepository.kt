@@ -66,6 +66,17 @@ interface TripRepository {
         memberId: Long,
     ): TripMember?
 
+    /**
+     * [findTripMember]와 같은 참여 정보를 조회하면서 그 행에 쓰기 잠금을 겁니다.
+     *
+     * 같은 회원의 탈퇴가 참여 정보를 먼저 바꾸면 커밋을 기다린 뒤 바뀐 상태를 읽으므로, 읽은 상태로 저장해 탈퇴를 덮어쓰지 않습니다.
+     * 트랜잭션: 호출하는 쪽의 트랜잭션이 필요하며, 잠금은 그 트랜잭션이 끝날 때 풀립니다. 같은 트랜잭션에서 이 참여 정보를 먼저 읽지 않아야 새 값을 읽습니다.
+     */
+    fun findTripMemberForUpdate(
+        tripId: Long,
+        memberId: Long,
+    ): TripMember?
+
     /** 여행에 등록된 로그인 참여자(`MEMBER`)와 비로그인 참여자(`GUEST`)의 수입니다. 나간 회원과 탈퇴 회원은 세지 않습니다. */
     fun countTripMembers(tripId: Long): Int
 
@@ -98,6 +109,15 @@ interface TripRepository {
 
     /** 삭제되지 않은 여행의 확정 상태입니다. 없거나 삭제된 여행이면 `null`입니다. 다른 업무가 여행을 확인할 때 씁니다. */
     fun findTripStatus(tripId: Long): TripStatus?
+
+    /**
+     * [findTripStatus]와 같은 여행의 확정 상태를 조회하면서 여행 행에 공유 잠금(`SELECT ... FOR SHARE`)을 겁니다. 없거나 삭제된 여행이면 `null`입니다.
+     *
+     * 다른 업무가 여행에 속한 기록을 만드는 동안 같은 여행의 나가기, 삭제와 관리자 탈퇴가 여행 행을 바꾸지 못하게 합니다.
+     * 공유 잠금끼리는 서로 기다리지 않으므로 같은 여행의 기록 생성은 차례를 기다리지 않습니다. 여행 행을 바꾸는 요청이 먼저 잠갔으면 그 요청이 끝난 뒤의 값을 읽습니다.
+     * 트랜잭션: 호출하는 쪽의 트랜잭션이 필요하며, 잠금은 그 트랜잭션이 끝날 때 풀립니다.
+     */
+    fun findTripStatusForShare(tripId: Long): TripStatus?
 
     /** 삭제되지 않은 여행의 이름입니다. 없거나 삭제된 여행이면 `null`입니다. 다른 업무가 여행 이름을 보여 줄 때 씁니다. */
     fun findTripName(tripId: Long): String?
