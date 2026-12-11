@@ -50,6 +50,30 @@ interface AuthSessionJpaRepository : JpaRepository<AuthSession, UUID> {
         @Param("revokedAt") revokedAt: Instant,
     ): Int
 
+    @Query(
+        nativeQuery = true,
+        value = """
+        SELECT 1
+        FROM auth_session s
+        WHERE s.id = :id
+          AND s.member_id = :memberId
+          AND s.revoked_at IS NULL
+        FOR NO KEY UPDATE
+        """,
+    )
+    fun lockIfActive(
+        @Param("id") id: UUID,
+        @Param("memberId") memberId: Long,
+    ): Int?
+
+    @Query(
+        nativeQuery = true,
+        value = "SELECT CAST(s.id AS VARCHAR) FROM auth_session s WHERE s.member_id = :memberId ORDER BY s.id FOR UPDATE",
+    )
+    fun lockByMemberId(
+        @Param("memberId") memberId: Long,
+    ): List<String>
+
     @Modifying
     @Query("DELETE FROM AuthSession s WHERE s.memberId = :memberId")
     fun deleteByMemberId(

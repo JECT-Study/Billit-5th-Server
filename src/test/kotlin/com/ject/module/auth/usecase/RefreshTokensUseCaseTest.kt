@@ -9,6 +9,7 @@ import com.ject.module.auth.implement.AuthTokenCreator
 import com.ject.module.auth.implement.LoginHistoryCreator
 import com.ject.module.auth.implement.RefreshTokenHasher
 import com.ject.module.auth.implement.RefreshTokenReader
+import com.ject.module.notification.domain.PushDeviceRepository
 import com.ject.support.IntegrationTestSupport
 import com.nimbusds.jwt.SignedJWT
 import io.kotest.assertions.assertSoftly
@@ -59,6 +60,9 @@ class RefreshTokensUseCaseTest : IntegrationTestSupport() {
     private lateinit var transactionTemplate: TransactionTemplate
 
     @Autowired
+    private lateinit var pushDeviceRepository: PushDeviceRepository
+
+    @Autowired
     @Qualifier("memberJwtDecoder")
     private lateinit var memberJwtDecoder: JwtDecoder
 
@@ -78,6 +82,7 @@ class RefreshTokensUseCaseTest : IntegrationTestSupport() {
             authTokenCreator,
             refreshTokenRetryPolicy,
             loginHistoryCreator,
+            pushDeviceRepository,
             transactionTemplate,
             clock,
         )
@@ -88,6 +93,7 @@ class RefreshTokensUseCaseTest : IntegrationTestSupport() {
         afterEach {
             memberIds.forEach { id ->
                 jdbc.update("DELETE FROM login_history WHERE member_id = ?", id)
+                jdbc.update("DELETE FROM push_device WHERE member_id = ?", id)
                 jdbc.update("DELETE FROM auth_session WHERE member_id = ?", id)
                 jdbc.update("DELETE FROM member WHERE id = ?", id)
             }
@@ -194,12 +200,18 @@ class RefreshTokensUseCaseTest : IntegrationTestSupport() {
             ) shouldBe 1
         }
 
-        test("유예 시간이 지난 직전 Refresh Token이 다시 오면 401로 거절하고 세션을 종료해 최신 토큰도 쓸 수 없게 한다") {
+        test("유예 시간이 지난 직전 Refresh Token이 다시 오면 401로 거절하고 세션을 종료해 최신 토큰도 쓸 수 없게 하며 그 세션의 푸시 토큰을 지운다") {
             // given
             val memberId = createMember()
             val issued = authTokenCreator.createMemberTokens(memberId)
             val latest = refreshTokensUseCase.refresh(issued.refreshToken)
             moveRotatedAt(sessionId(issued.refreshToken), Duration.ofSeconds(31))
+            jdbc.update(
+                "INSERT INTO push_device (auth_session_id, member_id, push_token, created_at, updated_at) " +
+                    "VALUES (?, ?, 'ExponentPushToken[reused]', now(), now())",
+                sessionId(issued.refreshToken),
+                memberId,
+            )
 
             // when
             val reuseFailure = shouldThrow<BusinessException> { refreshTokensUseCase.refresh(issued.refreshToken) }
@@ -211,6 +223,7 @@ class RefreshTokensUseCaseTest : IntegrationTestSupport() {
                 latestFailure.errorCode shouldBe AuthErrorCode.REFRESH_TOKEN_INVALID
                 findSession(sessionId(issued.refreshToken))["revoked_at"].shouldNotBeNull()
                 shouldThrow<JwtException> { memberJwtDecoder.decode(latest.accessToken) }
+                jdbc.queryForObject("SELECT count(*) FROM push_device WHERE member_id = ?", Int::class.java, memberId) shouldBe 0
             }
         }
 
