@@ -28,10 +28,25 @@ interface PushDeviceRepository {
     fun deleteByAuthSessionId(authSessionId: UUID)
 
     /**
-     * 회원의 모든 기기 토큰을 지웁니다. 회원 탈퇴에서 로그인 세션을 지우기 전에 호출합니다. DB 오류는 그대로 던집니다.
+     * 회원의 모든 기기 토큰과, 그 토큰으로 보내 영수증을 기다리는 티켓을 지웁니다. 회원 탈퇴에서 로그인 세션을 지우기 전에 호출합니다.
+     * DB 오류는 그대로 던집니다.
      *
      * - 호출 전 검증: 회원 행을 먼저 잠가, 탈퇴 중에 새 토큰이 등록되지 않게 합니다.
      * - 트랜잭션: 호출하는 UseCase의 트랜잭션에 참여합니다.
      */
     fun deleteByMemberId(memberId: Long)
+
+    /** 회원들이 등록한 토큰을 모두 반환합니다. 세션이 종료됐거나 만료됐는지는 보지 않습니다. */
+    fun findByMemberIds(memberIds: Collection<Long>): List<PushDeviceToken>
+
+    /**
+     * Expo가 더는 쓸 수 없다고 응답한 [pushToken]을 지웁니다. [sentAt] 뒤에 다른 세션으로 옮겨 온 토큰은 새로 등록된 토큰이므로 지우지 않습니다.
+     * 토큰이 없으면 아무것도 하지 않습니다. DB 오류는 그대로 던집니다.
+     *
+     * - 트랜잭션: 호출하는 쪽의 트랜잭션이 필요합니다.
+     */
+    fun deleteUnregistered(
+        pushToken: String,
+        sentAt: Instant,
+    )
 }

@@ -2,7 +2,7 @@
 
 ## Description
 
-기기별 푸시 토큰, 알림 설정과 알림함
+기기별 푸시 토큰, 알림 설정, 알림함과 푸시 영수증 확인
 
 ## Tables
 
@@ -15,6 +15,7 @@
 | [public.push_device](public.push_device.md)                   | 6       |         | BASE TABLE |
 | [public.notification_setting](public.notification_setting.md) | 5       |         | BASE TABLE |
 | [public.notification](public.notification.md)                 | 8       |         | BASE TABLE |
+| [public.push_ticket](public.push_ticket.md)                   | 3       |         | BASE TABLE |
 
 ### 다른 업무
 
@@ -174,6 +175,11 @@ erDiagram
   bigint actor_trip_member_id ""
   bigint settlement_id ""
   bigint expense_id ""
+  timestamp_with_time_zone created_at ""
+}
+"public.push_ticket" {
+  varchar_64_ id ""
+  varchar_255_ push_token ""
   timestamp_with_time_zone created_at ""
 }
 ```
