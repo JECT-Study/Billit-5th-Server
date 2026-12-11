@@ -409,6 +409,24 @@ class MemberControllerTest : IntegrationTestSupport() {
             }
         }
 
+        context("GET /api/v1/me/withdrawal-preview") {
+            test("가입을 마친 회원의 Access Token이면 200과 미완료 송금 관계가 있는 여행, 직접 만든 여행 목록을 반환한다") {
+                // given
+                val memberId = createMember("ACTIVE", nickname = "여행하는고래")
+                val accessToken = authTokenCreator.createMemberTokens(memberId).accessToken
+
+                // when
+                val response = get(WITHDRAWAL_PREVIEW_PATH, accessToken)
+
+                // then
+                assertSoftly {
+                    response.statusCode() shouldBe 200
+                    body(response) shouldBe
+                        mapOf("data" to mapOf("incompleteTrips" to emptyList<Any>(), "affectedCreatedTripIds" to emptyList<Any>()))
+                }
+            }
+        }
+
         context("POST /api/v1/me/withdrawal") {
             test("가입을 마친 회원이 탈퇴하면 204를 반환하고 같은 Access Token의 이후 요청은 401 COMMON_UNAUTHORIZED로 거절한다") {
                 // given
@@ -601,6 +619,7 @@ class MemberControllerTest : IntegrationTestSupport() {
     companion object {
         private const val REGISTRATION_PATH = "/api/v1/me/registration"
         private const val MY_PROFILE_PATH = "/api/v1/me"
+        private const val WITHDRAWAL_PREVIEW_PATH = "/api/v1/me/withdrawal-preview"
         private const val WITHDRAWAL_PATH = "/api/v1/me/withdrawal"
         private const val PROFILE_IMAGE_PATH = "/api/v1/me/profile-image"
         private val JPEG = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte()) + ByteArray(16)

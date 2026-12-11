@@ -121,6 +121,12 @@ interface SettlementRepository {
     fun findUnreceivedReceiverIds(settlementId: Long): List<Long>
 
     /**
+     * [tripMemberIds]가 송금인이나 수령인이고 수령을 확인하지 않은 송금 관계의 건수를 여행별로 셉니다.
+     * 삭제되지 않은 `IN_PROGRESS` 정산만 세고 건수가 0인 여행은 반환하지 않습니다. [tripMemberIds]가 빈 목록이면 조회하지 않습니다.
+     */
+    fun countIncompleteTransfers(tripMemberIds: Collection<Long>): List<IncompleteTransferCountResult>
+
+    /**
      * 정산중(`IN_PROGRESS`)인 정산을 `COMPLETED`로 바꾸고 수정 시각을 [now]로 기록합니다.
      *
      * 호출하는 쪽이 같은 트랜잭션에서 [findSettlementForUpdate]로 행을 잠그고 확인할 수 있는 송금이 모두 확인됐는지 판단한 뒤에만 부릅니다.
