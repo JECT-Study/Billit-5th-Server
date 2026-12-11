@@ -104,6 +104,7 @@ class NotificationControllerTest : IntegrationTestSupport() {
                                         "settlementId" to settlementId.toString(),
                                         "expenseId" to null,
                                         "isTripAvailable" to true,
+                                        "isRead" to false,
                                         "createdAt" to createdAt.toString(),
                                     ),
                                 ),
@@ -137,7 +138,140 @@ class NotificationControllerTest : IntegrationTestSupport() {
                 }
             }
         }
+
+        context("읽음과 안 읽은 알림 개수") {
+            test("알림 하나를 읽으면 그 알림만 읽음이 되고 안 읽은 개수가 줄며, 다시 읽어도 읽은 시각은 그대로다") {
+                // given
+                val inbox = createInbox()
+                val accessToken = authTokenCreator.createMemberTokens(inbox.memberId).accessToken
+
+                // when
+                val first = post("/${inbox.notificationIds[0]}/read", accessToken)
+                val readAt = readAt(inbox.notificationIds[0])
+                val again = post("/${inbox.notificationIds[0]}/read", accessToken)
+
+                // then
+                assertSoftly {
+                    first.statusCode() shouldBe 204
+                    again.statusCode() shouldBe 204
+                    readAt(inbox.notificationIds[0]) shouldBe readAt
+                    readAt(inbox.notificationIds[1]) shouldBe null
+                    body(get("/unread-count", accessToken)) shouldBe mapOf("data" to mapOf("unreadCount" to 1))
+                    (body(get("", accessToken))["data"] as List<*>).map { (it as Map<*, *>)["isRead"] } shouldBe listOf(false, true)
+                }
+            }
+
+            test("다른 회원의 알림, 없는 알림과 30일이 지난 알림을 읽으려 하면 404 COMMON_NOT_FOUND를 받고 알림은 바뀌지 않는다") {
+                // given
+                val inbox = createInbox()
+                val otherAccessToken = authTokenCreator.createMemberTokens(createMember()).accessToken
+                val myAccessToken = authTokenCreator.createMemberTokens(inbox.memberId).accessToken
+                jdbc.update("UPDATE notification SET created_at = now() - INTERVAL '31 days' WHERE id = ?", inbox.notificationIds[1])
+
+                // when
+                val others = post("/${inbox.notificationIds[0]}/read", otherAccessToken)
+                val missing = post("/999999999/read", myAccessToken)
+                val expired = post("/${inbox.notificationIds[1]}/read", myAccessToken)
+
+                // then
+                assertSoftly {
+                    listOf(others, missing, expired).map { it.statusCode() } shouldBe listOf(404, 404, 404)
+                    body(others)["code"] shouldBe "COMMON_NOT_FOUND"
+                    readAt(inbox.notificationIds[0]) shouldBe null
+                    readAt(inbox.notificationIds[1]) shouldBe null
+                    // 30일이 지난 알림은 개수에서도 뺍니다.
+                    body(get("/unread-count", myAccessToken)) shouldBe mapOf("data" to mapOf("unreadCount" to 1))
+                }
+            }
+
+            test("모두 읽음은 그때까지 받은 본인의 30일 안 알림만 읽음으로 바꾸고, 그 뒤에 받은 알림은 읽지 않은 알림으로 남는다") {
+                // given
+                val inbox = createInbox()
+                val other = createInbox()
+                val expired = insertNotification(inbox.memberId, inbox.tripId, inbox.settlementId, Duration.ofDays(31))
+                val accessToken = authTokenCreator.createMemberTokens(inbox.memberId).accessToken
+
+                // when
+                val response = post("/read", accessToken)
+                val later = insertNotification(inbox.memberId, inbox.tripId, inbox.settlementId, Duration.ZERO)
+
+                // then
+                assertSoftly {
+                    response.statusCode() shouldBe 204
+                    inbox.notificationIds.map { readAt(it) != null } shouldBe listOf(true, true)
+                    readAt(later) shouldBe null
+                    readAt(expired) shouldBe null
+                    other.notificationIds.map { readAt(it) } shouldBe listOf(null, null)
+                    body(get("/unread-count", accessToken)) shouldBe mapOf("data" to mapOf("unreadCount" to 1))
+                }
+            }
+        }
     }
+
+    /** 회원 한 명과 그 회원이 받은 정산 요청 알림 두 건입니다. [Inbox.notificationIds]는 받은 순서입니다. */
+    private fun createInbox(): Inbox {
+        val memberId = createMember()
+        val tripId = createTrip()
+        jdbc.update(
+            "INSERT INTO trip_member (trip_id, member_id, trip_nickname, role, status, created_at, updated_at) " +
+                "VALUES (?, ?, '민지', 'MEMBER', 'MEMBER', now(), now())",
+            tripId,
+            memberId,
+        )
+        val settlementId =
+            checkNotNull(
+                jdbc.queryForObject(
+                    "INSERT INTO settlement (trip_id, settlement_method, status, created_at, updated_at) " +
+                        "VALUES (?, 'SINGLE_CURRENCY', 'IN_PROGRESS', now(), now()) RETURNING id",
+                    Long::class.java,
+                    tripId,
+                ),
+            )
+        val first = insertNotification(memberId, tripId, settlementId, Duration.ofDays(2))
+        val second = insertNotification(memberId, tripId, settlementId, Duration.ofDays(1))
+        return Inbox(memberId, tripId, settlementId, listOf(first, second))
+    }
+
+    private fun insertNotification(
+        memberId: Long,
+        tripId: Long,
+        settlementId: Long,
+        receivedAgo: Duration,
+    ): Long =
+        checkNotNull(
+            jdbc.queryForObject(
+                "INSERT INTO notification (member_id, type, trip_id, settlement_id, created_at) " +
+                    "VALUES (?, 'SETTLEMENT_REQUESTED', ?, ?, ?) RETURNING id",
+                Long::class.java,
+                memberId,
+                tripId,
+                settlementId,
+                Timestamp.from(Instant.now().minus(receivedAgo)),
+            ),
+        )
+
+    private fun readAt(notificationId: Long): Any? =
+        jdbc.queryForObject("SELECT read_at FROM notification WHERE id = ?", Any::class.java, notificationId)
+
+    private fun post(
+        path: String,
+        accessToken: String,
+    ): HttpResponse<String> =
+        httpClient.send(
+            HttpRequest
+                .newBuilder(URI.create("http://localhost:${environment.getRequiredProperty("local.server.port")}$NOTIFICATIONS_PATH$path"))
+                .header("Authorization", "Bearer $accessToken")
+                .POST(HttpRequest.BodyPublishers.noBody())
+                .build(),
+            HttpResponse.BodyHandlers.ofString(),
+        )
+
+    private data class Inbox(
+        val memberId: Long,
+        val tripId: Long,
+        val settlementId: Long,
+        val notificationIds: List<Long>,
+    )
 
     private fun createMember(): Long {
         val id =

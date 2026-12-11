@@ -26,6 +26,26 @@ class NotificationRepositoryAdapter(
         since: Instant,
     ): Long = notificationJpaRepository.countReceived(memberId, since)
 
+    override fun countUnread(
+        memberId: Long,
+        since: Instant,
+    ): Long = notificationJpaRepository.countUnread(memberId, since)
+
+    override fun markRead(
+        notificationId: Long,
+        memberId: Long,
+        since: Instant,
+        readAt: Instant,
+    ): Boolean = notificationJpaRepository.markRead(notificationId, memberId, since, readAt) == 1
+
+    override fun markAllRead(
+        memberId: Long,
+        since: Instant,
+        readAt: Instant,
+    ) {
+        notificationJpaRepository.markAllRead(memberId, since, readAt)
+    }
+
     override fun deleteCreatedBefore(cutoff: Instant): Int = notificationJpaRepository.deleteCreatedBefore(cutoff)
 
     override fun deleteByMemberId(memberId: Long) {

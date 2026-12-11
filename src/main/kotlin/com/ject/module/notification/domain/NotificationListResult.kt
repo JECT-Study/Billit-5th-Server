@@ -16,6 +16,7 @@ data class NotificationListResult(
         val settlementId: Long?,
         val expenseId: Long?,
         val isTripAvailable: Boolean,
+        val isRead: Boolean,
         val createdAt: Instant,
     )
 }

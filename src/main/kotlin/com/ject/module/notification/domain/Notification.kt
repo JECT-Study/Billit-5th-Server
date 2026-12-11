@@ -45,6 +45,11 @@ class Notification(
     var id: Long? = null
         protected set
 
+    /** 회원이 알림을 읽은 시각입니다. `null`이면 읽지 않은 알림입니다. 읽음 처리는 [NotificationRepository]가 조건부 UPDATE로 합니다. */
+    @field:Column(name = "read_at", nullable = true)
+    var readAt: Instant? = null
+        protected set
+
     companion object {
         /** 알림함에 알림을 남기는 기간입니다. 지나면 조회에서 빼고 삭제 배치가 지웁니다. */
         val RETENTION: Duration = Duration.ofDays(30)

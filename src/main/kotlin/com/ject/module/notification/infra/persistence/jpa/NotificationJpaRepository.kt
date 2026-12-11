@@ -32,6 +32,43 @@ interface NotificationJpaRepository : JpaRepository<Notification, Long> {
         @Param("since") since: Instant,
     ): Long
 
+    @Query(
+        "SELECT count(n) FROM Notification n WHERE n.memberId = :memberId AND n.createdAt >= :since AND n.readAt IS NULL",
+    )
+    fun countUnread(
+        @Param("memberId") memberId: Long,
+        @Param("since") since: Instant,
+    ): Long
+
+    /** 이미 읽은 알림도 바꾼 행으로 세도록, 읽은 시각은 비어 있을 때만 채웁니다. */
+    @Modifying
+    @Query(
+        nativeQuery = true,
+        value = """
+        UPDATE notification
+        SET read_at = COALESCE(read_at, :readAt)
+        WHERE id = :notificationId
+          AND member_id = :memberId
+          AND created_at >= :since
+        """,
+    )
+    fun markRead(
+        @Param("notificationId") notificationId: Long,
+        @Param("memberId") memberId: Long,
+        @Param("since") since: Instant,
+        @Param("readAt") readAt: Instant,
+    ): Int
+
+    @Modifying
+    @Query(
+        "UPDATE Notification n SET n.readAt = :readAt WHERE n.memberId = :memberId AND n.createdAt >= :since AND n.readAt IS NULL",
+    )
+    fun markAllRead(
+        @Param("memberId") memberId: Long,
+        @Param("since") since: Instant,
+        @Param("readAt") readAt: Instant,
+    ): Int
+
     @Modifying
     @Query("DELETE FROM Notification n WHERE n.createdAt < :cutoff")
     fun deleteCreatedBefore(

@@ -38,7 +38,7 @@
 | [public.settlement_expense_share](public.settlement_expense_share.md)                     | 5       |         | BASE TABLE |
 | [public.push_device](public.push_device.md)                                               | 6       |         | BASE TABLE |
 | [public.notification_setting](public.notification_setting.md)                             | 5       |         | BASE TABLE |
-| [public.notification](public.notification.md)                                             | 8       |         | BASE TABLE |
+| [public.notification](public.notification.md)                                             | 9       |         | BASE TABLE |
 | [public.push_ticket](public.push_ticket.md)                                               | 3       |         | BASE TABLE |
 
 ## Enums
@@ -366,6 +366,7 @@ erDiagram
   bigint settlement_id FK ""
   bigint expense_id FK ""
   timestamp_with_time_zone created_at ""
+  timestamp_with_time_zone read_at ""
 }
 "public.push_ticket" {
   varchar_64_ id ""
