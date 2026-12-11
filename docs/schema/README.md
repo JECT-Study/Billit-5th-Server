@@ -10,7 +10,7 @@
 | [지출](viewpoint-3.md) | 지출, 지출 항목과 참여자별 부담 금액           |
 | [환율](viewpoint-4.md) | 수동 환율과 기준 환율 수집                     |
 | [정산](viewpoint-5.md) | 정산, 정산 대상 지출의 스냅숏과 송금 관계      |
-| [알림](viewpoint-6.md) | 기기별 푸시 토큰                               |
+| [알림](viewpoint-6.md) | 기기별 푸시 토큰과 알림 설정                   |
 
 ## Tables
 
@@ -37,6 +37,7 @@
 | [public.reference_exchange_rate_collection](public.reference_exchange_rate_collection.md) | 6       |         | BASE TABLE |
 | [public.settlement_expense_share](public.settlement_expense_share.md)                     | 5       |         | BASE TABLE |
 | [public.push_device](public.push_device.md)                                               | 6       |         | BASE TABLE |
+| [public.notification_setting](public.notification_setting.md)                             | 5       |         | BASE TABLE |
 
 ## Enums
 
@@ -100,6 +101,7 @@ erDiagram
 "public.settlement_expense_share" }o--|| "public.settlement_expense" : "FOREIGN KEY (settlement_expense_id) REFERENCES settlement_expense(id)"
 "public.push_device" }o--|| "public.member" : "FOREIGN KEY (member_id) REFERENCES member(id)"
 "public.push_device" |o--|| "public.auth_session" : "FOREIGN KEY (auth_session_id) REFERENCES auth_session(id)"
+"public.notification_setting" |o--|| "public.member" : "FOREIGN KEY (member_id) REFERENCES member(id)"
 
 "public.member" {
   bigint id ""
@@ -338,6 +340,13 @@ erDiagram
   bigint member_id FK ""
   varchar_255_ push_token ""
   timestamp_with_time_zone created_at ""
+  timestamp_with_time_zone updated_at ""
+}
+"public.notification_setting" {
+  bigint member_id FK ""
+  boolean settlement_push_enabled ""
+  boolean received_push_enabled ""
+  boolean expense_push_enabled ""
   timestamp_with_time_zone updated_at ""
 }
 ```

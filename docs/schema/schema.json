@@ -2486,6 +2486,72 @@
           ]
         }
       ]
+    },
+    {
+      "name": "public.notification_setting",
+      "type": "BASE TABLE",
+      "columns": [
+        {
+          "name": "member_id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "settlement_push_enabled",
+          "type": "boolean",
+          "nullable": false
+        },
+        {
+          "name": "received_push_enabled",
+          "type": "boolean",
+          "nullable": false
+        },
+        {
+          "name": "expense_push_enabled",
+          "type": "boolean",
+          "nullable": false
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        }
+      ],
+      "indexes": [
+        {
+          "name": "pk_notification_setting",
+          "def": "CREATE UNIQUE INDEX pk_notification_setting ON public.notification_setting USING btree (member_id)",
+          "table": "public.notification_setting",
+          "columns": [
+            "member_id"
+          ]
+        }
+      ],
+      "constraints": [
+        {
+          "name": "fk_notification_setting_member_id",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (member_id) REFERENCES member(id)",
+          "table": "public.notification_setting",
+          "referenced_table": "public.member",
+          "columns": [
+            "member_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "pk_notification_setting",
+          "type": "PRIMARY KEY",
+          "def": "PRIMARY KEY (member_id)",
+          "table": "public.notification_setting",
+          "referenced_table": "",
+          "columns": [
+            "member_id"
+          ]
+        }
+      ]
     }
   ],
   "relations": [
@@ -2943,6 +3009,19 @@
       ],
       "parent_cardinality": "exactly_one",
       "def": "FOREIGN KEY (auth_session_id) REFERENCES auth_session(id)"
+    },
+    {
+      "table": "public.notification_setting",
+      "columns": [
+        "member_id"
+      ],
+      "cardinality": "zero_or_one",
+      "parent_table": "public.member",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (member_id) REFERENCES member(id)"
     }
   ],
   "enums": [
@@ -3259,9 +3338,10 @@
     },
     {
       "name": "알림",
-      "desc": "기기별 푸시 토큰",
+      "desc": "기기별 푸시 토큰과 알림 설정",
       "tables": [
         "public.push_device",
+        "public.notification_setting",
         "public.auth_session",
         "public.member"
       ],
@@ -3270,7 +3350,8 @@
           "name": "알림",
           "desc": "알림 업무가 소유하는 테이블",
           "tables": [
-            "public.push_device"
+            "public.push_device",
+            "public.notification_setting"
           ]
         },
         {
