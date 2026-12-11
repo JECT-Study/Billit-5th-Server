@@ -153,6 +153,7 @@ erDiagram
   bigint settlement_id FK ""
   bigint expense_id FK ""
   timestamp_with_time_zone created_at ""
+  timestamp_with_time_zone read_at ""
 }
 "public.trip" {
   bigint id ""

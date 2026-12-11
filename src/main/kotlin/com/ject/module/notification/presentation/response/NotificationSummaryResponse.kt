@@ -11,5 +11,6 @@ data class NotificationSummaryResponse(
     val settlementId: String?,
     val expenseId: String?,
     val isTripAvailable: Boolean,
+    val isRead: Boolean,
     val createdAt: Instant,
 )

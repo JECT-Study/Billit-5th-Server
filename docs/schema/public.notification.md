@@ -12,6 +12,7 @@
 | settlement_id        | bigint                   |         | true     | [public.settlement](public.settlement.md)   |         |
 | expense_id           | bigint                   |         | true     | [public.expense](public.expense.md)         |         |
 | created_at           | timestamp with time zone |         | false    |                                             |         |
+| read_at              | timestamp with time zone |         | true     |                                             |         |
 
 ## Viewpoints
 
@@ -62,6 +63,7 @@ erDiagram
   bigint settlement_id FK ""
   bigint expense_id FK ""
   timestamp_with_time_zone created_at ""
+  timestamp_with_time_zone read_at ""
 }
 "public.member" {
   bigint id ""

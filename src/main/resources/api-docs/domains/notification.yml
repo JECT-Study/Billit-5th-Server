@@ -204,7 +204,8 @@ paths:
 
         ### 사용 시 주의
         `type`에 따라 여는 화면이 다릅니다. `isTripAvailable`이 `false`이면 여행의 화면을 열지 않습니다.
-        이때 정산 알림이면 `settlementId`의 정산서를 내 정산 내역에서 열고, 지출 등록 알림이면 여행에 들어갈 수 없다고 안내합니다.
+        이때 정산 알림이면 `settlementId`의 정산서를 내 정산 내역에서 열고, 지출 등록 알림이면 `더 이상 참여하지 않는 여행방이에요.` 토스트를 보여 줍니다.
+        목록을 조회해도 알림은 읽음으로 바뀌지 않습니다. 회원이 알림을 누르면 알림 읽음 API를 요청합니다.
       security:
       - bearerAuth: []
       parameters:
@@ -241,6 +242,7 @@ paths:
                       settlementId: null
                       expenseId: '301'
                       isTripAvailable: true
+                      isRead: false
                       createdAt: '2026-12-11T05:30:00Z'
                     - notificationId: '501'
                       type: SETTLEMENT_REQUESTED
@@ -249,6 +251,7 @@ paths:
                       settlementId: '901'
                       expenseId: null
                       isTripAvailable: true
+                      isRead: true
                       createdAt: '2026-12-10T09:00:00Z'
                     page:
                       page: 0
@@ -257,6 +260,92 @@ paths:
                       hasNext: false
         '400':
           $ref: '../common/components.yml#/responses/BadRequest'
+        '401':
+          $ref: '../common/components.yml#/responses/Unauthorized'
+  '/api/v1/me/notifications/unread-count':
+    get:
+      tags:
+      - Notification
+      operationId: 'countUnreadNotifications'
+      summary: 안 읽은 알림 개수 조회
+      description: |
+        알림함 배지에 보여 줄 읽지 않은 알림의 개수를 조회합니다.
+
+        ### 처리 조건
+        가입을 마친 회원만 요청할 수 있습니다. 받은 지 30일이 지나지 않은 본인의 알림 중 읽지 않은 알림을 셉니다. 알림 목록과 같은 범위입니다.
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: 안 읽은 알림 개수 조회 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/UnreadNotificationCount'
+              examples:
+                success:
+                  summary: 읽지 않은 알림 3개
+                  value:
+                    data:
+                      unreadCount: 3
+        '401':
+          $ref: '../common/components.yml#/responses/Unauthorized'
+  '/api/v1/me/notifications/{notificationId}/read':
+    post:
+      tags:
+      - Notification
+      operationId: 'readNotification'
+      summary: 알림 읽음
+      description: |
+        회원이 알림함에서 누른 알림 하나를 읽음으로 바꿉니다.
+
+        ### 처리 조건
+        가입을 마친 회원만 요청할 수 있습니다. 이미 읽은 알림이면 읽은 시각을 바꾸지 않고 `204`로 응답합니다.
+        알림이 없거나, 다른 회원의 알림이거나, 받은 지 30일이 지났으면 알림의 존재를 알리지 않도록 모두 `404`로 응답합니다.
+
+        ### 사용 시 주의
+        목록을 받은 뒤 누르기 전에 받은 지 30일이 지나면 목록에 보이던 알림도 `404`를 받습니다. 이 `404`는 오류로 안내하지 않고 알림이 사라진 것으로 처리합니다.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: notificationId
+        in: path
+        required: true
+        description: 알림 ID
+        schema:
+          "$ref": "../common/components.yml#/schemas/ResourceId"
+      responses:
+        '204':
+          $ref: '../common/components.yml#/responses/NoContent'
+        '400':
+          $ref: '../common/components.yml#/responses/BadRequest'
+        '401':
+          $ref: '../common/components.yml#/responses/Unauthorized'
+        '404':
+          $ref: '../common/components.yml#/responses/NotFound'
+  '/api/v1/me/notifications/read':
+    post:
+      tags:
+      - Notification
+      operationId: 'readAllNotifications'
+      summary: 모두 읽음
+      description: |
+        본인이 받은 알림을 모두 읽음으로 바꿉니다.
+
+        ### 처리 조건
+        가입을 마친 회원만 요청할 수 있습니다. 요청을 처리하는 시점까지 저장된 본인의 알림 중 받은 지 30일이 지나지 않은 알림을 읽음으로 바꾸며, 그 뒤에 저장된 알림은 읽지 않은 알림으로 남습니다.
+        읽지 않은 알림이 없어도 `204`로 응답합니다.
+      security:
+      - bearerAuth: []
+      responses:
+        '204':
+          $ref: '../common/components.yml#/responses/NoContent'
         '401':
           $ref: '../common/components.yml#/responses/Unauthorized'
 components:
@@ -288,6 +377,7 @@ components:
       - settlementId
       - expenseId
       - isTripAvailable
+      - isRead
       - createdAt
       additionalProperties: false
       properties:
@@ -313,10 +403,23 @@ components:
         isTripAvailable:
           type: boolean
           description: 여행이 삭제되지 않았고 요청한 회원이 그 여행에 참여 중이면 `true`입니다.
+        isRead:
+          type: boolean
+          description: 회원이 알림을 읽었으면 `true`입니다.
         createdAt:
           type: string
           format: date-time
           description: 알림을 받은 시각입니다. ISO 8601 UTC입니다.
+    UnreadNotificationCount:
+      type: object
+      required:
+      - unreadCount
+      additionalProperties: false
+      properties:
+        unreadCount:
+          type: integer
+          format: int64
+          description: 받은 지 30일이 지나지 않은 알림 중 읽지 않은 알림의 개수입니다.
     NotificationType:
       type: string
       enum:

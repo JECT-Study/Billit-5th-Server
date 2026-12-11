@@ -97,6 +97,12 @@ paths:
     $ref: './domains/notification.yml#/paths/~1api~1v1~1me~1notification-settings'
   '/api/v1/me/notifications':
     $ref: './domains/notification.yml#/paths/~1api~1v1~1me~1notifications'
+  '/api/v1/me/notifications/unread-count':
+    $ref: './domains/notification.yml#/paths/~1api~1v1~1me~1notifications~1unread-count'
+  '/api/v1/me/notifications/{notificationId}/read':
+    $ref: './domains/notification.yml#/paths/~1api~1v1~1me~1notifications~1{notificationId}~1read'
+  '/api/v1/me/notifications/read':
+    $ref: './domains/notification.yml#/paths/~1api~1v1~1me~1notifications~1read'
 components:
   securitySchemes:
     registrationBearerAuth:
