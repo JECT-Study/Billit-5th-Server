@@ -174,6 +174,33 @@ class RegisterPushTokenUseCaseTest : IntegrationTestSupport() {
             }
         }
 
+        test("한 기기의 로그아웃과 다른 기기의 탈퇴를 동시에 요청해도 교착 상태 없이 탈퇴하고 토큰과 세션이 남지 않는다") {
+            repeat(REPEAT_COUNT) {
+                // given
+                val memberId = createMember()
+                val phone = authTokenCreator.createMemberTokens(memberId)
+                val tablet = authTokenCreator.createMemberTokens(memberId)
+                registerPushTokenUseCase.register(memberId, sessionId(phone.accessToken), "ExponentPushToken[logout-withdraw-phone-$it]")
+                registerPushTokenUseCase.register(memberId, sessionId(tablet.accessToken), "ExponentPushToken[logout-withdraw-tablet-$it]")
+
+                // when
+                val failures =
+                    runConcurrently(
+                        { logoutUseCase.logoutByRefreshToken(phone.refreshToken) },
+                        { withdrawMemberUseCase.withdraw(memberId, emptySet(), null) },
+                    )
+
+                // then
+                assertSoftly {
+                    // 탈퇴가 먼저 커밋되면 로그아웃할 세션이 없어 401입니다.
+                    (failures[0] == null || (failures[0] as? BusinessException)?.errorCode == CommonErrorCode.UNAUTHORIZED) shouldBe true
+                    failures[1] shouldBe null
+                    devices(memberId) shouldBe emptyList()
+                    jdbc.queryForObject("SELECT count(*) FROM auth_session WHERE member_id = ?", Long::class.java, memberId) shouldBe 0
+                }
+            }
+        }
+
         test("다른 회원의 세션으로 등록하면 401 COMMON_UNAUTHORIZED로 실패하고 그 세션의 토큰을 바꾸지 않는다") {
             // given
             val ownerId = createMember()
