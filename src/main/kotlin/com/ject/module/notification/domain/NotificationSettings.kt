@@ -10,6 +10,14 @@ data class NotificationSettings(
     val receivedPushEnabled: Boolean,
     val expensePushEnabled: Boolean,
 ) {
+    /** [type] 알림의 푸시를 받는지 반환합니다. */
+    fun isPushEnabled(type: NotificationType): Boolean =
+        when (type) {
+            NotificationType.SETTLEMENT_REQUESTED, NotificationType.SETTLEMENT_CANCELED -> settlementPushEnabled
+            NotificationType.TRANSFER_RECEIVED -> receivedPushEnabled
+            NotificationType.EXPENSE_CREATED -> expensePushEnabled
+        }
+
     companion object {
         /** 설정을 바꾼 적이 없는 회원의 설정입니다. 세 설정 모두 켜져 있습니다. */
         val DEFAULT = NotificationSettings(settlementPushEnabled = true, receivedPushEnabled = true, expensePushEnabled = true)

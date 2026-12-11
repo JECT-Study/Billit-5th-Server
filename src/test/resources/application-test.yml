@@ -119,6 +119,14 @@ app:
       cleanup-cron: "0 50 3 * * *"
   notification:
     cleanup-cron: "0 55 3 * * *"
+    push-receipt-cron: "0 */15 * * * *"
+  expo-push:
+    enabled: false
+    access-token: ""
+    base-url: http://invalid
+    connect-timeout: 2s
+    read-timeout: 10s
+    retry-delays: 1s,2s
   expense:
     receipt-recognition:
       provider: gemini

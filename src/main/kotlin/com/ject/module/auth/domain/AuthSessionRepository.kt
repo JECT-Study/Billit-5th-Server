@@ -54,6 +54,12 @@ interface AuthSessionRepository {
      */
     fun lockByMemberId(memberId: Long)
 
+    /** [ids] 중 종료되지 않았고 Refresh Token이 [now]에 만료되지 않은 세션의 ID를 반환합니다. 로그아웃된 기기에 푸시를 보내지 않을 때 씁니다. */
+    fun findActiveIds(
+        ids: Collection<UUID>,
+        now: Instant,
+    ): Set<UUID>
+
     /**
      * 회원의 로그인 세션을 모두 지웁니다. 회원 탈퇴에서 이후 요청을 401로 거절하도록 씁니다.
      *

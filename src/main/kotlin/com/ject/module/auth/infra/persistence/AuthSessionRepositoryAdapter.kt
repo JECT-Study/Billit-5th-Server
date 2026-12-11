@@ -41,6 +41,11 @@ class AuthSessionRepositoryAdapter(
         memberId: Long,
     ): Boolean = authSessionJpaRepository.lockIfActive(id, memberId) != null
 
+    override fun findActiveIds(
+        ids: Collection<UUID>,
+        now: Instant,
+    ): Set<UUID> = if (ids.isEmpty()) emptySet() else authSessionJpaRepository.findActiveIds(ids, now).toSet()
+
     override fun lockByMemberId(memberId: Long) {
         authSessionJpaRepository.lockByMemberId(memberId)
     }

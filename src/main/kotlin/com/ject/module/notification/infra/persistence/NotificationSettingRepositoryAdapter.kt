@@ -15,6 +15,11 @@ class NotificationSettingRepositoryAdapter(
     override fun find(memberId: Long): NotificationSettings =
         notificationSettingJpaRepository.findByIdOrNull(memberId)?.toSettings() ?: NotificationSettings.DEFAULT
 
+    override fun findAll(memberIds: Collection<Long>): Map<Long, NotificationSettings> {
+        val saved = notificationSettingJpaRepository.findAllById(memberIds).associate { it.memberId to it.toSettings() }
+        return memberIds.associateWith { saved[it] ?: NotificationSettings.DEFAULT }
+    }
+
     override fun update(
         memberId: Long,
         settlementPushEnabled: Boolean?,

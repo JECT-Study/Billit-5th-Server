@@ -6,6 +6,9 @@ interface NotificationSettingRepository {
     /** 회원의 알림 설정을 반환합니다. 설정을 바꾼 적이 없으면 [NotificationSettings.DEFAULT]입니다. */
     fun find(memberId: Long): NotificationSettings
 
+    /** 회원별 알림 설정을 반환합니다. 설정을 바꾼 적이 없는 회원은 [NotificationSettings.DEFAULT]입니다. */
+    fun findAll(memberIds: Collection<Long>): Map<Long, NotificationSettings>
+
     /**
      * `null`이 아닌 설정만 바꾸고 바뀐 뒤의 설정을 반환합니다. 행이 없으면 `null`인 설정을 켜진 값으로 채워 만듭니다.
      *
