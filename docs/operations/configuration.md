@@ -241,6 +241,24 @@ timeout은 결제일 기준 환율 조회와 일일 수집의 외부 호출에 �
 - Gemini 호출은 재시도하지 않습니다. 장애, 타임아웃과 오류 응답은 503 `EXPENSE_RECOGNITION_UNAVAILABLE`로 응답합니다.
 - 네 프로필의 `spring.servlet.multipart`는 파일 15MB(`max-file-size`), 요청 전체 16MB(`max-request-size`)까지 받습니다. `file-size-threshold`를 요청 전체 상한과 같은 16MB로 두어 업로드를 Tomcat 임시 파일 없이 메모리에서만 받습니다. `resolve-lazily: true`로 multipart를 Controller가 읽을 때 해석해, 상한을 넘으면 영수증 인식 API가 413 `EXPENSE_RECEIPT_TOO_LARGE`로 응답합니다. 15MB는 Nginx 요청 본문 한도와 같습니다.
 
+## 푸시 발송
+
+`app.expo-push`에서 Expo Push Service 호출 값을 설정합니다.
+
+| 설정 | 환경변수 | dev, prod 기본값 | local 기본값 | test |
+| --- | --- | --- | --- | --- |
+| `app.expo-push.enabled` | `EXPO_PUSH_ENABLED` | `true` | `false` | `false` |
+| `app.expo-push.access-token` | `EXPO_ACCESS_TOKEN` | 빈 값 | 빈 값 | 빈 값 |
+| `app.expo-push.base-url` | `EXPO_PUSH_BASE_URL` | `https://exp.host` | `https://exp.host` | 접속할 수 없는 주소 |
+| `app.expo-push.connect-timeout` | `EXPO_PUSH_CONNECT_TIMEOUT` | `2s` | `2s` | `2s` |
+| `app.expo-push.read-timeout` | `EXPO_PUSH_READ_TIMEOUT` | `10s` | `10s` | `10s` |
+| `app.expo-push.retry-delays` | 없음 | `1s,2s` | `1s,2s` | `1s,2s` |
+
+- `enabled`가 `false`이면 기동 시 `push_send_disabled` WARN 로그를 한 번 남기고 푸시를 보내지 않습니다. 알림은 알림함에만 쌓입니다. local은 개발자의 기기로 푸시가 가지 않도록 기본값을 끕니다.
+- 접근 토큰은 Expo 프로젝트에서 강화된 푸시 보안(Enhanced Security for Push Notifications)을 켰을 때 필요합니다. 비어 있으면 인증 헤더 없이 보냅니다.
+- 푸시 발송은 알림 이벤트 스레드 풀과 별도인 `pushExecutor`(스레드 2개, 작업 큐 1,000)에서 실행해, Expo가 느려도 알림함 저장이 밀리지 않게 합니다. 작업 큐가 가득 차면 그 푸시를 버리고 `push_send_rejected` ERROR 로그를 남깁니다. 알림함에는 이미 저장돼 있습니다.
+- 발송의 `429`, `5xx`, 연결 실패와 타임아웃은 `retry-delays`의 간격으로 다시 보냅니다. 영수증 조회는 스케줄러 스레드를 붙잡지 않도록 다시 보내지 않고 다음 확인에 맡깁니다. 원소 수가 다시 보내는 횟수입니다. 발송이 끝내 실패하면 `expo_push_failed` ERROR 로그를 남기고 그 푸시를 보내지 않습니다. 응답 타임아웃 뒤 다시 보내면 Expo가 앞선 요청을 이미 처리했을 때 같은 푸시가 두 번 갈 수 있습니다.
+
 ## 인증과 프론트 연동
 
 - 클라이언트가 전달한 `environment`로 서버 프로필이나 운영 자격증명을 선택하지 않습니다.
@@ -289,6 +307,8 @@ timeout은 결제일 기준 환율 조회와 일일 수집의 외부 호출에 �
 `app.settlement.withdrawn-records.cleanup-cron`은 네 프로필 모두 `0 50 3 * * *`(한국 시각 매일 03:50, 운영 DB 백업 04:00 전)입니다. 탈퇴 뒤 완료·취소된 정산의 탈퇴 회원 기록과, 정산중 정산에서 탈퇴 시각이 한국 시간 기준 90일 이상 지난 회원의 기록을 지웁니다. 정산마다 한 트랜잭션으로 처리하며, 한 정산이 실패해도 `withdrawn_settlement_records_delete_failed` WARN 로그를 남기고 다음 정산을 처리합니다.
 
 `app.notification.cleanup-cron`은 네 프로필 모두 `0 55 3 * * *`(한국 시각 매일 03:55, 운영 DB 백업 04:00 전)이며 받은 지 30일이 지난 `notification` 행을 지웁니다. 알림함 조회는 이 작업과 관계없이 30일이 지난 알림을 빼고 보여 줍니다.
+
+`app.notification.push-receipt-cron`은 네 프로필 모두 `0 */15 * * * *`(15분마다)이며 발송한 지 15분이 지난 푸시의 영수증을 Expo에 요청합니다. `DeviceNotRegistered` 영수증의 토큰을 지우고, 영수증을 받은 티켓과 24시간이 지난 티켓을 `push_ticket`에서 지웁니다.
 
 같은 작업이 정산 기록을 지운 뒤 탈퇴 회원이 결제한 지출을 지웁니다. 결제자의 탈퇴 시각이 한국 시간 기준 90일 이상 지난 지출은 지출 행과 하위 행을 모두 지우고 여행에 `records_deleted_at`을 남기며, 정산 준비가 점유한 지출은 다음 실행으로 미룹니다. 점유한 정산이 완료된 지출은 품목만 지웁니다. 지출마다 한 트랜잭션으로 처리하며, 실패하면 `withdrawn_payer_expense_delete_failed` 또는 `withdrawn_payer_expense_items_delete_failed` WARN 로그를 남기고 다음 지출을 처리합니다.
 

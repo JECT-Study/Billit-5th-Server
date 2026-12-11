@@ -2,15 +2,15 @@
 
 ## Viewpoints
 
-| Name                   | Description                                    |
-| ---------------------- | ---------------------------------------------- |
-| [회원](viewpoint-0.md) | 회원, 약관과 동의 이력, 탈퇴 사유              |
-| [인증](viewpoint-1.md) | 로그인 세션, Apple refresh token과 로그인 이력 |
-| [여행](viewpoint-2.md) | 여행과 여행 참여자                             |
-| [지출](viewpoint-3.md) | 지출, 지출 항목과 참여자별 부담 금액           |
-| [환율](viewpoint-4.md) | 수동 환율과 기준 환율 수집                     |
-| [정산](viewpoint-5.md) | 정산, 정산 대상 지출의 스냅숏과 송금 관계      |
-| [알림](viewpoint-6.md) | 기기별 푸시 토큰, 알림 설정과 알림함           |
+| Name                   | Description                                            |
+| ---------------------- | ------------------------------------------------------ |
+| [회원](viewpoint-0.md) | 회원, 약관과 동의 이력, 탈퇴 사유                      |
+| [인증](viewpoint-1.md) | 로그인 세션, Apple refresh token과 로그인 이력         |
+| [여행](viewpoint-2.md) | 여행과 여행 참여자                                     |
+| [지출](viewpoint-3.md) | 지출, 지출 항목과 참여자별 부담 금액                   |
+| [환율](viewpoint-4.md) | 수동 환율과 기준 환율 수집                             |
+| [정산](viewpoint-5.md) | 정산, 정산 대상 지출의 스냅숏과 송금 관계              |
+| [알림](viewpoint-6.md) | 기기별 푸시 토큰, 알림 설정, 알림함과 푸시 영수증 확인 |
 
 ## Tables
 
@@ -39,6 +39,7 @@
 | [public.push_device](public.push_device.md)                                               | 6       |         | BASE TABLE |
 | [public.notification_setting](public.notification_setting.md)                             | 5       |         | BASE TABLE |
 | [public.notification](public.notification.md)                                             | 8       |         | BASE TABLE |
+| [public.push_ticket](public.push_ticket.md)                                               | 3       |         | BASE TABLE |
 
 ## Enums
 
@@ -364,6 +365,11 @@ erDiagram
   bigint actor_trip_member_id FK ""
   bigint settlement_id FK ""
   bigint expense_id FK ""
+  timestamp_with_time_zone created_at ""
+}
+"public.push_ticket" {
+  varchar_64_ id ""
+  varchar_255_ push_token ""
   timestamp_with_time_zone created_at ""
 }
 ```

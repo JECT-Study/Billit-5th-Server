@@ -127,11 +127,12 @@ viewpoints:
           - trip_member
           - expense
   - name: 알림
-    desc: 기기별 푸시 토큰, 알림 설정과 알림함
+    desc: 기기별 푸시 토큰, 알림 설정, 알림함과 푸시 영수증 확인
     tables:
       - push_device
       - notification_setting
       - notification
+      - push_ticket
       - auth_session
       - member
       - trip
@@ -145,6 +146,7 @@ viewpoints:
           - push_device
           - notification_setting
           - notification
+          - push_ticket
       - name: 다른 업무
         desc: 외래 키로 참조하는 다른 업무의 테이블
         tables:

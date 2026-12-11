@@ -1,12 +1,11 @@
 package com.ject.module.notification.usecase
 
-import com.ject.module.member.domain.MemberRepository
 import com.ject.module.notification.domain.Notification
 import com.ject.module.notification.domain.NotificationListResult
 import com.ject.module.notification.domain.NotificationMessage
 import com.ject.module.notification.domain.NotificationRepository
+import com.ject.module.notification.implement.ParticipantNameResolver
 import com.ject.module.trip.domain.TripMemberStatus
-import com.ject.module.trip.domain.TripParticipantResult
 import com.ject.module.trip.domain.TripRepository
 import com.ject.module.trip.domain.WithdrawnParticipantNamePolicy
 import org.springframework.stereotype.Service
@@ -19,7 +18,7 @@ import java.time.Clock
 class ListNotificationsUseCase(
     private val notificationRepository: NotificationRepository,
     private val tripRepository: TripRepository,
-    private val memberRepository: MemberRepository,
+    private val participantNameResolver: ParticipantNameResolver,
     private val clock: Clock,
 ) {
     /**
@@ -57,7 +56,7 @@ class ListNotificationsUseCase(
                     participant.tripMemberId
                 }
             }
-        val withdrawnNames = withdrawnNames(participants.values.map { it.values })
+        val names = participantNameResolver.displayNames(participants.values.map { it.values })
 
         return NotificationListResult(
             items =
@@ -65,11 +64,7 @@ class ListNotificationsUseCase(
                     val trip = trips.getValue(notification.tripId)
                     val tripParticipants = participants.getValue(notification.tripId)
                     val me = tripParticipants.values.firstOrNull { it.memberId == memberId }
-                    val actorName =
-                        notification.actorTripMemberId?.let {
-                            val actor = tripParticipants.getValue(it)
-                            withdrawnNames[it] ?: checkNotNull(actor.tripNickname)
-                        }
+                    val actorName = notification.actorTripMemberId?.let { names.getValue(it) }
                     NotificationListResult.Item(
                         notificationId = checkNotNull(notification.id),
                         type = notification.type,
@@ -84,24 +79,5 @@ class ListNotificationsUseCase(
             totalElements = totalElements,
             hasNext = offset + size < totalElements,
         )
-    }
-
-    /** 여행마다 그 여행의 탈퇴 회원 전체를 세어 정한 표시 이름입니다. 여행 참여자 ID는 여행마다 다르므로 한 맵에 모읍니다. */
-    private fun withdrawnNames(participantsByTrip: List<Collection<TripParticipantResult>>): Map<Long, String> {
-        val withdrawnByTrip = participantsByTrip.map { participants -> participants.filter { it.status == TripMemberStatus.WITHDRAWN } }
-        if (withdrawnByTrip.all { it.isEmpty() }) {
-            return emptyMap()
-        }
-        val withdrawnAts =
-            memberRepository.findWithdrawnMembers(withdrawnByTrip.flatten().mapNotNull { it.memberId }).associate {
-                it.memberId to
-                    it.withdrawnAt
-            }
-        return withdrawnByTrip
-            .flatMap { withdrawn ->
-                WithdrawnParticipantNamePolicy
-                    .names(withdrawn.associate { it.tripMemberId to it.memberId?.let { id -> withdrawnAts[id] } })
-                    .entries
-            }.associate { it.key to it.value }
     }
 }

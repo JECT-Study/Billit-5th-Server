@@ -74,6 +74,12 @@ interface AuthSessionJpaRepository : JpaRepository<AuthSession, UUID> {
         @Param("memberId") memberId: Long,
     ): List<String>
 
+    @Query("SELECT s.id FROM AuthSession s WHERE s.id IN :ids AND s.revokedAt IS NULL AND s.refreshTokenExpiresAt > :now")
+    fun findActiveIds(
+        @Param("ids") ids: Collection<UUID>,
+        @Param("now") now: Instant,
+    ): List<UUID>
+
     @Modifying
     @Query("DELETE FROM AuthSession s WHERE s.memberId = :memberId")
     fun deleteByMemberId(

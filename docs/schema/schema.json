@@ -2744,6 +2744,57 @@
           ]
         }
       ]
+    },
+    {
+      "name": "public.push_ticket",
+      "type": "BASE TABLE",
+      "columns": [
+        {
+          "name": "id",
+          "type": "varchar(64)",
+          "nullable": false
+        },
+        {
+          "name": "push_token",
+          "type": "varchar(255)",
+          "nullable": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        }
+      ],
+      "indexes": [
+        {
+          "name": "pk_push_ticket",
+          "def": "CREATE UNIQUE INDEX pk_push_ticket ON public.push_ticket USING btree (id)",
+          "table": "public.push_ticket",
+          "columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "idx_push_ticket_created_at",
+          "def": "CREATE INDEX idx_push_ticket_created_at ON public.push_ticket USING btree (created_at)",
+          "table": "public.push_ticket",
+          "columns": [
+            "created_at"
+          ]
+        }
+      ],
+      "constraints": [
+        {
+          "name": "pk_push_ticket",
+          "type": "PRIMARY KEY",
+          "def": "PRIMARY KEY (id)",
+          "table": "public.push_ticket",
+          "referenced_table": "",
+          "columns": [
+            "id"
+          ]
+        }
+      ]
     }
   ],
   "relations": [
@@ -3604,11 +3655,12 @@
     },
     {
       "name": "알림",
-      "desc": "기기별 푸시 토큰, 알림 설정과 알림함",
+      "desc": "기기별 푸시 토큰, 알림 설정, 알림함과 푸시 영수증 확인",
       "tables": [
         "public.push_device",
         "public.notification_setting",
         "public.notification",
+        "public.push_ticket",
         "public.auth_session",
         "public.member",
         "public.trip",
@@ -3623,7 +3675,8 @@
           "tables": [
             "public.push_device",
             "public.notification_setting",
-            "public.notification"
+            "public.notification",
+            "public.push_ticket"
           ]
         },
         {
