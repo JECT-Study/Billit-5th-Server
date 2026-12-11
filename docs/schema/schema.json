@@ -2358,6 +2358,134 @@
           ]
         }
       ]
+    },
+    {
+      "name": "public.push_device",
+      "type": "BASE TABLE",
+      "columns": [
+        {
+          "name": "id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "auth_session_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "member_id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "push_token",
+          "type": "varchar(255)",
+          "nullable": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        }
+      ],
+      "indexes": [
+        {
+          "name": "pk_push_device",
+          "def": "CREATE UNIQUE INDEX pk_push_device ON public.push_device USING btree (id)",
+          "table": "public.push_device",
+          "columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "uq_push_device_auth_session_id",
+          "def": "CREATE UNIQUE INDEX uq_push_device_auth_session_id ON public.push_device USING btree (auth_session_id)",
+          "table": "public.push_device",
+          "columns": [
+            "auth_session_id"
+          ]
+        },
+        {
+          "name": "uq_push_device_push_token",
+          "def": "CREATE UNIQUE INDEX uq_push_device_push_token ON public.push_device USING btree (push_token)",
+          "table": "public.push_device",
+          "columns": [
+            "push_token"
+          ]
+        },
+        {
+          "name": "idx_push_device_member_id",
+          "def": "CREATE INDEX idx_push_device_member_id ON public.push_device USING btree (member_id)",
+          "table": "public.push_device",
+          "columns": [
+            "member_id"
+          ]
+        }
+      ],
+      "constraints": [
+        {
+          "name": "fk_push_device_member_id",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (member_id) REFERENCES member(id)",
+          "table": "public.push_device",
+          "referenced_table": "public.member",
+          "columns": [
+            "member_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "fk_push_device_auth_session_id",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (auth_session_id) REFERENCES auth_session(id)",
+          "table": "public.push_device",
+          "referenced_table": "public.auth_session",
+          "columns": [
+            "auth_session_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "pk_push_device",
+          "type": "PRIMARY KEY",
+          "def": "PRIMARY KEY (id)",
+          "table": "public.push_device",
+          "referenced_table": "",
+          "columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "uq_push_device_auth_session_id",
+          "type": "UNIQUE",
+          "def": "UNIQUE (auth_session_id)",
+          "table": "public.push_device",
+          "referenced_table": "",
+          "columns": [
+            "auth_session_id"
+          ]
+        },
+        {
+          "name": "uq_push_device_push_token",
+          "type": "UNIQUE",
+          "def": "UNIQUE (push_token)",
+          "table": "public.push_device",
+          "referenced_table": "",
+          "columns": [
+            "push_token"
+          ]
+        }
+      ]
     }
   ],
   "relations": [
@@ -2789,6 +2917,32 @@
       ],
       "parent_cardinality": "exactly_one",
       "def": "FOREIGN KEY (settlement_expense_id) REFERENCES settlement_expense(id)"
+    },
+    {
+      "table": "public.push_device",
+      "columns": [
+        "member_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.member",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (member_id) REFERENCES member(id)"
+    },
+    {
+      "table": "public.push_device",
+      "columns": [
+        "auth_session_id"
+      ],
+      "cardinality": "zero_or_one",
+      "parent_table": "public.auth_session",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (auth_session_id) REFERENCES auth_session(id)"
     }
   ],
   "enums": [
@@ -3099,6 +3253,32 @@
             "public.trip",
             "public.trip_member",
             "public.expense"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "알림",
+      "desc": "기기별 푸시 토큰",
+      "tables": [
+        "public.push_device",
+        "public.auth_session",
+        "public.member"
+      ],
+      "groups": [
+        {
+          "name": "알림",
+          "desc": "알림 업무가 소유하는 테이블",
+          "tables": [
+            "public.push_device"
+          ]
+        },
+        {
+          "name": "다른 업무",
+          "desc": "외래 키로 참조하는 다른 업무의 테이블",
+          "tables": [
+            "public.auth_session",
+            "public.member"
           ]
         }
       ]

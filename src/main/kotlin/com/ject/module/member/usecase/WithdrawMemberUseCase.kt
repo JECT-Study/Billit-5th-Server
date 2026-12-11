@@ -11,6 +11,7 @@ import com.ject.module.member.domain.MemberWithdrawalResult
 import com.ject.module.member.domain.WithdrawalReason
 import com.ject.module.member.domain.WithdrawalReasonType
 import com.ject.module.member.usecase.port.ProfileImageStoragePort
+import com.ject.module.notification.domain.PushDeviceRepository
 import com.ject.module.settlement.domain.SettlementRepository
 import com.ject.module.trip.domain.TripRepository
 import io.github.oshai.kotlinlogging.KotlinLogging
@@ -23,7 +24,7 @@ import java.util.UUID
 /**
  * 가입을 마친 회원의 계정을 탈퇴 처리합니다. 미완료 정산이 있어도 탈퇴할 수 있습니다.
  *
- * 회원, 로그인 세션, 여행 참여 정보, 개인 환율, 완료·취소 정산의 탈퇴 회원 기록, 회원이 관리자인 여행과 그 여행의 준비(`DRAFT`), 탈퇴 사유를 한 트랜잭션으로 커밋합니다.
+ * 회원, 푸시 토큰, 로그인 세션, 여행 참여 정보, 개인 환율, 완료·취소 정산의 탈퇴 회원 기록, 회원이 관리자인 여행과 그 여행의 준비(`DRAFT`), 탈퇴 사유를 한 트랜잭션으로 커밋합니다.
  * 실패하면 모두 롤백하고 외부 정리도 하지 않습니다.
  * 관련 정산 행은 여행과 여행 참여 정보를 바꾸기 전에 정산 ID 오름차순으로 잠그고, 잠근 뒤의 정산 상태로 지울 기록을 정합니다.
  * 관련 정산 행에는 회원이 관리자인 여행의 `DRAFT`도 들어가므로, 확정이 그 잠금을 기다렸다면 탈퇴가 커밋된 뒤 논리 삭제된 준비를 보고 409로 거절합니다.
@@ -34,6 +35,7 @@ import java.util.UUID
 class WithdrawMemberUseCase(
     private val memberRepository: MemberRepository,
     private val authSessionRepository: AuthSessionRepository,
+    private val pushDeviceRepository: PushDeviceRepository,
     private val tripRepository: TripRepository,
     private val manualExchangeRateRepository: ManualExchangeRateRepository,
     private val settlementRepository: SettlementRepository,
@@ -45,7 +47,7 @@ class WithdrawMemberUseCase(
 ) {
     /**
      * 1. 회원 행을 잠그고 가입을 마친 회원만 탈퇴로 바꿉니다. 회원이 없거나 이미 탈퇴했으면 401입니다.
-     * 2. 로그인 세션을 모두 지워 이후 요청을 401로 거절합니다.
+     * 2. 모든 기기의 푸시 토큰과 로그인 세션을 지워 이후 요청을 401로 거절하고 푸시도 보내지 않습니다.
      * 3. 회원이 관련된 발행 정산을 잠그고, 그중 완료(`COMPLETED`)·취소(`CANCELED`) 정산에서 회원의 송금 관계, 부담액과 결제한 포함 지출을 지웁니다.
      *    회원이 관리자인 여행의 `DRAFT`도 함께 잠가, 잠근 뒤에도 `DRAFT`이면 점유한 지출을 풀고 논리 삭제합니다.
      * 4. 회원이 관리자인 여행을 삭제해 다른 참여자도 접근하지 못하게 합니다. 지출과 정산 기록은 남깁니다.
@@ -73,6 +75,7 @@ class WithdrawMemberUseCase(
         val now = clock.instant()
         val withdrawal = memberRepository.withdrawIfActive(memberId, now) ?: throw BusinessException(CommonErrorCode.UNAUTHORIZED)
 
+        pushDeviceRepository.deleteByMemberId(memberId)
         authSessionRepository.deleteByMemberId(memberId)
         val tripMemberIds = tripRepository.findMemberTrips(memberId).map { it.tripMemberId }
         val administeredTripIds = tripRepository.findAdministeredTripIds(memberId)

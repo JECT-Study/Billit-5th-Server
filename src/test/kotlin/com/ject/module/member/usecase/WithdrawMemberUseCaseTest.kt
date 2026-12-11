@@ -8,6 +8,7 @@ import com.ject.module.auth.domain.AuthErrorCode
 import com.ject.module.auth.implement.AuthTokenCreator
 import com.ject.module.auth.usecase.port.AppleAuthorizationPort
 import com.ject.module.member.domain.WithdrawalReasonType
+import com.ject.module.notification.usecase.RegisterPushTokenUseCase
 import com.ject.module.settlement.domain.SettlementStatus
 import com.ject.module.settlement.usecase.GetSettlementDetailUseCase
 import com.ject.module.settlement.usecase.GetSettlementStatementUseCase
@@ -15,6 +16,7 @@ import com.ject.module.settlement.usecase.ListMySettlementsUseCase
 import com.ject.module.trip.domain.TripRepository
 import com.ject.module.trip.usecase.GetTripDetailUseCase
 import com.ject.support.IntegrationTestSupport
+import com.nimbusds.jwt.SignedJWT
 import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
@@ -40,6 +42,9 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
 
     @Autowired
     private lateinit var authTokenCreator: AuthTokenCreator
+
+    @Autowired
+    private lateinit var registerPushTokenUseCase: RegisterPushTokenUseCase
 
     @Autowired
     private lateinit var getSettlementDetailUseCase: GetSettlementDetailUseCase
@@ -95,6 +100,7 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
             memberIds.forEach { id ->
                 jdbc.update("DELETE FROM apple_refresh_token WHERE member_id = ?", id)
                 jdbc.update("DELETE FROM login_history WHERE member_id = ?", id)
+                jdbc.update("DELETE FROM push_device WHERE member_id = ?", id)
                 jdbc.update("DELETE FROM auth_session WHERE member_id = ?", id)
                 jdbc.update("DELETE FROM member WHERE id = ?", id)
             }
@@ -103,12 +109,12 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
             imageKeys.clear()
         }
 
-        test("탈퇴하면 회원은 탈퇴 상태가 되고 소셜 식별값, 닉네임, 선택 동의 시각, 로그인 세션과 프로필 이미지를 지운다") {
+        test("탈퇴하면 회원은 탈퇴 상태가 되고 소셜 식별값, 닉네임, 선택 동의 시각, 로그인 세션, 모든 기기의 푸시 토큰과 프로필 이미지를 지운다") {
             // given
             val memberId = createMember("GOOGLE")
             val imageKey = putProfileImage(memberId)
-            authTokenCreator.createMemberTokens(memberId)
-            authTokenCreator.createMemberTokens(memberId)
+            registerPushToken(memberId, authTokenCreator.createMemberTokens(memberId).accessToken, "ExponentPushToken[withdraw-phone]")
+            registerPushToken(memberId, authTokenCreator.createMemberTokens(memberId).accessToken, "ExponentPushToken[withdraw-tablet]")
 
             // when
             withdrawMemberUseCase.withdraw(memberId, emptySet(), null)
@@ -141,6 +147,7 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
                         "profile_image_key" to null,
                     )
                 count("SELECT count(*) FROM auth_session WHERE member_id = ?", memberId) shouldBe 0
+                count("SELECT count(*) FROM push_device WHERE member_id = ?", memberId) shouldBe 0
                 objectExists(imageKey) shouldBe false
             }
         }
@@ -647,6 +654,15 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
         sql: String,
         id: Long,
     ): Long = checkNotNull(jdbc.queryForObject(sql, Long::class.java, id))
+
+    private fun registerPushToken(
+        memberId: Long,
+        accessToken: String,
+        pushToken: String,
+    ) {
+        val sessionId = UUID.fromString(SignedJWT.parse(accessToken).jwtClaimsSet.getStringClaim("sid"))
+        registerPushTokenUseCase.register(memberId, sessionId, pushToken)
+    }
 
     /** 이 테스트에서 새로 저장한 탈퇴 사유입니다. ID가 무작위라 테스트 전에 있던 ID를 빼서 찾습니다. */
     private fun newWithdrawalReasons(): List<Map<String, Any?>> =
