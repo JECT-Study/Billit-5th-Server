@@ -45,7 +45,7 @@ class GetSettlementPreparationUseCaseTest : IntegrationTestSupport() {
                 startSettlementPreparationUseCase.start(
                     trip.adminMemberId,
                     trip.tripId,
-                    StartSettlementPreparationCommand.Explicit(expenseIds.reversed()),
+                    StartSettlementPreparationCommand(expenseIds.reversed()),
                 )
 
             // when
