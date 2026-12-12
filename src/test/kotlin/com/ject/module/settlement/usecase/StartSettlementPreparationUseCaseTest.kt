@@ -2,6 +2,7 @@ package com.ject.module.settlement.usecase
 
 import com.ject.global.error.BusinessException
 import com.ject.global.error.CommonErrorCode
+import com.ject.global.error.FieldError
 import com.ject.module.expense.domain.ExpenseEditLockResult
 import com.ject.module.expense.domain.ExpenseErrorCode
 import com.ject.module.expense.usecase.AcquireExpenseEditLockUseCase
@@ -137,11 +138,44 @@ class StartSettlementPreparationUseCaseTest : IntegrationTestSupport() {
             // then
             assertSoftly {
                 failure.errorCode shouldBe SettlementErrorCode.EXPENSE_UNAVAILABLE
+                failure.errors shouldBe listOf(FieldError("expenseIds[1]", "수정 중인 지출입니다."))
                 countSettlements(trip.tripId) shouldBe 0
                 findExpense(first)["settlement_id"] shouldBe null
                 findExpense(third)["settlement_id"] shouldBe null
                 findExpense(locked)["edit_lock_owner_trip_member_id"] shouldBe trip.recorderId
                 findExpense(locked)["edit_lock_token"] shouldBe lockToken
+            }
+        }
+
+        test("수정 중인 지출이 여럿이거나 같은 ID가 중복되면 요청 안의 위치마다 errors에 담고, 수정 중이 아닌 사유로 점유하지 못한 지출은 담지 않는다") {
+            // given
+            val trip = createTrip()
+            val available = insertExpense(trip)
+            val locked = insertExpense(trip, lock = Lock(trip.recorderId, UUID.randomUUID(), Instant.now().plusSeconds(60)))
+            val otherLocked = insertExpense(trip, lock = Lock(trip.recorderId, UUID.randomUUID(), Instant.now().plusSeconds(60)))
+            val heldBySettlement = insertExpense(trip, settlementId = insertSettlement(trip.tripId))
+
+            // when
+            val failure =
+                shouldThrow<BusinessException> {
+                    startSettlementPreparationUseCase.start(
+                        trip.adminMemberId,
+                        trip.tripId,
+                        explicit(listOf(locked, available, heldBySettlement, otherLocked, locked)),
+                    )
+                }
+
+            // then
+            assertSoftly {
+                failure.errorCode shouldBe SettlementErrorCode.EXPENSE_UNAVAILABLE
+                failure.errors shouldBe
+                    listOf(
+                        FieldError("expenseIds[0]", "수정 중인 지출입니다."),
+                        FieldError("expenseIds[3]", "수정 중인 지출입니다."),
+                        FieldError("expenseIds[4]", "수정 중인 지출입니다."),
+                    )
+                countSettlements(trip.tripId) shouldBe 0
+                findExpense(available)["settlement_id"] shouldBe null
             }
         }
 
@@ -163,12 +197,13 @@ class StartSettlementPreparationUseCaseTest : IntegrationTestSupport() {
                 cases.mapValues { (_, expenseId) ->
                     shouldThrow<BusinessException> {
                         startSettlementPreparationUseCase.start(trip.adminMemberId, trip.tripId, explicit(listOf(available, expenseId)))
-                    }.errorCode
+                    }
                 }
 
             // then
             assertSoftly {
-                failures shouldBe cases.mapValues { SettlementErrorCode.EXPENSE_UNAVAILABLE }
+                failures.mapValues { it.value.errorCode } shouldBe cases.mapValues { SettlementErrorCode.EXPENSE_UNAVAILABLE }
+                failures.mapValues { it.value.errors } shouldBe cases.mapValues { null }
                 findExpense(available)["settlement_id"] shouldBe null
                 countSettlements(trip.tripId) shouldBe 0
             }
@@ -209,134 +244,6 @@ class StartSettlementPreparationUseCaseTest : IntegrationTestSupport() {
                     Long::class.java,
                     preparation.settlementId,
                 ) shouldBe SettlementPreparationResult.MAX_EXPENSE_COUNT.toLong()
-            }
-        }
-
-        test("전체 선택은 페이지와 관계없이 기간 안의 정산되지 않은 지출 전체에서 제외 ID를 빼고 점유한다") {
-            // given
-            val trip = createTrip()
-            val otherTrip = createTrip()
-            val firstDay = insertExpense(trip, paidDate = "2026-11-05")
-            val lastDay = insertExpense(trip, paidDate = "2026-11-07")
-            val excluded = insertExpense(trip, paidDate = "2026-11-06")
-            val bulk = insertExpenses(trip, 21)
-            val outOfRange = listOf(insertExpense(trip, paidDate = "2026-11-04"), insertExpense(trip, paidDate = "2026-11-08"))
-            val otherSettlementId = insertSettlement(trip.tripId)
-            val settled = insertExpense(trip, settlementId = otherSettlementId)
-            val deleted = insertExpense(trip, deleted = true)
-            val otherTripExpense = insertExpense(otherTrip)
-            val command =
-                StartSettlementPreparationCommand.Filter(
-                    fromDate = LocalDate.parse("2026-11-05"),
-                    toDate = LocalDate.parse("2026-11-07"),
-                    excludedExpenseIds = listOf(excluded, otherTripExpense, Long.MAX_VALUE),
-                )
-
-            // when
-            val preparation = startSettlementPreparationUseCase.start(trip.adminMemberId, trip.tripId, command)
-
-            // then
-            assertSoftly {
-                preparation.expenseIds shouldBe (bulk + firstDay + lastDay).sorted()
-                jdbc.queryForList(
-                    "SELECT id FROM expense WHERE settlement_id = ? ORDER BY id",
-                    Long::class.java,
-                    preparation.settlementId,
-                ) shouldBe preparation.expenseIds
-                (outOfRange + excluded + deleted).map { findExpense(it)["settlement_id"] } shouldBe listOf(null, null, null, null)
-                findExpense(settled)["settlement_id"] shouldBe otherSettlementId
-                findExpense(otherTripExpense)["settlement_id"] shouldBe null
-            }
-        }
-
-        test("전체 선택은 수정 중인 지출을 대상에서 빼고, 만료된 수정 잠금이 있는 지출은 잠금을 비우고 점유한다") {
-            // given
-            val trip = createTrip()
-            val available = insertExpense(trip)
-            val editing = insertExpense(trip, lock = Lock(trip.recorderId, UUID.randomUUID(), Instant.now().plusSeconds(60)))
-            val expiredLock = insertExpense(trip, lock = Lock(trip.recorderId, UUID.randomUUID(), Instant.now().minusSeconds(1)))
-
-            // when
-            val preparation =
-                startSettlementPreparationUseCase.start(
-                    trip.adminMemberId,
-                    trip.tripId,
-                    StartSettlementPreparationCommand.Filter(null, null, emptyList()),
-                )
-
-            // then
-            assertSoftly {
-                preparation.expenseIds shouldBe listOf(available, expiredLock).sorted()
-                findExpense(expiredLock)["settlement_id"] shouldBe preparation.settlementId
-                findExpense(expiredLock)["edit_lock_token"] shouldBe null
-                findExpense(editing)["settlement_id"] shouldBe null
-                (findExpense(editing)["edit_lock_token"] != null) shouldBe true
-            }
-        }
-
-        test("전체 선택 대상이 513개이면 400으로 거절하고 정산을 만들지 않는다") {
-            // given
-            val trip = createTrip()
-            insertExpenses(trip, SettlementPreparationResult.MAX_EXPENSE_COUNT + 1)
-
-            // when
-            val failure =
-                shouldThrow<BusinessException> {
-                    startSettlementPreparationUseCase.start(
-                        trip.adminMemberId,
-                        trip.tripId,
-                        StartSettlementPreparationCommand.Filter(null, null, emptyList()),
-                    )
-                }
-
-            // then
-            assertSoftly {
-                failure.errorCode shouldBe CommonErrorCode.INVALID_REQUEST
-                countSettlements(trip.tripId) shouldBe 0
-                jdbc.queryForObject(
-                    "SELECT count(*) FROM expense WHERE trip_id = ? AND settlement_id IS NOT NULL",
-                    Long::class.java,
-                    trip.tripId,
-                ) shouldBe 0L
-            }
-        }
-
-        test("전체 선택 대상이 없거나 시작일이 종료일보다 뒤면 400으로 거절한다") {
-            // given
-            val trip = createTrip()
-            val available = insertExpense(trip, paidDate = "2026-11-05")
-            val locked =
-                insertExpense(trip, lock = Lock(trip.recorderId, UUID.randomUUID(), Instant.now().plusSeconds(60)), paidDate = "2026-11-06")
-            val day = { date: String -> LocalDate.parse(date) }
-
-            // when
-            val failures =
-                mapOf(
-                    "수정 중인 지출만 남음" to StartSettlementPreparationCommand.Filter(null, null, listOf(available)),
-                    "모두 제외" to StartSettlementPreparationCommand.Filter(null, null, listOf(available, locked)),
-                    "기간 안의 지출 없음" to StartSettlementPreparationCommand.Filter(day("2026-11-10"), null, emptyList()),
-                    "시작일이 종료일보다 뒤" to StartSettlementPreparationCommand.Filter(day("2026-11-06"), day("2026-11-05"), emptyList()),
-                ).mapValues { (_, command) ->
-                    shouldThrow<BusinessException> {
-                        startSettlementPreparationUseCase.start(
-                            trip.adminMemberId,
-                            trip.tripId,
-                            command,
-                        )
-                    }.errorCode
-                }
-
-            // then
-            assertSoftly {
-                failures shouldBe
-                    mapOf(
-                        "수정 중인 지출만 남음" to CommonErrorCode.INVALID_REQUEST,
-                        "모두 제외" to CommonErrorCode.INVALID_REQUEST,
-                        "기간 안의 지출 없음" to CommonErrorCode.INVALID_REQUEST,
-                        "시작일이 종료일보다 뒤" to CommonErrorCode.INVALID_REQUEST,
-                    )
-                findExpense(available)["settlement_id"] shouldBe null
-                countSettlements(trip.tripId) shouldBe 0
             }
         }
 
@@ -460,24 +367,6 @@ class StartSettlementPreparationUseCaseTest : IntegrationTestSupport() {
             }
         }
 
-        test("전체 선택은 만료된 준비가 점유한 지출도 대상에 넣는다") {
-            // given
-            val trip = createTrip()
-            val available = insertExpense(trip)
-            val heldByExpired = insertExpense(trip, settlementId = insertPreparation(trip, Instant.now().minusSeconds(1)))
-
-            // when
-            val preparation =
-                startSettlementPreparationUseCase.start(
-                    trip.adminMemberId,
-                    trip.tripId,
-                    StartSettlementPreparationCommand.Filter(null, null, emptyList()),
-                )
-
-            // then
-            preparation.expenseIds shouldBe listOf(available, heldByExpired)
-        }
-
         test("만료되지 않은 준비나 발행된 정산이 점유한 지출이면 정리하지 않고 409로 거절한다") {
             // given
             val trip = createTrip()
@@ -575,7 +464,7 @@ class StartSettlementPreparationUseCaseTest : IntegrationTestSupport() {
         }
     }
 
-    private fun explicit(expenseIds: List<Long>): StartSettlementPreparationCommand = StartSettlementPreparationCommand.Explicit(expenseIds)
+    private fun explicit(expenseIds: List<Long>): StartSettlementPreparationCommand = StartSettlementPreparationCommand(expenseIds)
 
     /**
      * 다른 트랜잭션에서 [settlementId] 행을 잠근 채 [first]가 그 잠금을 기다리게 한 뒤 [second]도 기다리게 하고, 아무것도 바꾸지 않고 커밋합니다.

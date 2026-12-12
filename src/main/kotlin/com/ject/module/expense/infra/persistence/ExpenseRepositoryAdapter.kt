@@ -89,13 +89,6 @@ class ExpenseRepositoryAdapter(
         limit: Int,
     ): List<Expense> = expenseJdslRepository.findExpenses(tripId, fromDate, toDate, offset, limit)
 
-    override fun findUnsettledExpenseIds(
-        tripId: Long,
-        fromDate: LocalDate?,
-        toDate: LocalDate?,
-        now: Instant,
-    ): List<Long> = expenseJdslRepository.findUnsettledExpenseIds(tripId, fromDate, toDate, now)
-
     override fun findExpenseIdsBySettlementId(settlementId: Long): List<Long> = expenseJpaRepository.findIdsBySettlementId(settlementId)
 
     override fun findExpenseAmountsBySettlementId(settlementId: Long): List<ExpenseAmountResult> {
@@ -223,6 +216,12 @@ class ExpenseRepositoryAdapter(
         settlementId: Long,
         now: Instant,
     ): Int = expenseJpaRepository.occupyForSettlement(expenseIds, tripId, settlementId, now)
+
+    override fun findEditLockedExpenseIds(
+        expenseIds: Collection<Long>,
+        tripId: Long,
+        now: Instant,
+    ): List<Long> = expenseJpaRepository.findEditLockedIds(expenseIds, tripId, now)
 
     override fun releaseSettlementOccupation(
         settlementId: Long,

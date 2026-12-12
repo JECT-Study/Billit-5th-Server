@@ -167,7 +167,7 @@ class CancelSettlementUseCaseTest : IntegrationTestSupport() {
             startSettlementPreparationUseCase.start(
                 trip.adminMemberId,
                 trip.tripId,
-                StartSettlementPreparationCommand.Explicit(listOf(expenseId)),
+                StartSettlementPreparationCommand(listOf(expenseId)),
             )
         val method = SettlementMethod.SINGLE_CURRENCY
         previewSettlementUseCase.preview(trip.adminMemberId, trip.tripId, preparation.settlementId, preparation.lockToken, method)
