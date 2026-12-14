@@ -255,6 +255,15 @@ paths:
                       size: 20
                       totalElements: 2
                       hasNext: false
+                emptyResult:
+                  summary: 받은 알림이 없음
+                  value:
+                    data: []
+                    page:
+                      page: 0
+                      size: 20
+                      totalElements: 0
+                      hasNext: false
         '400':
           $ref: '../common/components.yml#/responses/BadRequest'
         '401':

@@ -15,6 +15,8 @@ import org.testcontainers.containers.wait.strategy.Wait
 import org.testcontainers.postgresql.PostgreSQLContainer
 import java.sql.Connection
 import java.time.Instant
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.TimeUnit
 
 @ActiveProfiles("test")
 @SpringBootTest
@@ -39,14 +41,18 @@ abstract class IntegrationTestSupport : FunSpec() {
         jdbc.update("DELETE FROM notification")
     }
 
-    /** 커밋 뒤 비동기로 실행하는 이벤트 처리가 모두 끝날 때까지 최대 10초 기다립니다. */
+    /**
+     * 커밋 뒤 비동기로 실행하는 이벤트 처리가 모두 끝날 때까지 최대 10초 기다립니다.
+     *
+     * worker가 큐에서 작업을 꺼낸 뒤 실행을 시작하기 전에는 executor의 작업 수 통계가 그 작업을 세지 않으므로 통계로 끝을 판단하지 않습니다.
+     * 대신 worker 수만큼 대기 작업을 큐 끝에 넣고 모두 같은 지점에서 만나기를 기다립니다. 큐는 순서대로 실행되고 앞선 작업을 실행 중인 worker는 이 지점에 오지 못하므로,
+     * 모두 만났다면 그 앞에 넣은 작업은 모두 끝났습니다.
+     */
     protected fun awaitAsyncEvents() {
-        val pool = eventExecutor.threadPoolExecutor
-        val deadline = Instant.now().plusSeconds(10)
-        while (pool.completedTaskCount < pool.taskCount) {
-            check(Instant.now().isBefore(deadline)) { "비동기 이벤트 처리가 10초 안에 끝나지 않았습니다." }
-            Thread.sleep(10)
-        }
+        val workers = eventExecutor.corePoolSize
+        val rendezvous = CyclicBarrier(workers)
+        val waits = List(workers) { eventExecutor.submit { rendezvous.await(10, TimeUnit.SECONDS) } }
+        waits.forEach { it.get(10, TimeUnit.SECONDS) }
     }
 
     /**
