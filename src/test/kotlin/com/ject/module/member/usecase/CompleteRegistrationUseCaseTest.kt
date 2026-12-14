@@ -19,9 +19,11 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.security.oauth2.jwt.JwtDecoder
+import java.util.concurrent.Callable
 import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import javax.sql.DataSource
 
 class CompleteRegistrationUseCaseTest : IntegrationTestSupport() {
     @Autowired
@@ -30,6 +32,9 @@ class CompleteRegistrationUseCaseTest : IntegrationTestSupport() {
     @Autowired
     @Qualifier("memberJwtDecoder")
     private lateinit var memberJwtDecoder: JwtDecoder
+
+    @Autowired
+    private lateinit var dataSource: DataSource
 
     private val memberIds = mutableListOf<Long>()
 
@@ -282,6 +287,48 @@ class CompleteRegistrationUseCaseTest : IntegrationTestSupport() {
                 findMember(memberId)["status"] shouldBe "ACTIVE"
                 countRows("member_consent", memberId) shouldBe 1
                 countSessions(memberId) shouldBe 2
+            }
+        }
+
+        test("주기 삭제가 먼저 잠근 가입 중 회원의 가입 완료 요청은 삭제가 끝난 뒤 인증 실패로 거절하고 동의 이력과 세션을 남기지 않는다") {
+            // given
+            val memberId = createMember("PENDING")
+            jdbc.update("UPDATE member SET registration_token_issued_at = now() - INTERVAL '25 hours' WHERE id = ?", memberId)
+            val termsId = createPolicy("TERMS", "v1", isRequired = true)
+            val executor = Executors.newSingleThreadExecutor()
+
+            // when
+            val exception =
+                try {
+                    dataSource.connection.use { connection ->
+                        connection.autoCommit = false
+                        // 주기 삭제가 회원 행을 지우고 아직 커밋하지 않은 상태입니다.
+                        connection.createStatement().use { it.execute("SELECT delete_expired_pending_members(INTERVAL '24 hours')") }
+                        val completion =
+                            executor.submit(
+                                Callable {
+                                    shouldThrow<BusinessException> {
+                                        completeRegistrationUseCase.complete(
+                                            memberId,
+                                            command(listOf(PolicyAgreement(termsId, agreed = true))),
+                                        )
+                                    }
+                                },
+                            )
+                        awaitLockWaiters(connection)
+                        connection.commit()
+                        completion.get(20, TimeUnit.SECONDS)
+                    }
+                } finally {
+                    executor.shutdownNow()
+                }
+
+            // then
+            assertSoftly {
+                exception.errorCode shouldBe CommonErrorCode.UNAUTHORIZED
+                jdbc.queryForObject("SELECT count(*) FROM member WHERE id = ?", Int::class.java, memberId) shouldBe 0
+                countRows("member_consent", memberId) shouldBe 0
+                countSessions(memberId) shouldBe 0
             }
         }
 

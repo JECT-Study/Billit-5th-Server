@@ -153,7 +153,7 @@ class AuthTokenCreatorTest : IntegrationTestSupport() {
                 )
 
             // when
-            val token = creator.createRegistrationToken(memberId)
+            val token = creator.createRegistrationToken(memberId, issuedAt = now)
 
             // then
             val claims = SignedJWT.parse(token).jwtClaimsSet

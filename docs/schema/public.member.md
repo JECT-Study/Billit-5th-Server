@@ -16,6 +16,7 @@
 | created_at                     | timestamp with time zone |         | false    |                                                                                                                                                                                                                                                         |         |
 | updated_at                     | timestamp with time zone |         | false    |                                                                                                                                                                                                                                                         |         |
 | profile_image_key              | varchar(255)             |         | true     |                                                                                                                                                                                                                                                         |         |
+| registration_token_issued_at   | timestamp with time zone |         | true     |                                                                                                                                                                                                                                                         |         |
 
 ## Viewpoints
 
@@ -63,6 +64,7 @@ erDiagram
   timestamp_with_time_zone created_at ""
   timestamp_with_time_zone updated_at ""
   varchar_255_ profile_image_key ""
+  timestamp_with_time_zone registration_token_issued_at ""
 }
 "public.trip_member" {
   bigint id ""
