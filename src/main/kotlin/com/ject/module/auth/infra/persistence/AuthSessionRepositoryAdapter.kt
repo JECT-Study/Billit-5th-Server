@@ -36,6 +36,15 @@ class AuthSessionRepositoryAdapter(
         revokedAt: Instant,
     ): Boolean = authSessionJpaRepository.revokeIfActive(id, revokedAt) == 1
 
+    override fun lockIfActive(
+        id: UUID,
+        memberId: Long,
+    ): Boolean = authSessionJpaRepository.lockIfActive(id, memberId) != null
+
+    override fun lockByMemberId(memberId: Long) {
+        authSessionJpaRepository.lockByMemberId(memberId)
+    }
+
     override fun deleteByMemberId(memberId: Long) {
         authSessionJpaRepository.deleteByMemberId(memberId)
     }
