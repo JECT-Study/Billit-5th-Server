@@ -1246,6 +1246,46 @@ class SettlementControllerTest : IntegrationTestSupport() {
                     unauthorized.statusCode() shouldBe 401
                 }
             }
+            test("tripId를 보내면 그 여행의 정산만 200으로 받고, 숫자가 아닌 값은 400이며, 참여하지 않은 여행은 빈 목록이다") {
+                // given
+                val trip = createTrip()
+                val guestId = addTripMember(trip.tripId, null, "서연", "MEMBER", "GUEST")
+                val tripSettlementId = insertPublishedSettlement(trip, "IN_PROGRESS", "SINGLE_CURRENCY", PUBLISHED_AT)
+                includeInSettlement(
+                    trip,
+                    tripSettlementId,
+                    insertExpenseWithShares(trip, "KRW", 12000, 12000, trip.adminId, listOf(Share(guestId, 12000, 12000))),
+                )
+                val otherTrip = createTrip()
+                val otherAdminId = addTripMember(otherTrip.tripId, trip.adminMemberId, "도윤", "MEMBER", "MEMBER")
+                val otherGuestId = addTripMember(otherTrip.tripId, null, "서연", "MEMBER", "GUEST")
+                val otherSettlementId = insertPublishedSettlement(otherTrip, "COMPLETED", "SINGLE_CURRENCY", PUBLISHED_AT.plusSeconds(60))
+                includeInSettlement(
+                    otherTrip,
+                    otherSettlementId,
+                    insertExpenseWithShares(otherTrip, "KRW", 8000, 8000, otherAdminId, listOf(Share(otherGuestId, 8000, 8000))),
+                )
+                val token = accessToken(trip.adminMemberId)
+                val path = "/api/v1/me/settlement-statements"
+
+                // when
+                val all = getPath(path, token)
+                val filtered = getPath("$path?tripId=${trip.tripId}", token)
+                val withStatus = getPath("$path?tripId=${trip.tripId}&status=COMPLETED", token)
+                val notMine = getPath("$path?tripId=${Long.MAX_VALUE}", token)
+                val invalid = getPath("$path?tripId=abc", token)
+
+                // then
+                assertSoftly {
+                    listOf(all, filtered, withStatus, notMine).map { it.statusCode() } shouldBe List(4) { 200 }
+                    ids(all) shouldBe listOf(otherSettlementId.toString(), tripSettlementId.toString())
+                    ids(filtered) shouldBe listOf(tripSettlementId.toString())
+                    ((body(filtered)["page"] as Map<*, *>)["totalElements"]) shouldBe 1
+                    ids(withStatus) shouldBe emptyList<String>()
+                    ids(notMine) shouldBe emptyList<String>()
+                    invalid.statusCode() shouldBe 400
+                }
+            }
             test("탈퇴 회원의 기록을 일부 삭제한 정산은 목록의 내 송금 총액이 null이고 상세와 정산서의 hasDeletedRecords가 true다") {
                 // given
                 val trip = createTrip()
@@ -1902,6 +1942,10 @@ class SettlementControllerTest : IntegrationTestSupport() {
     }
 
     private fun body(response: HttpResponse<String>): Map<*, *> = jsonMapper.readValue(response.body(), Map::class.java)
+
+    /** 목록 응답의 `data`에서 정산 ID를 순서대로 읽습니다. */
+    private fun ids(response: HttpResponse<String>): List<Any?> =
+        (body(response)["data"] as List<*>).map { (it as Map<*, *>)["settlementId"] }
 
     private fun errorBody(
         code: String,
