@@ -48,8 +48,26 @@ interface PushDeviceJpaRepository : JpaRepository<PushDevice, Long> {
     ): Int
 
     @Modifying
+    @Query(
+        nativeQuery = true,
+        value = "DELETE FROM push_ticket WHERE push_token IN (SELECT push_token FROM push_device WHERE member_id = :memberId)",
+    )
+    fun deleteTicketsByMemberId(
+        @Param("memberId") memberId: Long,
+    ): Int
+
+    @Modifying
     @Query("DELETE FROM PushDevice d WHERE d.memberId = :memberId")
     fun deleteByMemberId(
         @Param("memberId") memberId: Long,
+    ): Int
+
+    fun findByMemberIdIn(memberIds: Collection<Long>): List<PushDevice>
+
+    @Modifying
+    @Query("DELETE FROM PushDevice d WHERE d.pushToken = :pushToken AND d.createdAt <= :sentAt")
+    fun deleteUnregistered(
+        @Param("pushToken") pushToken: String,
+        @Param("sentAt") sentAt: Instant,
     ): Int
 }

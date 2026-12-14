@@ -1,6 +1,7 @@
 package com.ject.module.notification.infra.persistence
 
 import com.ject.module.notification.domain.PushDeviceRepository
+import com.ject.module.notification.domain.PushDeviceToken
 import com.ject.module.notification.infra.persistence.jpa.PushDeviceJpaRepository
 import org.springframework.stereotype.Repository
 import java.time.Instant
@@ -26,6 +27,22 @@ class PushDeviceRepositoryAdapter(
     }
 
     override fun deleteByMemberId(memberId: Long) {
+        // 티켓은 토큰으로만 회원과 이어지므로 기기 행을 지우기 전에 지웁니다.
+        pushDeviceJpaRepository.deleteTicketsByMemberId(memberId)
         pushDeviceJpaRepository.deleteByMemberId(memberId)
+    }
+
+    override fun findByMemberIds(memberIds: Collection<Long>): List<PushDeviceToken> =
+        if (memberIds.isEmpty()) {
+            emptyList()
+        } else {
+            pushDeviceJpaRepository.findByMemberIdIn(memberIds).map { PushDeviceToken(it.authSessionId, it.memberId, it.pushToken) }
+        }
+
+    override fun deleteUnregistered(
+        pushToken: String,
+        sentAt: Instant,
+    ) {
+        pushDeviceJpaRepository.deleteUnregistered(pushToken, sentAt)
     }
 }

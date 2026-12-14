@@ -119,6 +119,14 @@ app:
       cleanup-cron: "0 50 3 * * *"
   notification:
     cleanup-cron: "0 55 3 * * *"
+    push-receipt-cron: "0 */15 * * * *"
+  expo-push:
+    enabled: ${EXPO_PUSH_ENABLED:false}
+    access-token: "${EXPO_ACCESS_TOKEN:}"
+    base-url: ${EXPO_PUSH_BASE_URL:https://exp.host}
+    connect-timeout: ${EXPO_PUSH_CONNECT_TIMEOUT:2s}
+    read-timeout: ${EXPO_PUSH_READ_TIMEOUT:10s}
+    retry-delays: 1s,2s
   expense:
     receipt-recognition:
       provider: ${RECEIPT_RECOGNITION_PROVIDER:gemini}
