@@ -45,6 +45,20 @@ class UpdateNotificationSettingsUseCaseTest : IntegrationTestSupport() {
             }
         }
 
+        test("탈퇴한 회원이 모든 설정을 생략해도 401 COMMON_UNAUTHORIZED로 실패하고 설정 행을 만들지 않는다") {
+            // given
+            val memberId = withdrawnMember()
+
+            // when
+            val failure = shouldThrow<BusinessException> { updateNotificationSettingsUseCase.update(memberId, null, null, null) }
+
+            // then
+            assertSoftly {
+                failure.errorCode shouldBe CommonErrorCode.UNAUTHORIZED
+                jdbc.queryForObject("SELECT count(*) FROM notification_setting WHERE member_id = ?", Long::class.java, memberId) shouldBe 0
+            }
+        }
+
         test("행이 없는 회원의 서로 다른 설정을 동시에 바꾸면 두 요청 모두 성공하고 두 변경이 모두 남는다") {
             repeat(REPEAT_COUNT) {
                 // given

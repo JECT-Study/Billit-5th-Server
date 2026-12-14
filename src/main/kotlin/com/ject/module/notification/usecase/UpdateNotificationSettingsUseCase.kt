@@ -14,8 +14,8 @@ import java.time.Clock
  *
  * 설정은 회원 계정에 저장하므로 회원이 로그인한 모든 기기에 같이 적용됩니다.
  *
- * 바꾸기 전에 회원 행을 공유 잠금으로 잠급니다. 탈퇴도 회원 행을 먼저 잠그므로, 탈퇴가 설정을 지운 뒤 설정 행이 다시 생기지 않습니다.
- * 탈퇴한 회원이면 401 `COMMON_UNAUTHORIZED`입니다.
+ * 요청 내용과 관계없이 먼저 회원 행을 공유 잠금으로 잠급니다. 탈퇴도 회원 행을 먼저 잠그므로, 탈퇴가 설정을 지운 뒤 설정 행이 다시 생기지 않습니다.
+ * 탈퇴한 회원이면 모든 설정이 `null`인 요청도 401 `COMMON_UNAUTHORIZED`입니다.
  */
 @Service
 class UpdateNotificationSettingsUseCase(
@@ -30,11 +30,11 @@ class UpdateNotificationSettingsUseCase(
         receivedPushEnabled: Boolean?,
         expensePushEnabled: Boolean?,
     ): NotificationSettings {
-        if (settlementPushEnabled == null && receivedPushEnabled == null && expensePushEnabled == null) {
-            return notificationSettingRepository.find(memberId)
-        }
         if (!memberRepository.lockIfNotWithdrawn(memberId)) {
             throw BusinessException(CommonErrorCode.UNAUTHORIZED)
+        }
+        if (settlementPushEnabled == null && receivedPushEnabled == null && expensePushEnabled == null) {
+            return notificationSettingRepository.find(memberId)
         }
         return notificationSettingRepository.update(
             memberId = memberId,
