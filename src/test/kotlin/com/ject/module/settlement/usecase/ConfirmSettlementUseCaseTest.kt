@@ -24,6 +24,7 @@ import io.kotest.matchers.shouldBe
 import jakarta.persistence.EntityManagerFactory
 import org.hibernate.SessionFactory
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.transaction.support.TransactionTemplate
 import java.math.BigDecimal
@@ -76,6 +77,9 @@ class ConfirmSettlementUseCaseTest : IntegrationTestSupport() {
     private lateinit var settlementCalculator: SettlementCalculator
 
     @Autowired
+    private lateinit var eventPublisher: ApplicationEventPublisher
+
+    @Autowired
     private lateinit var transactionTemplate: TransactionTemplate
 
     @Autowired
@@ -89,6 +93,7 @@ class ConfirmSettlementUseCaseTest : IntegrationTestSupport() {
 
     init {
         afterEach {
+            deleteNotificationsAfterAsyncEvents()
             tripIds.forEach { id ->
                 jdbc.update("DELETE FROM transfer WHERE trip_id = ?", id)
                 jdbc.update(
@@ -1246,11 +1251,14 @@ class ConfirmSettlementUseCaseTest : IntegrationTestSupport() {
             // when
             val (fewStatements, manyStatements, many) =
                 try {
+                    // 확정 뒤 비동기로 저장하는 알림의 SQL도 통계에 잡히므로, 알림 처리가 끝난 뒤에 세어 두 경우 모두 같은 알림 SQL을 포함합니다.
                     statistics.clear()
                     confirmAsAdmin(trip, fewId, token, SettlementMethod.SINGLE_CURRENCY)
+                    awaitAsyncEvents()
                     val fewStatements = statistics.prepareStatementCount
                     statistics.clear()
                     val many = confirmAsAdmin(trip, manyId, token, SettlementMethod.SINGLE_CURRENCY)
+                    awaitAsyncEvents()
                     Triple(fewStatements, statistics.prepareStatementCount, many)
                 } finally {
                     statistics.isStatisticsEnabled = false
@@ -1287,7 +1295,8 @@ class ConfirmSettlementUseCaseTest : IntegrationTestSupport() {
         token: UUID,
     ): SettlementDetailResult {
         val clock = Clock.fixed(now, ZoneOffset.UTC)
-        val useCase = ConfirmSettlementUseCase(tripRepository, settlementRepository, expenseRepository, settlementCalculator, clock)
+        val useCase =
+            ConfirmSettlementUseCase(tripRepository, settlementRepository, expenseRepository, settlementCalculator, eventPublisher, clock)
         return checkNotNull(
             transactionTemplate.execute {
                 useCase.confirm(trip.adminMemberId, trip.tripId, settlementId, token, SettlementMethod.SINGLE_CURRENCY)

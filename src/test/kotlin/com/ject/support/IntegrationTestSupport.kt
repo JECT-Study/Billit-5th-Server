@@ -3,8 +3,10 @@ package com.ject.support
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.extensions.spring.SpringExtension
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
@@ -13,6 +15,8 @@ import org.testcontainers.containers.wait.strategy.Wait
 import org.testcontainers.postgresql.PostgreSQLContainer
 import java.sql.Connection
 import java.time.Instant
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.TimeUnit
 
 @ActiveProfiles("test")
 @SpringBootTest
@@ -23,6 +27,33 @@ abstract class IntegrationTestSupport : FunSpec() {
 
     @Autowired
     protected lateinit var jdbc: JdbcTemplate
+
+    @Autowired
+    @Qualifier("eventExecutor")
+    private lateinit var eventExecutor: ThreadPoolTaskExecutor
+
+    /**
+     * 정산 확정, 정산 취소, 수령 확인과 지출 저장은 커밋 뒤 비동기로 알림을 저장합니다.
+     * 이런 처리를 실행한 테스트는 정산과 지출을 지우기 전에 이 메서드로 알림 저장이 끝나기를 기다렸다가 알림을 모두 지웁니다.
+     */
+    protected fun deleteNotificationsAfterAsyncEvents() {
+        awaitAsyncEvents()
+        jdbc.update("DELETE FROM notification")
+    }
+
+    /**
+     * 커밋 뒤 비동기로 실행하는 이벤트 처리가 모두 끝날 때까지 최대 10초 기다립니다.
+     *
+     * worker가 큐에서 작업을 꺼낸 뒤 실행을 시작하기 전에는 executor의 작업 수 통계가 그 작업을 세지 않으므로 통계로 끝을 판단하지 않습니다.
+     * 대신 worker 수만큼 대기 작업을 큐 끝에 넣고 모두 같은 지점에서 만나기를 기다립니다. 큐는 순서대로 실행되고 앞선 작업을 실행 중인 worker는 이 지점에 오지 못하므로,
+     * 모두 만났다면 그 앞에 넣은 작업은 모두 끝났습니다.
+     */
+    protected fun awaitAsyncEvents() {
+        val workers = eventExecutor.corePoolSize
+        val rendezvous = CyclicBarrier(workers)
+        val waits = List(workers) { eventExecutor.submit { rendezvous.await(10, TimeUnit.SECONDS) } }
+        waits.forEach { it.get(10, TimeUnit.SECONDS) }
+    }
 
     /**
      * [lockHolder] 연결이 쥔 잠금을 직접 또는 다른 대기 세션을 거쳐 기다리는 세션이 [waiters]개가 될 때까지 최대 10초 기다립니다.

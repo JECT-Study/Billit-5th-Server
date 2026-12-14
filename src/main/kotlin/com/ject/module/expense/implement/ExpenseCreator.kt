@@ -17,7 +17,9 @@ import com.ject.module.expense.domain.ExpenseRepository
 import com.ject.module.expense.domain.ExpenseShareAmount
 import com.ject.module.expense.domain.PaymentMethod
 import com.ject.module.expense.domain.RateSource
+import com.ject.module.expense.event.ExpenseCreated
 import com.ject.module.trip.domain.TripRepository
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
@@ -29,6 +31,7 @@ class ExpenseCreator(
     private val expenseDraftRepository: ExpenseDraftRepository,
     private val tripRepository: TripRepository,
     private val manualExchangeRateRepository: ManualExchangeRateRepository,
+    private val eventPublisher: ApplicationEventPublisher,
     private val clock: Clock,
 ) {
     /**
@@ -42,6 +45,8 @@ class ExpenseCreator(
      *   지울 지출 임시저장본이 없거나 다른 참여자의 지출 임시저장본이면 지우지 않고 지출 저장을 계속합니다. 지출 저장이 롤백되면 지출 임시저장본도 남습니다.
      * - 지출 임시저장본은 지출 행을 넣기 전에 지웁니다. 지출 행을 넣으면 외래 키 검사가 기록자의 참여 정보 행을 커밋까지 공유 잠금으로 쥐므로,
      *   그 뒤에 지출 임시저장본 잠금을 기다리면 지출 임시저장본을 먼저 잠그고 참여 정보를 바꾸는 같은 회원의 탈퇴와 서로 기다리는 교착이 납니다.
+     * - 저장한 뒤 [ExpenseCreated]를 발행합니다. 이 메서드가 지출 저장의 트랜잭션이므로 UseCase 대신 여기서 발행해야 커밋한 뒤에만 알림을 저장합니다.
+     *   고유키 중복으로 롤백하면 알림을 저장하지 않습니다.
      */
     @Transactional
     fun create(
@@ -85,6 +90,15 @@ class ExpenseCreator(
             )
         createItemsAndShareAmounts(tripId, expenseId, command, calculation)
         autoSaveManualExchangeRate(tripId, createdByTripMemberId, command)
+        eventPublisher.publishEvent(
+            ExpenseCreated(
+                tripId = tripId,
+                expenseId = expenseId,
+                createdByTripMemberId = createdByTripMemberId,
+                payerTripMemberId = command.payerTripMemberId,
+                shareTripMemberIds = calculation.shares.map { it.tripMemberId }.toSet(),
+            ),
+        )
         return expenseId
     }
 
