@@ -2,33 +2,33 @@
 
 ## Columns
 
-| Name                | Type                     | Default | Nullable | Children                                                                                                                                                                                                                                                                                                                                              | Comment |
-| ------------------- | ------------------------ | ------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
-| id                  | bigint                   |         | false    | [public.trip_member](public.trip_member.md) [public.expense](public.expense.md) [public.expense_share_amount](public.expense_share_amount.md) [public.manual_exchange_rate](public.manual_exchange_rate.md) [public.settlement](public.settlement.md) [public.settlement_expense](public.settlement_expense.md) [public.transfer](public.transfer.md) |         |
-| name                | varchar(15)              |         | false    |                                                                                                                                                                                                                                                                                                                                                       |         |
-| start_date          | date                     |         | false    |                                                                                                                                                                                                                                                                                                                                                       |         |
-| end_date            | date                     |         | false    |                                                                                                                                                                                                                                                                                                                                                       |         |
-| country_code        | varchar(3)               |         | false    |                                                                                                                                                                                                                                                                                                                                                       |         |
-| base_currency       | character(3)             |         | false    |                                                                                                                                                                                                                                                                                                                                                       |         |
-| member_capacity     | integer                  |         | false    |                                                                                                                                                                                                                                                                                                                                                       |         |
-| confirmed_at        | timestamp with time zone |         | true     |                                                                                                                                                                                                                                                                                                                                                       |         |
-| invite_code         | varchar(20)              |         | false    |                                                                                                                                                                                                                                                                                                                                                       |         |
-| deleted_at          | timestamp with time zone |         | true     |                                                                                                                                                                                                                                                                                                                                                       |         |
-| created_at          | timestamp with time zone |         | false    |                                                                                                                                                                                                                                                                                                                                                       |         |
-| updated_at          | timestamp with time zone |         | false    |                                                                                                                                                                                                                                                                                                                                                       |         |
-| custom_country_name | varchar(10)              |         | true     |                                                                                                                                                                                                                                                                                                                                                       |         |
-| idempotency_key     | uuid                     |         | false    |                                                                                                                                                                                                                                                                                                                                                       |         |
-| status              | trip_status              |         | false    |                                                                                                                                                                                                                                                                                                                                                       |         |
-| records_deleted_at  | timestamp with time zone |         | true     |                                                                                                                                                                                                                                                                                                                                                       |         |
+| Name                | Type                     | Default | Nullable | Children                                                                                                                                                                                                                                                                                                                                                                                              | Comment |
+| ------------------- | ------------------------ | ------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| id                  | bigint                   |         | false    | [public.trip_member](public.trip_member.md) [public.expense](public.expense.md) [public.expense_share_amount](public.expense_share_amount.md) [public.manual_exchange_rate](public.manual_exchange_rate.md) [public.settlement](public.settlement.md) [public.settlement_expense](public.settlement_expense.md) [public.transfer](public.transfer.md) [public.expense_draft](public.expense_draft.md) |         |
+| name                | varchar(15)              |         | false    |                                                                                                                                                                                                                                                                                                                                                                                                       |         |
+| start_date          | date                     |         | false    |                                                                                                                                                                                                                                                                                                                                                                                                       |         |
+| end_date            | date                     |         | false    |                                                                                                                                                                                                                                                                                                                                                                                                       |         |
+| country_code        | varchar(3)               |         | false    |                                                                                                                                                                                                                                                                                                                                                                                                       |         |
+| base_currency       | character(3)             |         | false    |                                                                                                                                                                                                                                                                                                                                                                                                       |         |
+| member_capacity     | integer                  |         | false    |                                                                                                                                                                                                                                                                                                                                                                                                       |         |
+| confirmed_at        | timestamp with time zone |         | true     |                                                                                                                                                                                                                                                                                                                                                                                                       |         |
+| invite_code         | varchar(20)              |         | false    |                                                                                                                                                                                                                                                                                                                                                                                                       |         |
+| deleted_at          | timestamp with time zone |         | true     |                                                                                                                                                                                                                                                                                                                                                                                                       |         |
+| created_at          | timestamp with time zone |         | false    |                                                                                                                                                                                                                                                                                                                                                                                                       |         |
+| updated_at          | timestamp with time zone |         | false    |                                                                                                                                                                                                                                                                                                                                                                                                       |         |
+| custom_country_name | varchar(10)              |         | true     |                                                                                                                                                                                                                                                                                                                                                                                                       |         |
+| idempotency_key     | uuid                     |         | false    |                                                                                                                                                                                                                                                                                                                                                                                                       |         |
+| status              | trip_status              |         | false    |                                                                                                                                                                                                                                                                                                                                                                                                       |         |
+| records_deleted_at  | timestamp with time zone |         | true     |                                                                                                                                                                                                                                                                                                                                                                                                       |         |
 
 ## Viewpoints
 
-| Name                   | Definition                                |
-| ---------------------- | ----------------------------------------- |
-| [여행](viewpoint-2.md) | 여행과 여행 참여자                        |
-| [지출](viewpoint-3.md) | 지출, 지출 항목과 참여자별 부담 금액      |
-| [환율](viewpoint-4.md) | 수동 환율과 기준 환율 수집                |
-| [정산](viewpoint-5.md) | 정산, 정산 대상 지출의 스냅숏과 송금 관계 |
+| Name                   | Definition                                            |
+| ---------------------- | ----------------------------------------------------- |
+| [여행](viewpoint-2.md) | 여행과 여행 참여자                                    |
+| [지출](viewpoint-3.md) | 지출, 지출 항목, 참여자별 부담 금액과 지출 임시저장본 |
+| [환율](viewpoint-4.md) | 수동 환율과 기준 환율 수집                            |
+| [정산](viewpoint-5.md) | 정산, 정산 대상 지출의 스냅숏과 송금 관계             |
 
 ## Constraints
 
@@ -61,6 +61,7 @@ erDiagram
 "public.settlement" }o--|| "public.trip" : "FOREIGN KEY (trip_id) REFERENCES trip(id)"
 "public.settlement_expense" }o--|| "public.trip" : "FOREIGN KEY (trip_id) REFERENCES trip(id)"
 "public.transfer" }o--|| "public.trip" : "FOREIGN KEY (trip_id) REFERENCES trip(id)"
+"public.expense_draft" }o--|| "public.trip" : "FOREIGN KEY (trip_id) REFERENCES trip(id)"
 
 "public.trip" {
   bigint id ""
@@ -180,6 +181,28 @@ erDiagram
   character_3_ currency ""
   bigint amount ""
   timestamp_with_time_zone received_at ""
+  timestamp_with_time_zone created_at ""
+  timestamp_with_time_zone updated_at ""
+}
+"public.expense_draft" {
+  bigint id ""
+  bigint trip_id FK ""
+  bigint created_by_trip_member_id FK ""
+  uuid idempotency_key ""
+  varchar_50_ name ""
+  split_type split_type ""
+  character_3_ currency ""
+  date paid_date ""
+  payment_method payment_method ""
+  bigint payer_trip_member_id ""
+  numeric_12_2_ amount ""
+  numeric_12_2_ discount_amount ""
+  numeric_24_12_ exchange_rate ""
+  rate_source exchange_rate_source ""
+  varchar_50_ exchange_rate_provider ""
+  date exchange_rate_base_date ""
+  jsonb trip_member_ids ""
+  jsonb items ""
   timestamp_with_time_zone created_at ""
   timestamp_with_time_zone updated_at ""
 }

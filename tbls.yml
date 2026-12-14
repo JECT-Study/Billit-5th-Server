@@ -59,12 +59,13 @@ viewpoints:
         tables:
           - member
   - name: 지출
-    desc: 지출, 지출 항목과 참여자별 부담 금액
+    desc: 지출, 지출 항목, 참여자별 부담 금액과 지출 임시저장본
     tables:
       - expense
       - expense_item
       - expense_item_member
       - expense_share_amount
+      - expense_draft
       - trip
       - trip_member
       - settlement
@@ -76,6 +77,7 @@ viewpoints:
           - expense_item
           - expense_item_member
           - expense_share_amount
+          - expense_draft
       - name: 다른 업무
         desc: 외래 키로 참조하는 다른 업무의 테이블
         tables:

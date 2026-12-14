@@ -6,7 +6,9 @@ import com.ject.module.expense.domain.CreateExpenseCommand
 import com.ject.module.expense.domain.ExpenseCurrency
 import com.ject.module.expense.domain.PaymentMethod
 import com.ject.module.expense.domain.RateSource
+import com.ject.module.expense.domain.SaveExpenseDraftCommand
 import com.ject.module.expense.domain.SplitType
+import com.ject.module.expense.usecase.CreateExpenseDraftUseCase
 import com.ject.module.expense.usecase.CreateExpenseUseCase
 import com.ject.module.settlement.domain.StartSettlementPreparationCommand
 import com.ject.module.settlement.usecase.StartSettlementPreparationUseCase
@@ -35,6 +37,9 @@ class DeleteTripUseCaseTest : IntegrationTestSupport() {
     @Autowired
     private lateinit var startSettlementPreparationUseCase: StartSettlementPreparationUseCase
 
+    @Autowired
+    private lateinit var createExpenseDraftUseCase: CreateExpenseDraftUseCase
+
     private val memberIds = mutableListOf<Long>()
     private val tripIds = mutableListOf<Long>()
 
@@ -44,6 +49,7 @@ class DeleteTripUseCaseTest : IntegrationTestSupport() {
                 jdbc.update("DELETE FROM expense_share_amount WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM expense WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM settlement WHERE trip_id = ?", id)
+                jdbc.update("DELETE FROM expense_draft WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM trip_member WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM trip WHERE id = ?", id)
             }
@@ -61,6 +67,32 @@ class DeleteTripUseCaseTest : IntegrationTestSupport() {
 
             // then
             findDeletedAt(trip.tripId) shouldNotBe null
+        }
+
+        test("지출 임시저장본만 있는 여행을 관리자가 삭제하면 여행을 삭제하고 다른 참여자의 것까지 그 여행의 지출 임시저장본을 모두 지운다") {
+            // given
+            val trip = confirmedTrip()
+            val memberMemberId = createMember()
+            jdbc.update(
+                "INSERT INTO trip_member (trip_id, member_id, trip_nickname, role, status, created_at, updated_at) " +
+                    "VALUES (?, ?, '지훈', 'MEMBER', 'MEMBER', now(), now())",
+                trip.tripId,
+                memberMemberId,
+            )
+            createExpenseDraftUseCase.create(trip.adminMemberId, trip.tripId, UUID.randomUUID(), draft())
+            createExpenseDraftUseCase.create(memberMemberId, trip.tripId, UUID.randomUUID(), draft())
+
+            // when
+            deleteTripUseCase.delete(trip.adminMemberId, trip.tripId)
+
+            // then
+            assertSoftly {
+                findDeletedAt(trip.tripId) shouldNotBe null
+                checkNotNull(
+                    jdbc.queryForObject("SELECT count(*) FROM expense_draft WHERE trip_id = ?", Int::class.java, trip.tripId),
+                ) shouldBe
+                    0
+            }
         }
 
         test("삭제되지 않은 지출이 있는 여행을 삭제하면 409로 거절하고 여행을 남긴다") {
@@ -295,6 +327,36 @@ class DeleteTripUseCaseTest : IntegrationTestSupport() {
             )
         return TripFixture(tripId, adminMemberId, adminId)
     }
+
+    private fun createMember(): Long {
+        val id =
+            checkNotNull(
+                jdbc.queryForObject(
+                    "INSERT INTO member (social_provider, status, created_at, updated_at) VALUES ('GOOGLE', 'ACTIVE', now(), now()) RETURNING id",
+                    Long::class.java,
+                ),
+            )
+        memberIds.add(id)
+        return id
+    }
+
+    private fun draft(): SaveExpenseDraftCommand =
+        SaveExpenseDraftCommand(
+            name = "식사",
+            splitType = SplitType.EQUAL,
+            currency = null,
+            paidDate = null,
+            paymentMethod = null,
+            payerTripMemberId = null,
+            amount = null,
+            discountAmount = null,
+            exchangeRate = null,
+            exchangeRateSource = null,
+            exchangeRateProvider = null,
+            exchangeRateBaseDate = null,
+            tripMemberIds = emptyList(),
+            items = emptyList(),
+        )
 
     private fun expense(adminId: Long): CreateExpenseCommand =
         CreateExpenseCommand(

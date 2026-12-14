@@ -45,13 +45,15 @@ class CreateExpenseUseCase(
      * 6. 금액 검증과 부담액 계산은 [ExpenseCalculator]를 따르고, 요청한 회원을 기록자로 지출을 저장합니다.
      *    본인이 현금이나 트래블 카드로 결제한 외화 지출의 환율을 직접 입력했으면 [ExpenseCreator.autoSaveManualExchangeRate]에 따라
      *    같은 트랜잭션에서 개인 환율도 저장합니다.
-     * 7. 저장이 고유키 중복으로 실패하면 같은 키의 요청이 먼저 저장된 것이므로 2번처럼 처리합니다.
+     *    [expenseDraftId]가 요청한 회원이 이 여행에 저장한 지출 임시저장본이면 같은 트랜잭션에서 그 지출 임시저장본을 지웁니다. 아니면 무시합니다.
+     * 7. 저장이 고유키 중복으로 실패하면 같은 키의 요청이 먼저 저장된 것이므로 2번처럼 처리합니다. 2번과 7번은 지출 임시저장본을 지우지 않습니다.
      */
     fun create(
         memberId: Long,
         tripId: Long,
         idempotencyKey: UUID,
         command: CreateExpenseCommand,
+        expenseDraftId: Long? = null,
     ): ExpenseDetailResult {
         val tripStatus = tripRepository.findTripStatus(tripId) ?: throw BusinessException(CommonErrorCode.NOT_FOUND)
         val participants = tripRepository.findParticipants(tripId)
@@ -73,7 +75,7 @@ class CreateExpenseUseCase(
 
         val expenseId =
             try {
-                expenseCreator.create(tripId, recorder.tripMemberId, idempotencyKey, command, calculation)
+                expenseCreator.create(tripId, recorder.tripMemberId, idempotencyKey, command, calculation, expenseDraftId)
             } catch (exception: ExpenseIdempotencyKeyDuplicatedException) {
                 // 위반 뒤 조회했는데 지출이 없으면 먼저 저장된 지출을 확인할 수 없으므로 재사용한 키와 같이 거절합니다.
                 findCreatedExpenseId(tripId, recorder.tripMemberId, idempotencyKey)

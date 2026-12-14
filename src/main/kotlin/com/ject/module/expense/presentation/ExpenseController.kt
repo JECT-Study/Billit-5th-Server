@@ -37,6 +37,7 @@ import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -55,15 +56,27 @@ class ExpenseController(
     private val extendExpenseEditLockUseCase: ExtendExpenseEditLockUseCase,
     private val releaseExpenseEditLockUseCase: ReleaseExpenseEditLockUseCase,
 ) {
-    /** 처음 만든 요청과 같은 회원이 같은 고유키로 다시 보낸 요청 모두 201과 `Location`으로 응답합니다. */
+    /**
+     * 처음 만든 요청과 같은 회원이 같은 고유키로 다시 보낸 요청 모두 201과 `Location`으로 응답합니다.
+     * [expenseDraftId]는 등록하는 입력을 불러온 지출 임시저장본입니다. 문자열로 받아 빈 값과 공백을 값 없음으로 바꾸지 않고,
+     * 숫자 ID가 아니면 경로의 숫자 ID와 같이 400으로 거절합니다.
+     */
     @PostMapping
     fun createExpense(
         @AuthenticationPrincipal accessToken: Jwt,
         @PathVariable tripId: Long,
+        @RequestParam(required = false) expenseDraftId: String?,
         @RequestHeader(IDEMPOTENCY_KEY_HEADER) @Pattern(regexp = UUID_PATTERN) idempotencyKey: String,
         @Valid @RequestBody request: CreateExpenseRequest,
     ): ResponseEntity<ApiResponse<ExpenseDetailResponse>> {
-        val expense = createExpenseUseCase.create(memberId(accessToken), tripId, UUID.fromString(idempotencyKey), request.toCommand())
+        val expense =
+            createExpenseUseCase.create(
+                memberId(accessToken),
+                tripId,
+                UUID.fromString(idempotencyKey),
+                request.toCommand(),
+                expenseDraftId?.let(::id),
+            )
 
         return ResponseEntity
             .created(URI.create("/api/v1/trips/$tripId/expenses/${expense.expenseId}"))

@@ -2,7 +2,7 @@
 
 ## Description
 
-지출, 지출 항목과 참여자별 부담 금액
+지출, 지출 항목, 참여자별 부담 금액과 지출 임시저장본
 
 ## Tables
 
@@ -16,6 +16,7 @@
 | [public.expense_share_amount](public.expense_share_amount.md) | 8       |         | BASE TABLE |
 | [public.expense_item](public.expense_item.md)                 | 8       |         | BASE TABLE |
 | [public.expense_item_member](public.expense_item_member.md)   | 6       |         | BASE TABLE |
+| [public.expense_draft](public.expense_draft.md)               | 20      |         | BASE TABLE |
 
 ### 다른 업무
 
@@ -47,6 +48,8 @@ erDiagram
 "public.expense_item_member" }o--|| "public.expense_item" : "FOREIGN KEY (expense_item_id) REFERENCES expense_item(id)"
 "public.settlement" }o--|| "public.trip" : "FOREIGN KEY (trip_id) REFERENCES trip(id)"
 "public.settlement" }o--o| "public.trip_member" : "FOREIGN KEY (preparation_lock_owner_trip_member_id) REFERENCES trip_member(id)"
+"public.expense_draft" }o--|| "public.trip" : "FOREIGN KEY (trip_id) REFERENCES trip(id)"
+"public.expense_draft" }o--|| "public.trip_member" : "FOREIGN KEY (created_by_trip_member_id) REFERENCES trip_member(id)"
 
 "public.trip" {
   bigint id ""
@@ -147,6 +150,28 @@ erDiagram
   timestamp_with_time_zone deleted_at ""
   timestamp_with_time_zone canceled_at ""
   timestamp_with_time_zone records_deleted_at ""
+}
+"public.expense_draft" {
+  bigint id ""
+  bigint trip_id ""
+  bigint created_by_trip_member_id ""
+  uuid idempotency_key ""
+  varchar_50_ name ""
+  split_type split_type ""
+  character_3_ currency ""
+  date paid_date ""
+  payment_method payment_method ""
+  bigint payer_trip_member_id ""
+  numeric_12_2_ amount ""
+  numeric_12_2_ discount_amount ""
+  numeric_24_12_ exchange_rate ""
+  rate_source exchange_rate_source ""
+  varchar_50_ exchange_rate_provider ""
+  date exchange_rate_base_date ""
+  jsonb trip_member_ids ""
+  jsonb items ""
+  timestamp_with_time_zone created_at ""
+  timestamp_with_time_zone updated_at ""
 }
 ```
 
