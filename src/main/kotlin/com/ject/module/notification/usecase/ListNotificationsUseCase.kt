@@ -73,6 +73,7 @@ class ListNotificationsUseCase(
                         settlementId = notification.settlementId,
                         expenseId = notification.expenseId,
                         isTripAvailable = !trip.isDeleted && me?.status == TripMemberStatus.MEMBER,
+                        isRead = notification.readAt != null,
                         createdAt = notification.createdAt,
                     )
                 },
