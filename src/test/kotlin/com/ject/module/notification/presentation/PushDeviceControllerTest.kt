@@ -77,6 +77,41 @@ class PushDeviceControllerTest : IntegrationTestSupport() {
                 }
             }
 
+            test("pushToken 필드가 없으면 400 COMMON_INVALID_REQUEST를 받고 저장하지 않는다") {
+                // given
+                val memberId = createMember()
+                val accessToken = authTokenCreator.createMemberTokens(memberId).accessToken
+
+                // when
+                val response = put("{}", accessToken)
+
+                // then
+                assertSoftly {
+                    response.statusCode() shouldBe 400
+                    body(response)["code"] shouldBe "COMMON_INVALID_REQUEST"
+                    jdbc.queryForObject("SELECT count(*) FROM push_device WHERE member_id = ?", Long::class.java, memberId) shouldBe 0
+                }
+            }
+
+            test("pushToken이 255자를 넘으면 400 COMMON_INVALID_REQUEST와 pushToken 필드 오류를 받고 저장하지 않는다") {
+                // given
+                val memberId = createMember()
+                val accessToken = authTokenCreator.createMemberTokens(memberId).accessToken
+                val pushToken = "ExponentPushToken[" + "a".repeat(237) + "]"
+
+                // when
+                val response = put("""{"pushToken":"$pushToken"}""", accessToken)
+
+                // then
+                assertSoftly {
+                    pushToken.length shouldBe 256
+                    response.statusCode() shouldBe 400
+                    body(response)["code"] shouldBe "COMMON_INVALID_REQUEST"
+                    ((body(response)["errors"] as List<*>).single() as Map<*, *>)["field"] shouldBe "pushToken"
+                    jdbc.queryForObject("SELECT count(*) FROM push_device WHERE member_id = ?", Long::class.java, memberId) shouldBe 0
+                }
+            }
+
             test("Access Token 없이 요청하면 401 COMMON_UNAUTHORIZED를 받는다") {
                 // when
                 val response = put("""{"pushToken":"ExponentPushToken[anonymous]"}""", accessToken = null)

@@ -97,6 +97,22 @@ class LogoutUseCaseTest : IntegrationTestSupport() {
                 listOf("ExponentPushToken[logout-other]")
         }
 
+        test("Access Token의 세션으로 로그아웃하면 그 세션의 푸시 토큰만 지우고 같은 회원의 다른 세션 토큰은 유지한다") {
+            // given
+            val memberId = createMember()
+            val current = authTokenCreator.createMemberTokens(memberId)
+            val other = authTokenCreator.createMemberTokens(memberId)
+            registerPushTokenUseCase.register(memberId, sessionId(current.accessToken), "ExponentPushToken[access-current]")
+            registerPushTokenUseCase.register(memberId, sessionId(other.accessToken), "ExponentPushToken[access-other]")
+
+            // when
+            logoutUseCase.logoutByAccessToken(sessionId(current.accessToken))
+
+            // then
+            jdbc.queryForList("SELECT push_token FROM push_device WHERE member_id = ?", String::class.java, memberId) shouldBe
+                listOf("ExponentPushToken[access-other]")
+        }
+
         test("이미 종료된 세션은 Access Token과 Refresh Token 모두 401 COMMON_UNAUTHORIZED로 실패한다") {
             // given
             val memberId = createMember()
