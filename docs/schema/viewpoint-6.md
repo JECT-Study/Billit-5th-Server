@@ -71,9 +71,9 @@ erDiagram
 }
 "public.notification_setting" {
   bigint member_id ""
-  boolean settlement_push_enabled ""
-  boolean received_push_enabled ""
-  boolean expense_push_enabled ""
+  boolean is_settlement_push_enabled ""
+  boolean is_received_push_enabled ""
+  boolean is_expense_push_enabled ""
   timestamp_with_time_zone updated_at ""
 }
 ```

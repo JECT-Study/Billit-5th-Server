@@ -133,7 +133,7 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
             registerPushToken(memberId, authTokenCreator.createMemberTokens(memberId).accessToken, "ExponentPushToken[withdraw-tablet]")
             jdbc.update(
                 "INSERT INTO notification_setting " +
-                    "(member_id, settlement_push_enabled, received_push_enabled, expense_push_enabled, updated_at) " +
+                    "(member_id, is_settlement_push_enabled, is_received_push_enabled, is_expense_push_enabled, updated_at) " +
                     "VALUES (?, FALSE, TRUE, TRUE, now())",
                 memberId,
             )

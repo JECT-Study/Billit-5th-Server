@@ -2,13 +2,13 @@
 
 ## Columns
 
-| Name                    | Type                     | Default | Nullable | Parents                           | Comment |
-| ----------------------- | ------------------------ | ------- | -------- | --------------------------------- | ------- |
-| member_id               | bigint                   |         | false    | [public.member](public.member.md) |         |
-| settlement_push_enabled | boolean                  |         | false    |                                   |         |
-| received_push_enabled   | boolean                  |         | false    |                                   |         |
-| expense_push_enabled    | boolean                  |         | false    |                                   |         |
-| updated_at              | timestamp with time zone |         | false    |                                   |         |
+| Name                       | Type                     | Default | Nullable | Parents                           | Comment |
+| -------------------------- | ------------------------ | ------- | -------- | --------------------------------- | ------- |
+| member_id                  | bigint                   |         | false    | [public.member](public.member.md) |         |
+| is_settlement_push_enabled | boolean                  |         | false    |                                   |         |
+| is_received_push_enabled   | boolean                  |         | false    |                                   |         |
+| is_expense_push_enabled    | boolean                  |         | false    |                                   |         |
+| updated_at                 | timestamp with time zone |         | false    |                                   |         |
 
 ## Viewpoints
 
@@ -38,9 +38,9 @@ erDiagram
 
 "public.notification_setting" {
   bigint member_id FK ""
-  boolean settlement_push_enabled ""
-  boolean received_push_enabled ""
-  boolean expense_push_enabled ""
+  boolean is_settlement_push_enabled ""
+  boolean is_received_push_enabled ""
+  boolean is_expense_push_enabled ""
   timestamp_with_time_zone updated_at ""
 }
 "public.member" {
@@ -56,6 +56,7 @@ erDiagram
   timestamp_with_time_zone created_at ""
   timestamp_with_time_zone updated_at ""
   varchar_255_ profile_image_key ""
+  timestamp_with_time_zone registration_token_issued_at ""
 }
 ```
 

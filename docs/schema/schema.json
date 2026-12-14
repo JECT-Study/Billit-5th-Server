@@ -2690,17 +2690,17 @@
           "nullable": false
         },
         {
-          "name": "settlement_push_enabled",
+          "name": "is_settlement_push_enabled",
           "type": "boolean",
           "nullable": false
         },
         {
-          "name": "received_push_enabled",
+          "name": "is_received_push_enabled",
           "type": "boolean",
           "nullable": false
         },
         {
-          "name": "expense_push_enabled",
+          "name": "is_expense_push_enabled",
           "type": "boolean",
           "nullable": false
         },

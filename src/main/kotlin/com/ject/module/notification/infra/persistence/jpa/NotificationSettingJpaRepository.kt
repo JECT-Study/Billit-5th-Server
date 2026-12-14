@@ -14,7 +14,7 @@ interface NotificationSettingJpaRepository : JpaRepository<NotificationSetting, 
         nativeQuery = true,
         value = """
         INSERT INTO notification_setting (
-            member_id, settlement_push_enabled, received_push_enabled, expense_push_enabled, updated_at
+            member_id, is_settlement_push_enabled, is_received_push_enabled, is_expense_push_enabled, updated_at
         )
         VALUES (
             :memberId,
@@ -24,9 +24,9 @@ interface NotificationSettingJpaRepository : JpaRepository<NotificationSetting, 
             :updatedAt
         )
         ON CONFLICT ON CONSTRAINT pk_notification_setting DO UPDATE SET
-            settlement_push_enabled = COALESCE(CAST(:settlement AS BOOLEAN), notification_setting.settlement_push_enabled),
-            received_push_enabled = COALESCE(CAST(:received AS BOOLEAN), notification_setting.received_push_enabled),
-            expense_push_enabled = COALESCE(CAST(:expense AS BOOLEAN), notification_setting.expense_push_enabled),
+            is_settlement_push_enabled = COALESCE(CAST(:settlement AS BOOLEAN), notification_setting.is_settlement_push_enabled),
+            is_received_push_enabled = COALESCE(CAST(:received AS BOOLEAN), notification_setting.is_received_push_enabled),
+            is_expense_push_enabled = COALESCE(CAST(:expense AS BOOLEAN), notification_setting.is_expense_push_enabled),
             updated_at = EXCLUDED.updated_at
         """,
     )

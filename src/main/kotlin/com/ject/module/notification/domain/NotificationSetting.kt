@@ -17,11 +17,11 @@ class NotificationSetting(
     @field:Id
     @field:Column(name = "member_id")
     val memberId: Long,
-    @field:Column(name = "settlement_push_enabled", nullable = false)
+    @field:Column(name = "is_settlement_push_enabled", nullable = false)
     val settlementPushEnabled: Boolean,
-    @field:Column(name = "received_push_enabled", nullable = false)
+    @field:Column(name = "is_received_push_enabled", nullable = false)
     val receivedPushEnabled: Boolean,
-    @field:Column(name = "expense_push_enabled", nullable = false)
+    @field:Column(name = "is_expense_push_enabled", nullable = false)
     val expensePushEnabled: Boolean,
     @field:Column(name = "updated_at", nullable = false)
     val updatedAt: Instant,
