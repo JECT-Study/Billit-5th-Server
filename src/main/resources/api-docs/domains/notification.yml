@@ -140,7 +140,7 @@ paths:
                   description: 정산 요청과 정산 취소 알림의 푸시 수신 여부입니다.
                 isReceivedPushEnabled:
                   type: boolean
-                  description: 받았어요 알림의 푸시 수신 여부입니다.
+                  description: 수령 확인 알림의 푸시 수신 여부입니다.
                 isExpensePushEnabled:
                   type: boolean
                   description: 지출 등록 알림의 푸시 수신 여부입니다.
@@ -203,7 +203,7 @@ components:
           description: 정산 요청과 정산 취소 알림의 푸시 수신 여부입니다.
         isReceivedPushEnabled:
           type: boolean
-          description: 받았어요 알림의 푸시 수신 여부입니다.
+          description: 수령 확인 알림의 푸시 수신 여부입니다.
         isExpensePushEnabled:
           type: boolean
           description: 지출 등록 알림의 푸시 수신 여부입니다.
