@@ -108,7 +108,7 @@ class NotificationUseCaseTest : IntegrationTestSupport() {
                     )
             }
 
-            test("받았어요 알림은 참여 중인 송금인에게만 저장하고 수령인을 문구의 참여자로 둔다") {
+            test("수령 확인 알림은 참여 중인 송금인에게만 저장하고 수령인을 문구의 참여자로 둔다") {
                 // given
                 val trip = createTrip()
                 val settlementId = insertSettlement(trip.tripId)

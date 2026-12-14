@@ -16,7 +16,7 @@ import java.time.Clock
  * 정산 확정, 정산 취소, 수령 확인과 지출 저장이 커밋된 뒤 받는 회원의 알림함에 알림을 저장합니다.
  *
  * 받는 회원은 알림을 저장하는 시점에 그 여행에 참여 중(`MEMBER`)인 로그인 참여자입니다. 원인 처리가 커밋된 뒤 여행을 나갔거나 탈퇴한 회원은 받지 않습니다.
- * 저장하는 시점에 여행이 삭제됐으면 아무에게도 저장하지 않습니다. 삭제된 여행에서도 수령 확인은 할 수 있으므로 받았어요 알림도 여기서 거릅니다.
+ * 저장하는 시점에 여행이 삭제됐으면 아무에게도 저장하지 않습니다. 삭제된 여행에서도 수령 확인은 할 수 있으므로 수령 확인 알림도 여기서 거릅니다.
  *
  * 저장 전에 받는 회원의 행을 회원 ID 순서로 공유 잠금으로 잠그고 탈퇴한 회원은 뺍니다.
  * 탈퇴도 회원 행을 먼저 잠그므로, 탈퇴가 알림을 지운 뒤 그 회원의 알림이 새로 생기지 않습니다.
@@ -51,7 +51,7 @@ class CreateNotificationsUseCase(
         save(recipients, NotificationType.SETTLEMENT_CANCELED, tripId, actorTripMemberId = null, settlementId, expenseId = null)
     }
 
-    /** 송금인 [senderTripMemberId]에게 받았어요 알림을 저장합니다. 문구의 `○○`은 수령인 [receiverTripMemberId]입니다. */
+    /** 송금인 [senderTripMemberId]에게 수령 확인 알림을 저장합니다. 문구의 `○○`은 수령인 [receiverTripMemberId]입니다. */
     @Transactional
     fun transferReceived(
         tripId: Long,
