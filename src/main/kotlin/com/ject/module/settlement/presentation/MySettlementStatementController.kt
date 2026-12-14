@@ -35,7 +35,7 @@ class MySettlementStatementController(
         if (request.status == SettlementStatus.DRAFT) {
             throw BusinessException(CommonErrorCode.INVALID_REQUEST)
         }
-        val result = listMySettlementsUseCase.list(memberId(accessToken), request.status, request.page, request.size)
+        val result = listMySettlementsUseCase.list(memberId(accessToken), request.status, request.page, request.size, request.tripId)
 
         return ResponseEntity.ok(
             PageResponse.from(

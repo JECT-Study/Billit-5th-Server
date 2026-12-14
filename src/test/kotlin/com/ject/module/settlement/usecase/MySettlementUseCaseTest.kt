@@ -84,6 +84,62 @@ class MySettlementUseCaseTest : IntegrationTestSupport() {
             }
         }
 
+        test("여행 ID를 보내면 그 여행의 본인 포함 정산만 반환하고 상태 필터와 함께 쓸 수 있으며, 참여하지 않은 여행은 빈 목록이다") {
+            // given
+            val tokyo = createTrip()
+            val tokyoCompleted = insertSettlement(tokyo, "COMPLETED", "SINGLE_CURRENCY", PUBLISHED_AT)
+            includeExpense(tokyo, tokyoCompleted, "KRW", 10000, 10000, payer = tokyo.adminId, shares = listOf(Share(tokyo.adminId, 10000)))
+            val tokyoInProgress = insertSettlement(tokyo, "IN_PROGRESS", "SINGLE_CURRENCY", PUBLISHED_AT.plusSeconds(60))
+            includeExpense(tokyo, tokyoInProgress, "KRW", 20000, 20000, payer = tokyo.adminId, shares = listOf(Share(tokyo.adminId, 20000)))
+            val osaka = createTrip()
+            val osakaTripMemberId = addTripMember(osaka.tripId, tokyo.adminMemberId, "도윤", "MEMBER")
+            val osakaSettlement = insertSettlement(osaka, "IN_PROGRESS", "SINGLE_CURRENCY", PUBLISHED_AT.plusSeconds(120))
+            includeExpense(
+                osaka,
+                osakaSettlement,
+                "KRW",
+                30000,
+                30000,
+                payer = osakaTripMemberId,
+                shares = listOf(Share(osakaTripMemberId, 30000)),
+            )
+            val strangerTrip = createTrip()
+            val strangerSettlement = insertSettlement(strangerTrip, "IN_PROGRESS", "SINGLE_CURRENCY", PUBLISHED_AT)
+            includeExpense(
+                strangerTrip,
+                strangerSettlement,
+                "KRW",
+                40000,
+                40000,
+                payer = strangerTrip.recorderId,
+                shares = listOf(Share(strangerTrip.recorderId, 40000)),
+            )
+
+            // when
+            val all = listMySettlementsUseCase.list(tokyo.adminMemberId, null, 0, 20)
+            val tokyoOnly = listMySettlementsUseCase.list(tokyo.adminMemberId, null, 0, 20, tokyo.tripId)
+            val tokyoCompletedOnly = listMySettlementsUseCase.list(tokyo.adminMemberId, SettlementStatus.COMPLETED, 0, 20, tokyo.tripId)
+            val tokyoSecondPage = listMySettlementsUseCase.list(tokyo.adminMemberId, null, 1, 1, tokyo.tripId)
+            val notMine = listMySettlementsUseCase.list(tokyo.adminMemberId, null, 0, 20, strangerTrip.tripId)
+            val missing = listMySettlementsUseCase.list(tokyo.adminMemberId, null, 0, 20, Long.MAX_VALUE)
+
+            // then
+            assertSoftly {
+                all.items.map { it.summary.settlementId } shouldContainExactly listOf(osakaSettlement, tokyoInProgress, tokyoCompleted)
+                tokyoOnly.items.map { it.summary.settlementId } shouldContainExactly listOf(tokyoInProgress, tokyoCompleted)
+                tokyoOnly.totalElements shouldBe 2
+                tokyoOnly.items.map { it.tripMemberId }.distinct() shouldContainExactly listOf(tokyo.adminId)
+                tokyoCompletedOnly.items.map { it.summary.settlementId } shouldContainExactly listOf(tokyoCompleted)
+                tokyoCompletedOnly.totalElements shouldBe 1
+                tokyoSecondPage.items.map { it.summary.settlementId } shouldContainExactly listOf(tokyoCompleted)
+                tokyoSecondPage.totalElements shouldBe 2
+                notMine.items shouldBe emptyList()
+                notMine.totalElements shouldBe 0
+                missing.items shouldBe emptyList()
+                missing.totalElements shouldBe 0
+            }
+        }
+
         test("여행을 나간 회원도 본인 정산서를 조회하고, 발행 전 준비와 여행에 없는 회원의 요청은 404다") {
             // given
             val trip = createTrip()
