@@ -171,7 +171,11 @@ class NotificationControllerTest : IntegrationTestSupport() {
                 val inbox = createInbox()
                 val otherAccessToken = authTokenCreator.createMemberTokens(createMember()).accessToken
                 val myAccessToken = authTokenCreator.createMemberTokens(inbox.memberId).accessToken
-                jdbc.update("UPDATE notification SET created_at = now() - INTERVAL '31 days' WHERE id = ?", inbox.notificationIds[1])
+                jdbc.update(
+                    "UPDATE notification SET created_at = ? WHERE id = ?",
+                    Timestamp.from(NOW.minus(Duration.ofDays(31))),
+                    inbox.notificationIds[1],
+                )
 
                 // when
                 val others = post("/${inbox.notificationIds[0]}/read", otherAccessToken)
@@ -251,7 +255,7 @@ class NotificationControllerTest : IntegrationTestSupport() {
                 memberId,
                 tripId,
                 settlementId,
-                Timestamp.from(Instant.now().minus(receivedAgo)),
+                Timestamp.from(NOW.minus(receivedAgo)),
             ),
         )
 
