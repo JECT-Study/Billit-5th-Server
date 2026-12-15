@@ -20,6 +20,7 @@ import com.ject.support.IntegrationTestSupport
 import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.types.shouldBeInstanceOf
 import org.mockito.ArgumentMatchers
 import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.doThrow
@@ -35,6 +36,7 @@ import java.util.UUID
 import java.util.concurrent.Callable
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -875,6 +877,52 @@ class CreateExpenseUseCaseTest : IntegrationTestSupport() {
                 failure.message shouldBe "부담액 저장 뒤 실패"
                 draftExists(loaded) shouldBe true
                 countTripExpenses(trip.tripId) shouldBe 0
+            }
+        }
+
+        test("회원 행 잠금을 기다리는 탈퇴 뒤에 같은 회원의 외화 현금 지출 저장이 오면 저장은 탈퇴가 끝난 뒤 401로 거절하고 지출과 개인 환율을 남기지 않는다") {
+            // given
+            val trip = confirmedTrip()
+            val executor = Executors.newFixedThreadPool(2)
+
+            // when
+            val result =
+                try {
+                    dataSource.connection.use { connection ->
+                        connection.autoCommit = false
+                        connection.createStatement().use {
+                            it.execute(
+                                "SELECT id FROM member WHERE id = ${trip.memberMemberId} FOR UPDATE",
+                            )
+                        }
+                        val withdraw = executor.submit(Callable { withdrawMemberUseCase.withdraw(trip.memberMemberId, emptySet(), null) })
+                        awaitLockWaiters(connection)
+                        val create =
+                            executor.submit(
+                                Callable {
+                                    createExpenseUseCase.create(
+                                        trip.memberMemberId,
+                                        trip.tripId,
+                                        UUID.randomUUID(),
+                                        foreignCommand(trip.memberId, PaymentMethod.CASH, "1380.55"),
+                                    )
+                                },
+                            )
+                        awaitLockWaiters(connection, waiters = 2)
+                        connection.commit()
+                        withdraw.get(20, TimeUnit.SECONDS)
+                        runCatching { create.get(20, TimeUnit.SECONDS) }
+                    }
+                } finally {
+                    executor.shutdownNow()
+                }
+
+            // then
+            assertSoftly {
+                val exception = (result.exceptionOrNull() as ExecutionException).cause.shouldBeInstanceOf<BusinessException>()
+                exception.errorCode shouldBe CommonErrorCode.UNAUTHORIZED
+                countTripExpenses(trip.tripId) shouldBe 0
+                manualRates(trip.tripId) shouldBe emptyList()
             }
         }
 

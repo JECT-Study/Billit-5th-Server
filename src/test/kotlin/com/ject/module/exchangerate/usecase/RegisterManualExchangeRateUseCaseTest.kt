@@ -5,21 +5,34 @@ import com.ject.global.error.CommonErrorCode
 import com.ject.module.exchangerate.domain.ExchangeCurrency
 import com.ject.module.exchangerate.domain.ExchangeMethod
 import com.ject.module.exchangerate.domain.ExchangeRateErrorCode
+import com.ject.module.exchangerate.domain.ManualExchangeRateResult
+import com.ject.module.member.usecase.WithdrawMemberUseCase
 import com.ject.support.IntegrationTestSupport
 import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.types.shouldBeInstanceOf
 import org.springframework.beans.factory.annotation.Autowired
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.util.UUID
+import java.util.concurrent.Callable
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import javax.sql.DataSource
 
 class RegisterManualExchangeRateUseCaseTest : IntegrationTestSupport() {
     @Autowired
     private lateinit var registerManualExchangeRateUseCase: RegisterManualExchangeRateUseCase
+
+    @Autowired
+    private lateinit var withdrawMemberUseCase: WithdrawMemberUseCase
+
+    @Autowired
+    private lateinit var dataSource: DataSource
 
     private val memberIds = mutableListOf<Long>()
     private val tripIds = mutableListOf<Long>()
@@ -132,6 +145,88 @@ class RegisterManualExchangeRateUseCaseTest : IntegrationTestSupport() {
                 failures.count { it == null } shouldBe 1
                 failures.filterNotNull().all { it is BusinessException && it.errorCode == ExchangeRateErrorCode.DUPLICATED } shouldBe true
                 countRecords(trip) shouldBe 1
+            }
+        }
+
+        test("탈퇴한 회원이 등록하면 참여 확인보다 먼저 401로 거절하고 저장하지 않는다") {
+            // given
+            val trip = createTrip()
+            withdrawMemberUseCase.withdraw(trip.memberMemberId, emptySet(), null)
+
+            // when
+            val exception = shouldThrow<BusinessException> { register(trip, trip.memberMemberId) }
+
+            // then
+            assertSoftly {
+                exception.errorCode shouldBe CommonErrorCode.UNAUTHORIZED
+                countRecords(trip) shouldBe 0
+            }
+        }
+
+        test("회원 행 잠금을 기다리는 탈퇴 뒤에 같은 회원의 등록이 오면 등록은 탈퇴가 끝난 뒤 401로 거절하고 개인 환율을 남기지 않는다") {
+            // given
+            val trip = createTrip()
+            val executor = Executors.newFixedThreadPool(2)
+
+            // when
+            val result =
+                try {
+                    dataSource.connection.use { connection ->
+                        connection.autoCommit = false
+                        connection.createStatement().use {
+                            it.execute(
+                                "SELECT id FROM member WHERE id = ${trip.memberMemberId} FOR UPDATE",
+                            )
+                        }
+                        val withdraw = executor.submit(Callable { withdrawMemberUseCase.withdraw(trip.memberMemberId, emptySet(), null) })
+                        awaitLockWaiters(connection)
+                        val register = executor.submit(Callable { register(trip, trip.memberMemberId) })
+                        awaitLockWaiters(connection, waiters = 2)
+                        connection.commit()
+                        withdraw.get(20, TimeUnit.SECONDS)
+                        runCatching { register.get(20, TimeUnit.SECONDS) }
+                    }
+                } finally {
+                    executor.shutdownNow()
+                }
+
+            // then
+            assertSoftly {
+                val exception = (result.exceptionOrNull() as ExecutionException).cause.shouldBeInstanceOf<BusinessException>()
+                exception.errorCode shouldBe CommonErrorCode.UNAUTHORIZED
+                countRecords(trip) shouldBe 0
+            }
+        }
+
+        test("등록이 커밋하기 전에 같은 회원의 탈퇴가 오면 탈퇴는 등록의 커밋을 기다렸다가 그 개인 환율을 지운다") {
+            // given
+            val trip = createTrip()
+            val executor = Executors.newFixedThreadPool(2)
+
+            // when
+            val (registered, withdrawn) =
+                try {
+                    dataSource.connection.use { connection ->
+                        connection.autoCommit = false
+                        // 등록이 회원 행을 잠근 뒤 개인 환율 행의 외래 키 검사에서 멈추도록 등록자의 참여 정보 행을 잠급니다.
+                        connection.createStatement().use { it.execute("SELECT id FROM trip_member WHERE id = ${trip.memberId} FOR UPDATE") }
+                        val register = executor.submit(Callable { register(trip, trip.memberMemberId) })
+                        awaitLockWaiters(connection)
+                        val withdraw = executor.submit(Callable { withdrawMemberUseCase.withdraw(trip.memberMemberId, emptySet(), null) })
+                        awaitLockWaiters(connection, waiters = 2)
+                        connection.commit()
+                        runCatching<ManualExchangeRateResult> { register.get(20, TimeUnit.SECONDS) } to
+                            runCatching { withdraw.get(20, TimeUnit.SECONDS) }
+                    }
+                } finally {
+                    executor.shutdownNow()
+                }
+
+            // then
+            assertSoftly {
+                registered.exceptionOrNull() shouldBe null
+                withdrawn.exceptionOrNull() shouldBe null
+                countRecords(trip) shouldBe 0
             }
         }
 

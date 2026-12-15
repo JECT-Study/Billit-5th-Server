@@ -18,6 +18,7 @@ import com.ject.module.expense.domain.ExpenseShareAmount
 import com.ject.module.expense.domain.PaymentMethod
 import com.ject.module.expense.domain.RateSource
 import com.ject.module.expense.event.ExpenseCreated
+import com.ject.module.member.domain.MemberRepository
 import com.ject.module.trip.domain.TripRepository
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Component
@@ -29,6 +30,7 @@ import java.util.UUID
 class ExpenseCreator(
     private val expenseRepository: ExpenseRepository,
     private val expenseDraftRepository: ExpenseDraftRepository,
+    private val memberRepository: MemberRepository,
     private val tripRepository: TripRepository,
     private val manualExchangeRateRepository: ManualExchangeRateRepository,
     private val eventPublisher: ApplicationEventPublisher,
@@ -40,7 +42,9 @@ class ExpenseCreator(
      * - 품목, 품목별 부담자와 부담액의 저장은 [createItemsAndShareAmounts]를 따릅니다.
      * - 직접 입력한 환율의 개인 환율 자동 저장은 [autoSaveManualExchangeRate]를 따르며 지출과 같은 트랜잭션에서 저장합니다.
      * - 같은 고유키의 지출이 이미 있으면 [ExpenseIdempotencyKeyDuplicatedException]으로 롤백합니다. 기존 지출 조회는 호출하는 쪽이 이 트랜잭션 밖에서 합니다.
-     * - 저장 전에 여행 행을 잠가 여행 삭제와 순서를 맞춥니다. 그 사이 여행이 삭제됐으면 404입니다.
+     * - 저장 전에 [memberId]의 회원 행을 공유 잠금으로 잠가 회원 탈퇴와 순서를 맞춥니다. 그 사이 탈퇴했으면 401입니다.
+     *   탈퇴가 회원 행을 먼저 잠근 뒤 개인 환율을 지우므로, 자동 저장한 개인 환율이 탈퇴 뒤에 남지 않습니다.
+     * - 그다음 여행 행을 잠가 여행 삭제와 순서를 맞춥니다. 그 사이 여행이 삭제됐으면 404입니다. 관리자 탈퇴도 회원 행 다음에 여행 행을 바꾸므로 잠금 순서가 같습니다.
      * - [expenseDraftId]가 있으면 [createdByTripMemberId]가 이 여행에 저장한 그 지출 임시저장본을 같은 트랜잭션에서 지웁니다.
      *   지울 지출 임시저장본이 없거나 다른 참여자의 지출 임시저장본이면 지우지 않고 지출 저장을 계속합니다. 지출 저장이 롤백되면 지출 임시저장본도 남습니다.
      * - 지출 임시저장본은 지출 행을 넣기 전에 지웁니다. 지출 행을 넣으면 외래 키 검사가 기록자의 참여 정보 행을 커밋까지 공유 잠금으로 쥐므로,
@@ -50,6 +54,7 @@ class ExpenseCreator(
      */
     @Transactional
     fun create(
+        memberId: Long,
         tripId: Long,
         createdByTripMemberId: Long,
         idempotencyKey: UUID,
@@ -57,6 +62,9 @@ class ExpenseCreator(
         calculation: ExpenseCalculation,
         expenseDraftId: Long?,
     ): Long {
+        if (!memberRepository.lockIfNotWithdrawn(memberId)) {
+            throw BusinessException(CommonErrorCode.UNAUTHORIZED)
+        }
         tripRepository.findTripForUpdate(tripId) ?: throw BusinessException(CommonErrorCode.NOT_FOUND)
         if (expenseDraftId != null) {
             // 다른 기기에서 먼저 지운 지출 임시저장본 때문에 지출 저장을 막지 않도록 지운 건수는 확인하지 않습니다.
@@ -111,6 +119,7 @@ class ExpenseCreator(
      * - 같은 여행에서 본인이 같은 통화로 등록한 기록 중 지출의 결제 날짜 기준 기본 환율을 정하는 기록과 환율이 같으면 저장하지 않습니다. 자세한 기준은
      *   [ManualExchangeRateRepository.saveIfRateDiffersFromDefault]를 따릅니다.
      * - 트랜잭션은 호출하는 쪽이 엽니다. 저장에 실패하면 지출도 저장하지 않도록 그 트랜잭션을 롤백해야 합니다.
+     *   호출하는 쪽은 회원 탈퇴가 지운 뒤에 기록이 남지 않도록 그 트랜잭션에서 먼저 요청한 회원의 행을 공유 잠금으로 잠가야 합니다.
      */
     fun autoSaveManualExchangeRate(
         tripId: Long,
