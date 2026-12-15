@@ -303,30 +303,35 @@ paths:
                         role: ADMIN
                         participantStatus: MEMBER
                         shareAmountKrw: '45200.00'
+                        profileImageUrl: 'https://storage.example.com/profile-images/example.jpg?X-Amz-Signature=example'
                       - tripMemberId: '502'
                         memberId: '12'
                         tripNickname: 지훈
                         role: MEMBER
                         participantStatus: MEMBER
                         shareAmountKrw: '38000.00'
+                        profileImageUrl: null
                       - tripMemberId: '503'
                         memberId: null
                         tripNickname: 서연
                         role: MEMBER
                         participantStatus: GUEST
                         shareAmountKrw: '38000.00'
+                        profileImageUrl: null
                       - tripMemberId: '504'
                         memberId: '14'
                         tripNickname: 하준
                         role: MEMBER
                         participantStatus: LEFT
                         shareAmountKrw: '12000.00'
+                        profileImageUrl: null
                       - tripMemberId: '505'
                         memberId: null
                         tripNickname: 탈퇴한 사용자 1
                         role: MEMBER
                         participantStatus: WITHDRAWN
                         shareAmountKrw: '0.00'
+                        profileImageUrl: null
         '400':
           description: |
             tripId가 숫자 형식의 여행 ID가 아닙니다.
@@ -1611,6 +1616,7 @@ components:
       - role
       - participantStatus
       - shareAmountKrw
+      - profileImageUrl
       additionalProperties: false
       properties:
         tripMemberId:
@@ -1632,6 +1638,12 @@ components:
           - "$ref": "../common/components.yml#/schemas/DecimalString"
           description: 참여자별 누적액. 각 지출에 등록한 환율로 원화로 환산해 합산하며, 지출 날짜 필터와 관계없이 여행 전체 기간을 기준으로 합니다. 정산 여부와 관계없이 삭제하지 않은 지출의 부담액을 모두 합산하며, 나간 회원과 탈퇴 회원에게도 그 참여자가 부담한 금액을 담습니다. 부담한 지출이 없으면 0.00입니다.
           example: '45200.00'
+        profileImageUrl:
+          type: string
+          format: uri
+          nullable: true
+          description: 프로필 이미지를 1시간 동안 열 수 있는 URL입니다. 참여 중(MEMBER)인 회원이 프로필 이미지를 등록했을 때만 값이 있고, 이미지를 등록하지 않은 회원, 비로그인 참여자, 나간 회원과 탈퇴 회원은 null입니다. 이미지 저장소를 쓸 수 없거나 서명에 실패해 URL을 만들지 못하면 그 참여자만 null입니다. URL이 만료되면 여행 상세를 다시 조회해 새 URL을 받습니다.
+          example: https://storage.example.com/profile-images/example.jpg?X-Amz-Signature=example
     Invitation:
       type: object
       required:
