@@ -98,6 +98,16 @@ class MemberRepositoryAdapter(
         check(updated == 1) { "잠근 회원의 프로필 이미지 키를 바꾸지 못했습니다." }
     }
 
+    override fun isOcrAgreed(memberId: Long): Boolean =
+        memberJpaRepository.existsByIdAndStatusAndOcrAgreedAtIsNotNull(memberId, MemberStatus.ACTIVE)
+
+    override fun changeOcrAgreedAt(
+        memberId: Long,
+        ocrAgreedAt: Instant?,
+    ) {
+        memberJpaRepository.updateOcrAgreedAt(memberId, ocrAgreedAt, clock.instant())
+    }
+
     override fun findWithdrawnMembers(memberIds: Collection<Long>): List<WithdrawnMemberResult> {
         if (memberIds.isEmpty()) {
             return emptyList()

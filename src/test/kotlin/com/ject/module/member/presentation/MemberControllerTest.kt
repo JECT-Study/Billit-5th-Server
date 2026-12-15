@@ -7,7 +7,9 @@ import com.ject.module.auth.implement.AuthTokenCreator
 import com.ject.support.IntegrationTestSupport
 import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
+import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
@@ -416,6 +418,167 @@ class MemberControllerTest : IntegrationTestSupport() {
             }
         }
 
+        context("GET, PATCH /api/v1/me/optional-consents") {
+            test("동의 이력이 없는 회원은 선택 동의 세 항목이 모두 false다") {
+                // given
+                val memberId = createMember("ACTIVE", "민지")
+
+                // when
+                val response = get(OPTIONAL_CONSENTS_PATH, accessToken(memberId))
+
+                // then
+                assertSoftly {
+                    response.statusCode() shouldBe 200
+                    body(response) shouldBe mapOf("data" to optionalConsents(overseas = false, usage = false, error = false))
+                }
+            }
+
+            test("항목을 동의로 바꾸면 설정 경로의 동의 이력을 남기고 국외 이전 동의는 회원의 동의 시각도 채운다") {
+                // given
+                val memberId = createMember("ACTIVE", "민지")
+                val ocrId = createPolicy("OCR", "v1", isRequired = false, effectiveAt = "now() - interval '1 day'")
+                val usageId = createPolicy("USAGE_ANALYTICS", "v1", isRequired = false, effectiveAt = "now() - interval '1 day'")
+
+                // when
+                val response =
+                    patch(
+                        OPTIONAL_CONSENTS_PATH,
+                        """{"isOverseasTransferAgreed":true,"isUsageAnalyticsAgreed":true,"platform":"ANDROID","appVersion":"1.0.0"}""",
+                        accessToken(memberId),
+                    )
+
+                // then
+                assertSoftly {
+                    response.statusCode() shouldBe 200
+                    body(response) shouldBe mapOf("data" to optionalConsents(overseas = true, usage = true, error = false))
+                    consents(memberId) shouldContainExactlyInAnyOrder
+                        listOf(
+                            listOf(ocrId, true, "SETTINGS", "ANDROID", "1.0.0"),
+                            listOf(usageId, true, "SETTINGS", "ANDROID", "1.0.0"),
+                        )
+                    findOcrAgreedAt(memberId).shouldNotBeNull()
+                }
+            }
+
+            test("현재 값과 같은 값을 보내면 동의 이력을 추가하지 않고, 국외 이전 동의를 철회하면 이력을 추가하고 동의 시각을 비운다") {
+                // given
+                val memberId = createMember("ACTIVE", "민지")
+                val ocrId = createPolicy("OCR", "v1", isRequired = false, effectiveAt = "now() - interval '1 day'")
+                val token = accessToken(memberId)
+                val agree = """{"isOverseasTransferAgreed":true,"platform":"IOS","appVersion":"1.0.0"}"""
+                val revoke = """{"isOverseasTransferAgreed":false,"platform":"IOS","appVersion":"1.0.1"}"""
+                patch(OPTIONAL_CONSENTS_PATH, agree, token)
+
+                // when
+                val sameValue = patch(OPTIONAL_CONSENTS_PATH, agree, token)
+                val rowsAfterSameValue = consents(memberId).size
+                val revoked = patch(OPTIONAL_CONSENTS_PATH, revoke, token)
+                val current = get(OPTIONAL_CONSENTS_PATH, token)
+
+                // then
+                assertSoftly {
+                    sameValue.statusCode() shouldBe 200
+                    rowsAfterSameValue shouldBe 1
+                    revoked.statusCode() shouldBe 200
+                    consents(memberId) shouldContainExactlyInAnyOrder
+                        listOf(
+                            listOf(ocrId, true, "SETTINGS", "IOS", "1.0.0"),
+                            listOf(ocrId, false, "SETTINGS", "IOS", "1.0.1"),
+                        )
+                    findOcrAgreedAt(memberId).shouldBeNull()
+                    body(current) shouldBe mapOf("data" to optionalConsents(overseas = false, usage = false, error = false))
+                }
+            }
+
+            test("모든 항목을 생략하면 기기 정보 없이도 200으로 현재 값을 반환하고 아무것도 바꾸지 않는다") {
+                // given
+                val memberId = createMember("ACTIVE", "민지")
+
+                // when
+                val response = patch(OPTIONAL_CONSENTS_PATH, "{}", accessToken(memberId))
+
+                // then
+                assertSoftly {
+                    response.statusCode() shouldBe 200
+                    body(response) shouldBe mapOf("data" to optionalConsents(overseas = false, usage = false, error = false))
+                    consents(memberId) shouldBe emptyList()
+                }
+            }
+
+            test("올바르지 않은 변경 요청은 400 COMMON_INVALID_REQUEST로 거절하고 아무것도 바꾸지 않는다") {
+                // given
+                val memberId = createMember("ACTIVE", "민지")
+                createPolicy("OCR", "v1", isRequired = false, effectiveAt = "now() - interval '1 day'")
+                val token = accessToken(memberId)
+                val invalidBodies =
+                    mapOf(
+                        "기기 정보 누락" to """{"isOverseasTransferAgreed":true}""",
+                        "앱 버전 누락" to """{"isOverseasTransferAgreed":true,"platform":"IOS"}""",
+                        "앱 버전 공백" to """{"isOverseasTransferAgreed":true,"platform":"IOS","appVersion":" "}""",
+                        "앱 버전 21자" to """{"isOverseasTransferAgreed":true,"platform":"IOS","appVersion":"${"1".repeat(21)}"}""",
+                        "동의 항목 null" to """{"isOverseasTransferAgreed":null,"platform":"IOS","appVersion":"1.0.0"}""",
+                        "Boolean이 아닌 값" to """{"isOverseasTransferAgreed":"yes","platform":"IOS","appVersion":"1.0.0"}""",
+                        "마케팅 동의" to """{"isMarketingAgreed":true,"platform":"IOS","appVersion":"1.0.0"}""",
+                    )
+
+                // when
+                val responses = invalidBodies.mapValues { patch(OPTIONAL_CONSENTS_PATH, it.value, token) }
+
+                // then
+                assertSoftly {
+                    responses.forEach { (name, response) ->
+                        withClue(name) {
+                            response.statusCode() shouldBe 400
+                            body(response)["code"] shouldBe "COMMON_INVALID_REQUEST"
+                        }
+                    }
+                    consents(memberId) shouldBe emptyList()
+                    findOcrAgreedAt(memberId).shouldBeNull()
+                }
+            }
+
+            test("바꾸려는 항목의 현재 약관이 없으면 500으로 응답하고 다른 항목의 변경까지 롤백한다") {
+                // given
+                val memberId = createMember("ACTIVE", "민지")
+                createPolicy("OCR", "v1", isRequired = false, effectiveAt = "now() - interval '1 day'")
+
+                // when
+                val response =
+                    patch(
+                        OPTIONAL_CONSENTS_PATH,
+                        """{"isOverseasTransferAgreed":true,"isUsageAnalyticsAgreed":true,"platform":"IOS","appVersion":"1.0.0"}""",
+                        accessToken(memberId),
+                    )
+
+                // then
+                assertSoftly {
+                    response.statusCode() shouldBe 500
+                    consents(memberId) shouldBe emptyList()
+                    findOcrAgreedAt(memberId).shouldBeNull()
+                }
+            }
+
+            test("탈퇴한 회원의 토큰으로 변경하면 401을 반환하고 동의 이력을 추가하지 않는다") {
+                // given
+                val memberId = createMember("WITHDRAWN")
+                createPolicy("OCR", "v1", isRequired = false, effectiveAt = "now() - interval '1 day'")
+
+                // when
+                val response =
+                    patch(
+                        OPTIONAL_CONSENTS_PATH,
+                        """{"isOverseasTransferAgreed":true,"platform":"IOS","appVersion":"1.0.0"}""",
+                        accessToken(memberId),
+                    )
+
+                // then
+                assertSoftly {
+                    response.statusCode() shouldBe 401
+                    consents(memberId) shouldBe emptyList()
+                }
+            }
+        }
+
         context("POST /api/v1/me/withdrawal") {
             test("가입을 마친 회원이 탈퇴하면 204를 반환하고 같은 Access Token의 이후 요청은 401 COMMON_UNAUTHORIZED로 거절한다") {
                 // given
@@ -595,6 +758,40 @@ class MemberControllerTest : IntegrationTestSupport() {
             HttpResponse.BodyHandlers.ofString(),
         )
 
+    private fun patch(
+        path: String,
+        requestBody: String,
+        token: String,
+    ): HttpResponse<String> =
+        httpClient.send(
+            request(path, token)
+                .header("Content-Type", "application/json")
+                .method("PATCH", HttpRequest.BodyPublishers.ofString(requestBody))
+                .build(),
+            HttpResponse.BodyHandlers.ofString(),
+        )
+
+    private fun accessToken(memberId: Long): String = authTokenCreator.createMemberTokens(memberId).accessToken
+
+    private fun optionalConsents(
+        overseas: Boolean,
+        usage: Boolean,
+        error: Boolean,
+    ): Map<String, Boolean> =
+        mapOf("isOverseasTransferAgreed" to overseas, "isUsageAnalyticsAgreed" to usage, "isErrorAnalyticsAgreed" to error)
+
+    /** 회원의 동의 이력을 약관 ID, 동의 여부, 경로, 기기와 앱 버전으로 읽습니다. */
+    private fun consents(memberId: Long): List<List<Any?>> =
+        jdbc
+            .queryForList(
+                "SELECT policy_id, agreed, source::text AS source, platform::text AS platform, app_version " +
+                    "FROM member_consent WHERE member_id = ?",
+                memberId,
+            ).map { listOf(it["policy_id"], it["agreed"], it["source"], it["platform"], it["app_version"]) }
+
+    private fun findOcrAgreedAt(memberId: Long): Any? =
+        jdbc.queryForObject("SELECT ocr_agreed_at FROM member WHERE id = ?", Any::class.java, memberId)
+
     private fun request(
         path: String,
         token: String,
@@ -610,6 +807,7 @@ class MemberControllerTest : IntegrationTestSupport() {
         private const val MY_PROFILE_PATH = "/api/v1/me"
         private const val WITHDRAWAL_PATH = "/api/v1/me/withdrawal"
         private const val PROFILE_IMAGE_PATH = "/api/v1/me/profile-image"
+        private const val OPTIONAL_CONSENTS_PATH = "/api/v1/me/optional-consents"
         private val JPEG = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte()) + ByteArray(16)
         private val PNG = byteArrayOf(0x89.toByte()) + "PNG\r\n\u001A\n".toByteArray() + ByteArray(16)
         private val WEBP = "RIFF".toByteArray() + ByteArray(4) + "WEBP".toByteArray() + ByteArray(16)

@@ -72,6 +72,19 @@ interface MemberRepository {
         profileImageKey: String,
     )
 
+    /** 가입을 마친(`ACTIVE`) 회원이 영수증 인식을 위한 개인정보 국외 이전에 동의했는지 조회합니다. 회원이 없거나 가입 중·탈퇴 상태이면 `false`입니다. */
+    fun isOcrAgreed(memberId: Long): Boolean
+
+    /**
+     * 회원의 영수증 국외 이전 동의 시각을 [ocrAgreedAt]으로 바꿉니다. 철회하면 `null`입니다.
+     *
+     * 호출하는 쪽이 [findActiveMemberForUpdate]로 회원을 잠근 트랜잭션 안에서 호출하고, 같은 트랜잭션에서 동의 이력을 함께 저장합니다.
+     */
+    fun changeOcrAgreedAt(
+        memberId: Long,
+        ocrAgreedAt: Instant?,
+    )
+
     /** [memberIds] 중 탈퇴 시각이 기록된 회원과 그 탈퇴 시각을 조회합니다. 탈퇴 시각이 없거나 없는 회원은 결과에서 빠지며 순서는 보장하지 않습니다. */
     fun findWithdrawnMembers(memberIds: Collection<Long>): List<WithdrawnMemberResult>
 

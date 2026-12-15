@@ -94,6 +94,19 @@ interface MemberJpaRepository : JpaRepository<Member, Long> {
         @Param("status") status: MemberStatus,
     ): Member?
 
+    fun existsByIdAndStatusAndOcrAgreedAtIsNotNull(
+        id: Long,
+        status: MemberStatus,
+    ): Boolean
+
+    @Modifying
+    @Query("UPDATE Member m SET m.ocrAgreedAt = :ocrAgreedAt, m.updatedAt = :updatedAt WHERE m.id = :id")
+    fun updateOcrAgreedAt(
+        @Param("id") id: Long,
+        @Param("ocrAgreedAt") ocrAgreedAt: Instant?,
+        @Param("updatedAt") updatedAt: Instant,
+    ): Int
+
     @Modifying
     @Query("UPDATE Member m SET m.profileImageKey = :profileImageKey, m.updatedAt = :updatedAt WHERE m.id = :id")
     fun updateProfileImageKey(
