@@ -148,6 +148,27 @@ class ExpenseControllerTest : IntegrationTestSupport() {
                 }
             }
 
+            test("지출명이 1자나 20자이면 지출을 등록한다") {
+                // given
+                val trip = createTrip()
+                val accessToken = accessToken(trip.adminMemberId)
+                val requests = mapOf("1자" to "가", "20자" to "가".repeat(20))
+
+                // when
+                val responses =
+                    requests.mapValues {
+                        post(
+                            trip.tripId,
+                            jsonMapper.writeValueAsString(validRequest(trip) + ("name" to it.value)),
+                            accessToken,
+                            UUID.randomUUID().toString(),
+                        )
+                    }
+
+                // then
+                responses.mapValues { it.value.statusCode() } shouldBe requests.mapValues { 201 }
+            }
+
             test("품목별 USD 지출을 등록하면 splitType BY_ITEM과 품목, 센트 단위 부담액과 원화 부담액을 받는다") {
                 // given
                 val trip = createTrip()
@@ -330,7 +351,7 @@ class ExpenseControllerTest : IntegrationTestSupport() {
                     mapOf(
                         "지출명 누락" to valid - "name",
                         "공백만 입력한 지출명" to valid + ("name" to "  "),
-                        "51자 지출명" to valid + ("name" to "가".repeat(51)),
+                        "21자 지출명" to valid + ("name" to "가".repeat(21)),
                         "DB 값인 분배 방식" to valid + ("splitType" to "ITEM"),
                         "허용하지 않는 통화" to valid + ("currency" to "VND"),
                         "날짜 형식이 아닌 결제 날짜" to valid + ("paidDate" to "2026/11/05"),
@@ -943,6 +964,7 @@ class ExpenseControllerTest : IntegrationTestSupport() {
                     mapOf(
                         "정의하지 않은 필드" to valid + ("shares" to emptyList<String>()),
                         "필수 필드 생략" to valid - "name",
+                        "21자 지출명" to valid + ("name" to "가".repeat(21)),
                         "KRW의 소수 금액" to valid + ("amount" to "12000.50"),
                         "전체 1/N에 0이 아닌 전체 할인" to valid + ("discountAmount" to "1000.00"),
                         "비로그인 참여자를 결제자로" to valid + ("payerTripMemberId" to trip.guestId.toString()),
@@ -972,6 +994,7 @@ class ExpenseControllerTest : IntegrationTestSupport() {
                         mapOf(
                             "정의하지 않은 필드" to "COMMON_INVALID_REQUEST",
                             "필수 필드 생략" to "COMMON_INVALID_REQUEST",
+                            "21자 지출명" to "COMMON_INVALID_REQUEST",
                             "KRW의 소수 금액" to "COMMON_INVALID_REQUEST",
                             "전체 1/N에 0이 아닌 전체 할인" to "COMMON_INVALID_REQUEST",
                             "비로그인 참여자를 결제자로" to "EXPENSE_INVALID_SHARES",

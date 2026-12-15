@@ -170,7 +170,7 @@ class ExpenseDraftControllerTest : IntegrationTestSupport() {
                         "지출명 누락" to emptyMap(),
                         "지출명 null" to mapOf("name" to null),
                         "공백만 입력한 지출명" to mapOf("name" to "  "),
-                        "51자 지출명" to mapOf("name" to "가".repeat(51)),
+                        "21자 지출명" to mapOf("name" to "가".repeat(21)),
                         "DB 값인 분배 방식" to valid + ("splitType" to "ITEM"),
                         "허용하지 않는 통화" to valid + ("currency" to "VND"),
                         "날짜 형식이 아닌 결제 날짜" to valid + ("paidDate" to "2026/11/05"),
