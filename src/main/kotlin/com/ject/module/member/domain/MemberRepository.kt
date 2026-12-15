@@ -72,6 +72,12 @@ interface MemberRepository {
         profileImageKey: String,
     )
 
+    /**
+     * [memberIds] 중 가입을 마친(`ACTIVE`) 회원이 등록한 프로필 이미지 객체 키를 한 번의 쿼리로 조회합니다.
+     * 프로필 이미지를 등록하지 않았거나 가입 중·탈퇴 상태이거나 없는 회원은 결과에서 빠지며 순서는 보장하지 않습니다. [memberIds]가 비어 있으면 조회하지 않습니다.
+     */
+    fun findActiveProfileImageKeys(memberIds: Collection<Long>): List<ProfileImageKeyResult>
+
     /** [memberIds] 중 탈퇴 시각이 기록된 회원과 그 탈퇴 시각을 조회합니다. 탈퇴 시각이 없거나 없는 회원은 결과에서 빠지며 순서는 보장하지 않습니다. */
     fun findWithdrawnMembers(memberIds: Collection<Long>): List<WithdrawnMemberResult>
 

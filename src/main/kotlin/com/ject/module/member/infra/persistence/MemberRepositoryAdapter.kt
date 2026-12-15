@@ -6,6 +6,7 @@ import com.ject.module.member.domain.MemberProfileResult
 import com.ject.module.member.domain.MemberRepository
 import com.ject.module.member.domain.MemberStatus
 import com.ject.module.member.domain.MemberWithdrawalResult
+import com.ject.module.member.domain.ProfileImageKeyResult
 import com.ject.module.member.domain.RegistrationCompletionResult
 import com.ject.module.member.domain.RegistrationMemberResult
 import com.ject.module.member.domain.SocialMemberResult
@@ -96,6 +97,13 @@ class MemberRepositoryAdapter(
     ) {
         val updated = memberJpaRepository.updateProfileImageKey(memberId, profileImageKey, clock.instant())
         check(updated == 1) { "잠근 회원의 프로필 이미지 키를 바꾸지 못했습니다." }
+    }
+
+    override fun findActiveProfileImageKeys(memberIds: Collection<Long>): List<ProfileImageKeyResult> {
+        if (memberIds.isEmpty()) {
+            return emptyList()
+        }
+        return memberJpaRepository.findProfileImageKeys(memberIds, MemberStatus.ACTIVE)
     }
 
     override fun findWithdrawnMembers(memberIds: Collection<Long>): List<WithdrawnMemberResult> {

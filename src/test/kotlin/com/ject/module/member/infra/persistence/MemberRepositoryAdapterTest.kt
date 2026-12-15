@@ -2,6 +2,7 @@ package com.ject.module.member.infra.persistence
 
 import com.ject.module.member.domain.AuthProvider
 import com.ject.module.member.domain.MemberRepository
+import com.ject.module.member.domain.ProfileImageKeyResult
 import com.ject.support.IntegrationTestSupport
 import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.throwables.shouldThrow
@@ -138,6 +139,43 @@ class MemberRepositoryAdapterTest : IntegrationTestSupport() {
                 findRegistrationTokenIssuedAt(activeId) shouldBe issuedAt
                 findRegistrationTokenIssuedAt(withdrawnId) shouldBe issuedAt
             }
+        }
+
+        test("프로필 이미지 객체 키는 프로필 이미지를 등록한 가입 완료 회원 것만 돌려주고, 프로필 이미지가 없거나 가입 중·탈퇴 상태이거나 없는 회원은 뺀다") {
+            // given
+            val withImageId = insertMember("member-profile-image-active", "ACTIVE", null)
+            val otherWithImageId = insertMember("member-profile-image-active-other", "ACTIVE", null)
+            val noImageId = insertMember("member-profile-image-none", "ACTIVE", null)
+            val pendingId = insertMember("member-profile-image-pending", "PENDING", null)
+            val withdrawnId = insertMember("member-profile-image-withdrawn", "WITHDRAWN", null)
+            listOf(withImageId, otherWithImageId, pendingId, withdrawnId).forEach {
+                jdbc.update("UPDATE member SET profile_image_key = ? WHERE id = ?", "profile-images/$it.png", it)
+            }
+            val missingId = withImageId + 1_000_000
+
+            // when
+            val keys =
+                memberRepository.findActiveProfileImageKeys(
+                    listOf(withImageId, otherWithImageId, noImageId, pendingId, withdrawnId, missingId),
+                )
+
+            // then
+            keys.sortedBy { it.memberId } shouldBe
+                listOf(
+                    ProfileImageKeyResult(withImageId, "profile-images/$withImageId.png"),
+                    ProfileImageKeyResult(otherWithImageId, "profile-images/$otherWithImageId.png"),
+                )
+        }
+
+        test("프로필 이미지 객체 키를 찾을 회원 ID 목록이 비어 있으면 빈 목록을 돌려준다") {
+            // given
+            val memberIds = emptyList<Long>()
+
+            // when
+            val keys = memberRepository.findActiveProfileImageKeys(memberIds)
+
+            // then
+            keys shouldBe emptyList()
         }
     }
 
