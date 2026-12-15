@@ -3,10 +3,8 @@ package com.ject.module.exchangerate.infra.persistence
 import com.ject.module.exchangerate.domain.ReferenceExchangeRateRepository
 import com.ject.support.IntegrationTestSupport
 import io.kotest.assertions.assertSoftly
-import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.dao.DataIntegrityViolationException
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
@@ -18,36 +16,36 @@ class ReferenceExchangeRateRepositoryAdapterTest : IntegrationTestSupport() {
     private lateinit var referenceExchangeRateRepository: ReferenceExchangeRateRepository
 
     private val provider = "TEST_ECB"
-    private val rateDate = LocalDate.parse("2026-11-07")
+    private val baseDate = LocalDate.parse("2026-11-06")
     private val createdAt = Instant.parse("2026-11-09T01:00:00Z")
+
+    private fun save(
+        currency: String = "JPY",
+        date: LocalDate = baseDate,
+        rate: String = "9.11",
+    ) = referenceExchangeRateRepository.saveIfAbsent(provider, currency, date, BigDecimal(rate), createdAt)
+
+    private fun rowCount() =
+        jdbc.queryForObject("SELECT count(*) FROM reference_exchange_rate WHERE provider = ?", Long::class.java, provider)
 
     init {
         afterEach {
             jdbc.update("DELETE FROM reference_exchange_rate WHERE provider = ?", provider)
         }
 
-        test("행을 저장하면 반올림하지 않은 환율과 기준일, 결제일을 다시 읽을 수 있다") {
+        test("행을 저장하면 반올림하지 않은 환율과 기준일을 다시 읽을 수 있다") {
             // given
             val rate = BigDecimal("9.090912345678")
 
             // when
-            val saved =
-                referenceExchangeRateRepository.saveIfAbsent(
-                    provider,
-                    "JPY",
-                    rateDate,
-                    LocalDate.parse("2026-11-06"),
-                    rate,
-                    createdAt,
-                )
+            val saved = referenceExchangeRateRepository.saveIfAbsent(provider, "JPY", baseDate, rate, createdAt)
 
             // then
-            val found = referenceExchangeRateRepository.find(provider, "JPY", rateDate)
+            val found = referenceExchangeRateRepository.findLatest(provider, "JPY", baseDate, baseDate)
             assertSoftly {
                 saved shouldBe true
                 found?.rate?.compareTo(rate) shouldBe 0
-                found?.rateDate shouldBe rateDate
-                found?.baseDate shouldBe LocalDate.parse("2026-11-06")
+                found?.baseDate shouldBe baseDate
                 found?.createdAt shouldBe createdAt
                 jdbc.queryForObject(
                     "SELECT rate::text FROM reference_exchange_rate WHERE provider = ?",
@@ -58,54 +56,34 @@ class ReferenceExchangeRateRepositoryAdapterTest : IntegrationTestSupport() {
             }
         }
 
-        test("같은 고시 기관, 통화와 결제일의 행이 있으면 저장하지 않고 기존 행을 바꾸지 않는다") {
+        test("같은 고시 기관, 통화와 기준일의 행이 있으면 저장하지 않고 기존 행을 바꾸지 않는다") {
             // given
-            referenceExchangeRateRepository.saveIfAbsent(provider, "JPY", rateDate, rateDate, BigDecimal("9.1111"), createdAt)
+            save(rate = "9.1111")
 
             // when
-            val saved =
-                referenceExchangeRateRepository.saveIfAbsent(
-                    provider,
-                    "JPY",
-                    rateDate,
-                    rateDate.minusDays(1),
-                    BigDecimal("9.2222"),
-                    createdAt.plusSeconds(60),
-                )
+            val saved = save(rate = "9.2222")
 
             // then
-            val found = referenceExchangeRateRepository.find(provider, "JPY", rateDate)
+            val found = referenceExchangeRateRepository.findLatest(provider, "JPY", baseDate, baseDate)
             assertSoftly {
                 saved shouldBe false
                 found?.rate?.compareTo(BigDecimal("9.1111")) shouldBe 0
-                found?.baseDate shouldBe rateDate
-                found?.createdAt shouldBe createdAt
-                jdbc.queryForObject("SELECT count(*) FROM reference_exchange_rate WHERE provider = ?", Long::class.java, provider) shouldBe
-                    1L
+                rowCount() shouldBe 1L
             }
         }
 
-        test("통화나 결제일이 다르면 별개 행으로 저장한다") {
+        test("통화나 기준일이 다르면 별개 행으로 저장한다") {
             // when
-            val jpy = referenceExchangeRateRepository.saveIfAbsent(provider, "JPY", rateDate, rateDate, BigDecimal("9.11"), createdAt)
-            val usd = referenceExchangeRateRepository.saveIfAbsent(provider, "USD", rateDate, rateDate, BigDecimal("1358.73"), createdAt)
-            val nextDay =
-                referenceExchangeRateRepository.saveIfAbsent(
-                    provider,
-                    "JPY",
-                    rateDate.plusDays(1),
-                    rateDate,
-                    BigDecimal("9.11"),
-                    createdAt,
-                )
+            val jpy = save("JPY")
+            val usd = save("USD", rate = "1358.73")
+            val nextDay = save("JPY", baseDate.plusDays(1))
 
             // then
             assertSoftly {
                 jpy shouldBe true
                 usd shouldBe true
                 nextDay shouldBe true
-                jdbc.queryForObject("SELECT count(*) FROM reference_exchange_rate WHERE provider = ?", Long::class.java, provider) shouldBe
-                    3L
+                rowCount() shouldBe 3L
             }
         }
 
@@ -122,7 +100,7 @@ class ReferenceExchangeRateRepositoryAdapterTest : IntegrationTestSupport() {
                     executor.submit<Boolean> {
                         ready.countDown()
                         start.await()
-                        referenceExchangeRateRepository.saveIfAbsent(provider, "JPY", rateDate, rateDate, BigDecimal("9.$index"), createdAt)
+                        save(rate = "9.$index")
                     }
                 }
             ready.await()
@@ -133,65 +111,60 @@ class ReferenceExchangeRateRepositoryAdapterTest : IntegrationTestSupport() {
             // then
             assertSoftly {
                 results.count { it } shouldBe 1
-                jdbc.queryForObject("SELECT count(*) FROM reference_exchange_rate WHERE provider = ?", Long::class.java, provider) shouldBe
-                    1L
+                rowCount() shouldBe 1L
             }
         }
 
-        test("기준일이 결제일보다 7일 이전이면 저장한다") {
-            // when
-            val saved =
-                referenceExchangeRateRepository.saveIfAbsent(
-                    provider,
-                    "JPY",
-                    rateDate,
-                    rateDate.minusDays(7),
-                    BigDecimal("9.11"),
-                    createdAt,
-                )
+        test("기간 안의 행 중 기준일이 가장 늦은 행을 반환한다") {
+            // given
+            save(date = baseDate.minusDays(3), rate = "9.01")
+            save(date = baseDate, rate = "9.02")
+            save(date = baseDate.plusDays(2), rate = "9.03")
 
-            // then
-            saved shouldBe true
-        }
-
-        test("기준일이 결제일보다 8일 이전이면 CHECK 제약이 거절한다") {
             // when
-            val exception =
-                shouldThrow<DataIntegrityViolationException> {
-                    referenceExchangeRateRepository.saveIfAbsent(
-                        provider,
-                        "JPY",
-                        rateDate,
-                        rateDate.minusDays(8),
-                        BigDecimal("9.11"),
-                        createdAt,
-                    )
-                }
+            val found = referenceExchangeRateRepository.findLatest(provider, "JPY", baseDate.minusDays(7), baseDate.plusDays(1))
 
             // then
             assertSoftly {
-                exception.message?.contains("ck_reference_exchange_rate_base_date_range") shouldBe true
-                jdbc.queryForObject("SELECT count(*) FROM reference_exchange_rate WHERE provider = ?", Long::class.java, provider) shouldBe
-                    0L
+                found?.baseDate shouldBe baseDate
+                found?.rate?.compareTo(BigDecimal("9.02")) shouldBe 0
             }
         }
 
-        test("기준일이 결제일보다 이후이면 CHECK 제약이 거절한다") {
+        test("기간의 시작일과 종료일에 있는 행도 반환한다") {
+            // given
+            save("JPY", baseDate.minusDays(7))
+            save("USD", baseDate)
+
             // when
-            val exception =
-                shouldThrow<DataIntegrityViolationException> {
-                    referenceExchangeRateRepository.saveIfAbsent(
-                        provider,
-                        "JPY",
-                        rateDate,
-                        rateDate.plusDays(1),
-                        BigDecimal("9.11"),
-                        createdAt,
-                    )
-                }
+            val onFrom = referenceExchangeRateRepository.findLatest(provider, "JPY", baseDate.minusDays(7), baseDate)
+            val onTo = referenceExchangeRateRepository.findLatest(provider, "USD", baseDate.minusDays(7), baseDate)
 
             // then
-            exception.message?.contains("ck_reference_exchange_rate_base_date_range") shouldBe true
+            assertSoftly {
+                onFrom?.baseDate shouldBe baseDate.minusDays(7)
+                onTo?.baseDate shouldBe baseDate
+            }
+        }
+
+        test("기간 밖의 행이나 다른 통화, 다른 고시 기관의 행만 있으면 null을 반환한다") {
+            // given
+            save("JPY", baseDate.minusDays(8))
+            save("JPY", baseDate.plusDays(1))
+            save("USD", baseDate)
+            jdbc.update(
+                "INSERT INTO reference_exchange_rate (provider, currency, base_date, rate, created_at) VALUES (?, 'JPY', ?, 9.11, ?::timestamptz)",
+                "OTHER_$provider",
+                baseDate,
+                createdAt.toString(),
+            )
+
+            // when
+            val found = referenceExchangeRateRepository.findLatest(provider, "JPY", baseDate.minusDays(7), baseDate)
+
+            // then
+            found shouldBe null
+            jdbc.update("DELETE FROM reference_exchange_rate WHERE provider = ?", "OTHER_$provider")
         }
     }
 }

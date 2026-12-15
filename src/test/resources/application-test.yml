@@ -59,7 +59,7 @@ app:
       connect-timeout: 1s
       read-timeout: 2s
     collection:
-      cron: "0 0 3 * * *"
+      cron: "0 0 * * * *"
   storage:
     enabled: false
     s3:

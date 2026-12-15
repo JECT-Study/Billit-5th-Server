@@ -1,15 +1,11 @@
 package com.ject.module.exchangerate.presentation
 
-import com.ject.global.error.BusinessException
 import com.ject.module.auth.implement.AuthTokenCreator
-import com.ject.module.exchangerate.domain.ExchangeRateErrorCode
-import com.ject.module.exchangerate.domain.PublishedExchangeRate
 import com.ject.module.exchangerate.usecase.port.ReferenceRateProviderPort
 import com.ject.support.IntegrationTestSupport
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.shouldBe
 import org.mockito.Mockito.doReturn
-import org.mockito.Mockito.doThrow
 import org.mockito.Mockito.mockingDetails
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
@@ -64,7 +60,7 @@ class ReferenceExchangeRateControllerTest : IntegrationTestSupport() {
             test("결제일에 고시된 환율을 200으로 반환하고 환율은 소수점 셋째 자리에서 반올림한 2자리 문자열이다") {
                 // given
                 val paidDate = today.minusDays(10)
-                doReturn(PublishedExchangeRate(paidDate, BigDecimal("9.0909"))).`when`(referenceRateProviderPort).fetch("JPY", paidDate)
+                insertRate("JPY", paidDate, "9.0909")
 
                 // when
                 val response = get("JPY", paidDate.toString(), accessToken())
@@ -76,14 +72,16 @@ class ReferenceExchangeRateControllerTest : IntegrationTestSupport() {
                         mapOf(
                             "data" to mapOf("currency" to "JPY", "rate" to "9.09", "provider" to "ECB", "baseDate" to paidDate.toString()),
                         )
+                    fetchCount() shouldBe 0
                 }
             }
 
-            test("결제일에 고시된 환율이 없으면 이전 고시값과 실제 기준일을 반환한다") {
+            test("결제일에 고시된 환율이 없으면 결제일보다 늦지 않은 가장 최근 기준일의 환율과 실제 기준일을 반환한다") {
                 // given
                 val paidDate = today.minusDays(10)
-                val baseDate = paidDate.minusDays(2)
-                doReturn(PublishedExchangeRate(baseDate, BigDecimal("1358.73"))).`when`(referenceRateProviderPort).fetch("USD", paidDate)
+                insertRate("USD", paidDate.minusDays(4), "1350.00")
+                insertRate("USD", paidDate.minusDays(2), "1358.73")
+                insertRate("USD", paidDate.plusDays(1), "1400.00")
 
                 // when
                 val response = get("USD", paidDate.toString(), accessToken())
@@ -91,58 +89,37 @@ class ReferenceExchangeRateControllerTest : IntegrationTestSupport() {
                 // then
                 assertSoftly {
                     response.statusCode() shouldBe 200
-                    (body(response)["data"] as Map<*, *>)["baseDate"] shouldBe baseDate.toString()
+                    (body(response)["data"] as Map<*, *>)["baseDate"] shouldBe paidDate.minusDays(2).toString()
                     (body(response)["data"] as Map<*, *>)["rate"] shouldBe "1358.73"
+                    fetchCount() shouldBe 0
                 }
             }
 
-            test("저장 조건을 만족하는 환율은 같은 통화와 결제일의 다음 요청에서 고시 기관을 호출하지 않고 같은 값을 반환한다") {
+            test("기준일이 결제일의 7일 전이면 반환하고 8일 전이면 404 EXCHANGE_RATE_NOT_PUBLISHED를 반환한다") {
                 // given
                 val paidDate = today.minusDays(10)
-                doReturn(
-                    PublishedExchangeRate(paidDate.minusDays(1), BigDecimal("9.0909")),
-                ).`when`(referenceRateProviderPort).fetch("JPY", paidDate)
+                insertRate("JPY", paidDate.minusDays(7), "9.0909")
+                insertRate("EUR", paidDate.minusDays(8), "1500.00")
                 val token = accessToken()
 
                 // when
-                val first = get("JPY", paidDate.toString(), token)
-                val second = get("JPY", paidDate.toString(), token)
+                val withinRange = get("JPY", paidDate.toString(), token)
+                val outOfRange = get("EUR", paidDate.toString(), token)
 
                 // then
                 assertSoftly {
-                    first.statusCode() shouldBe 200
-                    second.body() shouldBe first.body()
-                    fetchCount() shouldBe 1
-                    jdbc.queryForObject("SELECT count(*) FROM reference_exchange_rate WHERE provider = 'ECB'", Long::class.java) shouldBe 1L
+                    withinRange.statusCode() shouldBe 200
+                    (body(withinRange)["data"] as Map<*, *>)["baseDate"] shouldBe paidDate.minusDays(7).toString()
+                    outOfRange.statusCode() shouldBe 404
+                    body(outOfRange)["code"] shouldBe "EXCHANGE_RATE_NOT_PUBLISHED"
+                    fetchCount() shouldBe 0
                 }
             }
 
-            test("서버 날짜에 가까운 결제일의 이전 고시값은 저장하지 않아 다음 요청에서 다시 고시 기관을 호출한다") {
-                // given
-                val paidDate = today.minusDays(1)
-                doReturn(
-                    PublishedExchangeRate(paidDate.minusDays(2), BigDecimal("9.0909")),
-                ).`when`(referenceRateProviderPort).fetch("JPY", paidDate)
-                val token = accessToken()
-
-                // when
-                get("JPY", paidDate.toString(), token)
-                val second = get("JPY", paidDate.toString(), token)
-
-                // then
-                assertSoftly {
-                    second.statusCode() shouldBe 200
-                    fetchCount() shouldBe 2
-                    jdbc.queryForObject("SELECT count(*) FROM reference_exchange_rate WHERE provider = 'ECB'", Long::class.java) shouldBe 0L
-                }
-            }
-
-            test("결제일과 그 이전 7일 안에 고시값이 없으면 404 EXCHANGE_RATE_NOT_PUBLISHED를 반환하고 저장하지 않는다") {
+            test("결제일보다 늦은 기준일의 행만 있으면 404 EXCHANGE_RATE_NOT_PUBLISHED를 반환하고 고시 기관을 호출하지 않는다") {
                 // given
                 val paidDate = today.minusDays(10)
-                doReturn(
-                    PublishedExchangeRate(paidDate.minusDays(8), BigDecimal("9.0909")),
-                ).`when`(referenceRateProviderPort).fetch("JPY", paidDate)
+                insertRate("JPY", paidDate.plusDays(1), "9.0909")
 
                 // when
                 val response = get("JPY", paidDate.toString(), accessToken())
@@ -151,25 +128,22 @@ class ReferenceExchangeRateControllerTest : IntegrationTestSupport() {
                 assertSoftly {
                     response.statusCode() shouldBe 404
                     body(response)["code"] shouldBe "EXCHANGE_RATE_NOT_PUBLISHED"
-                    jdbc.queryForObject("SELECT count(*) FROM reference_exchange_rate WHERE provider = 'ECB'", Long::class.java) shouldBe 0L
+                    fetchCount() shouldBe 0
                 }
             }
 
-            test("고시 기관의 장애는 503 EXCHANGE_RATE_PROVIDER_UNAVAILABLE을 반환하고 저장하지 않는다") {
+            test("다른 통화의 행만 있으면 404 EXCHANGE_RATE_NOT_PUBLISHED를 반환한다") {
                 // given
                 val paidDate = today.minusDays(10)
-                doThrow(
-                    BusinessException(ExchangeRateErrorCode.PROVIDER_UNAVAILABLE),
-                ).`when`(referenceRateProviderPort).fetch("JPY", paidDate)
+                insertRate("USD", paidDate, "1358.73")
 
                 // when
                 val response = get("JPY", paidDate.toString(), accessToken())
 
                 // then
                 assertSoftly {
-                    response.statusCode() shouldBe 503
-                    body(response)["code"] shouldBe "EXCHANGE_RATE_PROVIDER_UNAVAILABLE"
-                    jdbc.queryForObject("SELECT count(*) FROM reference_exchange_rate WHERE provider = 'ECB'", Long::class.java) shouldBe 0L
+                    response.statusCode() shouldBe 404
+                    body(response)["code"] shouldBe "EXCHANGE_RATE_NOT_PUBLISHED"
                 }
             }
 
@@ -240,6 +214,20 @@ class ReferenceExchangeRateControllerTest : IntegrationTestSupport() {
                 }
             }
         }
+    }
+
+    private fun insertRate(
+        currency: String,
+        baseDate: LocalDate,
+        rate: String,
+    ) {
+        jdbc.update(
+            "INSERT INTO reference_exchange_rate (provider, currency, base_date, rate, created_at) VALUES (?, ?, ?, ?, now())",
+            provider,
+            currency,
+            baseDate,
+            BigDecimal(rate),
+        )
     }
 
     private fun fetchCount(): Int = mockingDetails(referenceRateProviderPort).invocations.count { it.method.name == "fetch" }
