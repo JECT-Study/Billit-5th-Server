@@ -75,7 +75,7 @@ class CreateExpenseUseCase(
 
         val expenseId =
             try {
-                expenseCreator.create(tripId, recorder.tripMemberId, idempotencyKey, command, calculation, expenseDraftId)
+                expenseCreator.create(memberId, tripId, recorder.tripMemberId, idempotencyKey, command, calculation, expenseDraftId)
             } catch (exception: ExpenseIdempotencyKeyDuplicatedException) {
                 // 위반 뒤 조회했는데 지출이 없으면 먼저 저장된 지출을 확인할 수 없으므로 재사용한 키와 같이 거절합니다.
                 findCreatedExpenseId(tripId, recorder.tripMemberId, idempotencyKey)

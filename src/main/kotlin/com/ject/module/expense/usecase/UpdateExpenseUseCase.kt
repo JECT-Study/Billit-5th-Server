@@ -12,6 +12,7 @@ import com.ject.module.expense.implement.ExpenseDetailReader
 import com.ject.module.expense.implement.ExpenseEditValidator
 import com.ject.module.expense.implement.ExpenseRateSnapshotValidator
 import com.ject.module.expense.implement.ExpenseShareValidator
+import com.ject.module.member.domain.MemberRepository
 import com.ject.module.trip.domain.TripRepository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -26,6 +27,7 @@ import java.util.UUID
  */
 @Service
 class UpdateExpenseUseCase(
+    private val memberRepository: MemberRepository,
     private val tripRepository: TripRepository,
     private val expenseRepository: ExpenseRepository,
     private val expenseEditValidator: ExpenseEditValidator,
@@ -37,17 +39,18 @@ class UpdateExpenseUseCase(
     private val clock: Clock,
 ) {
     /**
-     * 1. 요청 권한과 결제자가 탈퇴한 지출의 거절은 [ExpenseEditValidator.validateEditable]을 따릅니다. 결제자가 잠금 획득 뒤에 탈퇴했어도 거절합니다.
-     * 2. 분배 방식과 부담자 입력의 조합, 결제자와 부담자의 참여 상태는 [ExpenseShareValidator]를 따릅니다.
+     * 1. 회원 행을 공유 잠금으로 잠그고, 탈퇴한 회원이면 401입니다. 회원 탈퇴와 같이 회원 행을 지출 행보다 먼저 잠가, 8의 개인 환율 자동 저장이 탈퇴 뒤에 남지 않습니다.
+     * 2. 요청 권한과 결제자가 탈퇴한 지출의 거절은 [ExpenseEditValidator.validateEditable]을 따릅니다. 결제자가 잠금 획득 뒤에 탈퇴했어도 거절합니다.
+     * 3. 분배 방식과 부담자 입력의 조합, 결제자와 부담자의 참여 상태는 [ExpenseShareValidator]를 따릅니다.
      *    수정 전 지출의 결제자는 여행을 나갔어도, 부담자는 여행을 나갔거나 탈퇴했어도 그대로 둘 수 있습니다.
-     * 3. 환율 제공 기관과 기준일은 생성과 같이 [ExpenseRateSnapshotValidator]를 따릅니다.
-     * 4. 금액 검증과 부담액 계산은 생성과 같이 [ExpenseCalculator]를 따릅니다.
-     * 5. 요청한 회원의 잠금이고 토큰이 같으며 만료 전이고, 정산이 점유하지 않은 지출만 조건부 UPDATE로 바꿉니다.
+     * 4. 환율 제공 기관과 기준일은 생성과 같이 [ExpenseRateSnapshotValidator]를 따릅니다.
+     * 5. 금액 검증과 부담액 계산은 생성과 같이 [ExpenseCalculator]를 따릅니다.
+     * 6. 요청한 회원의 잠금이고 토큰이 같으며 만료 전이고, 정산이 점유하지 않은 지출만 조건부 UPDATE로 바꿉니다.
      *    바꾸지 못하면 다시 읽어 그 사이 삭제는 404, 정산 점유는 409 `EXPENSE_SETTLEMENT_LOCKED`, 나머지는 409 `EXPENSE_EDIT_LOCK_INVALID`입니다.
-     * 6. 기존 품목, 품목별 부담자와 참여자별 부담액을 모두 지우고 요청한 값으로 다시 저장합니다. 품목 ID는 수정할 때마다 바뀝니다.
-     * 7. 요청한 환율이 수정 전 지출의 환율과 다르면 [ExpenseCreator.autoSaveManualExchangeRate]에 따라 개인 환율을 자동 저장합니다.
+     * 7. 기존 품목, 품목별 부담자와 참여자별 부담액을 모두 지우고 요청한 값으로 다시 저장합니다. 품목 ID는 수정할 때마다 바뀝니다.
+     * 8. 요청한 환율이 수정 전 지출의 환율과 다르면 [ExpenseCreator.autoSaveManualExchangeRate]에 따라 개인 환율을 자동 저장합니다.
      *    환율을 바꾸지 않았으면 저장하지 않습니다. 이 저장이 실패하면 수정 전체를 롤백합니다.
-     * 8. 수정 잠금을 해제하고 수정한 지출의 상세를 반환합니다.
+     * 9. 수정 잠금을 해제하고 수정한 지출의 상세를 반환합니다.
      *
      * 지출 갱신으로 얻은 행 잠금을 커밋까지 유지하므로, 같은 지출의 다른 수정과 정산 점유는 이 트랜잭션이 끝난 뒤의 값으로 다시 판단합니다.
      * 기록자와 지출 생성 고유키는 바꾸지 않습니다.
@@ -60,6 +63,9 @@ class UpdateExpenseUseCase(
         lockToken: UUID,
         command: CreateExpenseCommand,
     ): ExpenseDetailResult {
+        if (!memberRepository.lockIfNotWithdrawn(memberId)) {
+            throw BusinessException(CommonErrorCode.UNAUTHORIZED)
+        }
         val requesterTripMemberId = expenseEditValidator.validateEditable(memberId = memberId, tripId = tripId, expenseId = expenseId)
         val expense = checkNotNull(expenseRepository.findExpense(expenseId)) { "지출이 없습니다. expenseId=$expenseId" }
         val previousExchangeRate = expense.exchangeRate
