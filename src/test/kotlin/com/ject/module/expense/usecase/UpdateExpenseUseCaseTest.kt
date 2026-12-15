@@ -14,10 +14,12 @@ import com.ject.module.expense.domain.ExpenseRepository
 import com.ject.module.expense.domain.PaymentMethod
 import com.ject.module.expense.domain.RateSource
 import com.ject.module.expense.domain.SplitType
+import com.ject.module.member.usecase.WithdrawMemberUseCase
 import com.ject.support.IntegrationTestSupport
 import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.types.shouldBeInstanceOf
 import org.mockito.ArgumentMatchers
 import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.doThrow
@@ -30,11 +32,13 @@ import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
+import java.util.concurrent.Callable
 import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import javax.sql.DataSource
 
 class UpdateExpenseUseCaseTest : IntegrationTestSupport() {
     @Autowired
@@ -48,6 +52,12 @@ class UpdateExpenseUseCaseTest : IntegrationTestSupport() {
 
     @MockitoSpyBean
     private lateinit var manualExchangeRateRepository: ManualExchangeRateRepository
+
+    @Autowired
+    private lateinit var withdrawMemberUseCase: WithdrawMemberUseCase
+
+    @Autowired
+    private lateinit var dataSource: DataSource
 
     private val memberIds = mutableListOf<Long>()
     private val tripIds = mutableListOf<Long>()
@@ -564,6 +574,55 @@ class UpdateExpenseUseCaseTest : IntegrationTestSupport() {
                         "exchange_method" to "CASH",
                     ),
                 )
+        }
+
+        test("회원 행 잠금을 기다리는 탈퇴 뒤에 같은 회원의 환율 수정이 오면 수정은 탈퇴가 끝난 뒤 401로 거절하고 개인 환율을 남기지 않는다") {
+            // given
+            val trip = createTrip()
+            val token = UUID.randomUUID()
+            val expenseId =
+                insertForeignExpense(trip, trip.recorderId, Lock(trip.recorderId, token, Instant.now().plusSeconds(60)), "1380.00")
+            val executor = Executors.newFixedThreadPool(2)
+
+            // when
+            val result =
+                try {
+                    dataSource.connection.use { connection ->
+                        connection.autoCommit = false
+                        connection.createStatement().use {
+                            it.execute(
+                                "SELECT id FROM member WHERE id = ${trip.recorderMemberId} FOR UPDATE",
+                            )
+                        }
+                        val withdraw = executor.submit(Callable { withdrawMemberUseCase.withdraw(trip.recorderMemberId, emptySet(), null) })
+                        awaitLockWaiters(connection)
+                        val update =
+                            executor.submit(
+                                Callable {
+                                    updateExpenseUseCase.update(
+                                        trip.recorderMemberId,
+                                        trip.tripId,
+                                        expenseId,
+                                        token,
+                                        foreignCommand(trip.recorderId, "1390.00"),
+                                    )
+                                },
+                            )
+                        awaitLockWaiters(connection, waiters = 2)
+                        connection.commit()
+                        withdraw.get(20, TimeUnit.SECONDS)
+                        runCatching { update.get(20, TimeUnit.SECONDS) }
+                    }
+                } finally {
+                    executor.shutdownNow()
+                }
+
+            // then
+            assertSoftly {
+                val exception = (result.exceptionOrNull() as ExecutionException).cause.shouldBeInstanceOf<BusinessException>()
+                exception.errorCode shouldBe CommonErrorCode.UNAUTHORIZED
+                manualRates(trip.tripId) shouldBe emptyList()
+            }
         }
 
         test("환율을 바꾸지 않고 수정하면 개인 환율을 저장하지 않는다") {
