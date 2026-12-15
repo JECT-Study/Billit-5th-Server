@@ -14,9 +14,19 @@ class MemberRegistrationRepositoryAdapter(
     private val policyJpaRepository: PolicyJpaRepository,
     private val memberConsentJpaRepository: MemberConsentJpaRepository,
 ) : MemberRegistrationRepository {
-    override fun findCurrentSignupPolicies(now: Instant): List<Policy> =
+    override fun findCurrentSignupPolicies(now: Instant): List<Policy> = findCurrentPolicies(PolicyType.SIGNUP_TYPES, now)
+
+    override fun findCurrentPolicy(
+        type: PolicyType,
+        now: Instant,
+    ): Policy? = findCurrentPolicies(setOf(type), now).singleOrNull()
+
+    private fun findCurrentPolicies(
+        types: Set<PolicyType>,
+        now: Instant,
+    ): List<Policy> =
         policyJpaRepository
-            .findByTypeInAndEffectiveAtLessThanEqual(PolicyType.SIGNUP_TYPES, now)
+            .findByTypeInAndEffectiveAtLessThanEqual(types, now)
             .groupBy { it.type }
             .values
             .map { versions -> versions.maxWith(compareBy<Policy> { it.effectiveAt }.thenBy { checkNotNull(it.id) }) }

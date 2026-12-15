@@ -11,6 +11,12 @@ interface MemberRegistrationRepository {
      */
     fun findCurrentSignupPolicies(now: Instant): List<Policy>
 
+    /** 종류가 [type]인 약관의 현재 버전을 반환합니다. 현재 버전의 기준은 [findCurrentSignupPolicies]와 같고, 시행 중인 버전이 없으면 `null`입니다. */
+    fun findCurrentPolicy(
+        type: PolicyType,
+        now: Instant,
+    ): Policy?
+
     /** 동의 이력을 저장합니다. 트랜잭션은 호출하는 UseCase가 엽니다. */
     fun saveConsents(consents: List<MemberConsent>)
 

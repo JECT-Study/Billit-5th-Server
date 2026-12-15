@@ -5,7 +5,6 @@ import com.ject.global.error.CommonErrorCode
 import com.ject.module.auth.domain.AuthTokenResult
 import com.ject.module.auth.implement.AuthTokenCreator
 import com.ject.module.member.domain.CompleteRegistrationCommand
-import com.ject.module.member.domain.ConsentChannel
 import com.ject.module.member.domain.ConsentSource
 import com.ject.module.member.domain.MemberConsent
 import com.ject.module.member.domain.MemberErrorCode
@@ -21,7 +20,7 @@ import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 
 /**
- * 임의 닉네임을 부여하고 약관 동의를 저장해 가입을 완료한 뒤 회원용 토큰을 발급합니다.
+ * 임의 닉네임을 부여하고 약관 동의와 만 18세 이상 확인을 저장해 가입을 완료한 뒤 회원용 토큰을 발급합니다.
  *
  * 회원 상태 변경, 동의 이력과 세션 저장을 한 트랜잭션에서 커밋합니다. 실패하면 모두 롤백하고 회원은 가입 중으로 남습니다.
  */
@@ -38,7 +37,8 @@ class CompleteRegistrationUseCase(
      * 2. 동의한 약관이 현재 버전인지와 필수 약관에 모두 동의했는지 확인합니다.
      * 3. 가입 중 회원만 가입 완료로 바꿉니다. 같은 회원의 요청이 동시에 오면 한 건만 저장하고 나머지는 1번처럼 토큰만 발급합니다.
      * 4. 닉네임은 입력받지 않고 임의 닉네임을 부여합니다. 회원은 가입 후 닉네임을 바꿀 수 있고, 다른 회원과 겹쳐도 됩니다.
-     * 5. 마케팅 수신 동의는 일반 푸시 채널의 동의로 저장합니다. 야간 푸시 동의는 가입 때 받지 않습니다.
+     * 5. 만 18세 이상 확인은 요청 검증에서 `true`만 통과하므로 현재 `AGE` 약관의 동의 이력으로 항상 저장합니다. 현재 `AGE` 약관이 없으면 가입을 완료하지 않고 예외를 던집니다.
+     * 6. 영수증 국외 이전(`OCR`)에 동의하면 회원의 동의 시각도 함께 저장합니다. 마케팅 수신 동의는 가입 때 받지 않으므로 마케팅 동의 시각은 비워 둡니다.
      */
     @Transactional
     fun complete(
@@ -57,12 +57,16 @@ class CompleteRegistrationUseCase(
                 .filter { it.agreed }
                 .map { it.policyId }
                 .toSet()
-        val isMarketingAgreed = policies.any { it.type == PolicyType.MARKETING && it.id in agreedPolicyIds }
+        val isOcrAgreed = policies.any { it.type == PolicyType.OCR && it.id in agreedPolicyIds }
+        val agePolicy =
+            checkNotNull(memberRegistrationRepository.findCurrentPolicy(PolicyType.AGE, now)) {
+                "현재 만 18세 이상 확인 약관이 없어 가입을 완료할 수 없습니다."
+            }
         val completion =
             memberRepository.completeRegistrationIfPending(
                 memberId = memberId,
                 nickname = randomNicknameGenerator.generate(),
-                marketingPushAgreedAt = if (isMarketingAgreed) now else null,
+                ocrAgreedAt = if (isOcrAgreed) now else null,
             )
         when (completion) {
             RegistrationCompletionResult.COMPLETED -> {
@@ -77,14 +81,14 @@ class CompleteRegistrationUseCase(
             }
         }
 
-        val policyTypes = policies.associate { checkNotNull(it.id) to it.type }
+        val agreements = command.agreements.map { it.policyId to it.agreed } + (checkNotNull(agePolicy.id) to true)
         memberRegistrationRepository.saveConsents(
-            command.agreements.map {
+            agreements.map { (policyId, agreed) ->
                 MemberConsent(
                     memberId = memberId,
-                    policyId = it.policyId,
-                    channel = if (policyTypes.getValue(it.policyId) == PolicyType.MARKETING) ConsentChannel.PUSH else null,
-                    agreed = it.agreed,
+                    policyId = policyId,
+                    channel = null,
+                    agreed = agreed,
                     source = ConsentSource.SIGNUP,
                     platform = command.platform,
                     appVersion = command.appVersion,
