@@ -292,6 +292,38 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
             }
         }
 
+        test("탈퇴하면 정산중 정산에서 상대방도 이미 탈퇴한 송금 관계만 지우고 상대방이 참여 중인 송금 관계와 정산 상태는 그대로 둔다") {
+            // given
+            val memberId = createMember("GOOGLE")
+            val tripId = createTrip()
+            val me = addTripMember(tripId, memberId, "민지", "MEMBER", "MEMBER")
+            val earlier = addTripMember(tripId, createMember("GOOGLE"), "지훈", "MEMBER", "WITHDRAWN")
+            val active = addTripMember(tripId, createMember("GOOGLE"), "서연", "ADMIN", "MEMBER")
+
+            val inProgress = createSettlement(tripId, "IN_PROGRESS", active)
+            insertTransfer(tripId, inProgress, sender = earlier, receiver = me)
+            insertTransfer(tripId, inProgress, sender = me, receiver = earlier)
+            val keptToActive = insertTransfer(tripId, inProgress, sender = me, receiver = active)
+            val keptFromActive = insertTransfer(tripId, inProgress, sender = active, receiver = me)
+            val keptUnrelated = insertTransfer(tripId, inProgress, sender = earlier, receiver = active)
+
+            val completed = createSettlement(tripId, "COMPLETED", active)
+            insertTransfer(tripId, completed, sender = earlier, receiver = me)
+            val keptCompleted = insertTransfer(tripId, completed, sender = active, receiver = earlier)
+
+            // when
+            withdrawMemberUseCase.withdraw(memberId, emptySet(), null)
+
+            // then
+            assertSoftly {
+                findTransferIds(tripId) shouldContainExactlyInAnyOrder listOf(keptToActive, keptFromActive, keptUnrelated, keptCompleted)
+                jdbc.queryForObject("SELECT status::text FROM settlement WHERE id = ?", String::class.java, inProgress) shouldBe
+                    "IN_PROGRESS"
+                findRecordsDeletedAt(inProgress) shouldBe null
+                jdbc.queryForObject("SELECT status::text FROM settlement WHERE id = ?", String::class.java, completed) shouldBe "COMPLETED"
+            }
+        }
+
         test("탈퇴 회원의 기록을 이미 지운 정산이면 처음 기록한 삭제 시각을 바꾸지 않는다") {
             // given
             val memberId = createMember("GOOGLE")

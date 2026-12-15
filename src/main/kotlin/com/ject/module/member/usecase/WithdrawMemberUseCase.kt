@@ -33,7 +33,7 @@ import java.util.UUID
  * 관련 정산 행은 여행과 여행 참여 정보를 바꾸기 전에 정산 ID 오름차순으로 잠그고, 잠근 뒤의 정산 상태로 지울 기록을 정합니다.
  * 관련 정산 행에는 회원이 관리자인 여행의 `DRAFT`도 들어가므로, 확정이 그 잠금을 기다렸다면 탈퇴가 커밋된 뒤 논리 삭제된 준비를 보고 409로 거절합니다.
  * 애플 연결 해제와 프로필 이미지 삭제는 외부 호출이 DB 트랜잭션을 붙잡지 않도록 커밋 뒤에 하며, 실패해도 탈퇴는 유지합니다.
- * `IN_PROGRESS` 정산의 탈퇴 회원 기록은 남깁니다. 삭제한 여행의 발행 정산도 남겨 다른 참여자의 내 정산 목록에 그대로 보입니다.
+ * `IN_PROGRESS` 정산의 탈퇴 회원 기록은 남기되, 송금인과 수령인이 모두 탈퇴한 송금 관계는 지웁니다. 삭제한 여행의 발행 정산도 남겨 다른 참여자의 내 정산 목록에 그대로 보입니다.
  */
 @Service
 class WithdrawMemberUseCase(
@@ -65,6 +65,7 @@ class WithdrawMemberUseCase(
      *    참여 정보는 지출 임시저장본을 지운 뒤에 바꿉니다. `expenseDraftId`를 보낸 지출 생성도 지출 임시저장본을 먼저 지우고 참여 정보를 외래 키로 잠가 순서가 같습니다.
      * 5. 회원이 등록한 개인 환율을 지우고, 참여 중이거나 나간 여행의 참여 정보를 탈퇴로 바꾸며 여행방 닉네임을 비웁니다.
      *    삭제한 여행의 비로그인 참여자도 탈퇴로 바꾸고 여행방 닉네임을 비웁니다.
+     *    그 뒤 `IN_PROGRESS` 정산에서 회원이나 그 비로그인 참여자가 송금인이나 수령인이고 상대방도 이미 탈퇴한 송금 관계를 지웁니다. 상대방이 탈퇴하지 않은 송금 관계와 정산 상태는 그대로입니다.
      * 6. 탈퇴 사유를 회원 ID 없이 탈퇴 날짜와 함께 저장합니다. [otherReasonText]는 기타(`ETC`) 사유에만 남깁니다.
      * 7. 커밋 뒤 애플 연결을 해제하고 프로필 이미지를 지웁니다.
      */
@@ -108,6 +109,7 @@ class WithdrawMemberUseCase(
         manualExchangeRateRepository.deleteRecordsByCreators(tripMemberIds)
         tripRepository.withdrawMember(memberId, now)
         tripRepository.withdrawGuests(administeredTripIds, now)
+        settlementRepository.deleteTransfersBetweenWithdrawnMembers(tripMemberIds + guestTripMemberIds)
         val withdrawalId = UUID.randomUUID()
         memberRepository.saveWithdrawalReasons(
             reasons.map {

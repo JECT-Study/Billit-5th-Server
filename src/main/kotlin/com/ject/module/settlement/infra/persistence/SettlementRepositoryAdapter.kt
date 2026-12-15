@@ -171,6 +171,13 @@ class SettlementRepositoryAdapter(
         return preparations
     }
 
+    override fun deleteTransfersBetweenWithdrawnMembers(tripMemberIds: Collection<Long>): Int =
+        if (tripMemberIds.isEmpty()) {
+            0
+        } else {
+            transferJpaRepository.deleteBetweenWithdrawn(tripMemberIds, SettlementStatus.IN_PROGRESS, TripMemberStatus.WITHDRAWN)
+        }
+
     override fun findWithdrawnMemberRecords(cutoff: Instant): List<WithdrawnSettlementRecordResult> =
         settlementJpaRepository.findWithdrawnMemberRecords(
             TripMemberStatus.WITHDRAWN,
