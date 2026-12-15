@@ -144,6 +144,25 @@ class ListTripsUseCaseTest : IntegrationTestSupport() {
             }
         }
 
+        test("시작일이 오늘과 가까운 순으로 정렬하고 차이가 같으면 최근에 만든 여행을 먼저 두며 페이지 경계에서도 순서가 이어진다") {
+            // given
+            val memberId = createMember()
+            val today = LocalDate.parse("2026-11-20")
+            val farPast = createTrip(startDate = "2026-11-01", endDate = "2026-12-31", createdAt = "2026-11-01T00:00:00Z") // 19일
+            val past2 = createTrip(startDate = "2026-11-18", endDate = "2026-12-31", createdAt = "2026-11-01T00:00:00Z") // 2일
+            val future2Newer = createTrip(startDate = "2026-11-22", endDate = "2026-12-31", createdAt = "2026-11-02T00:00:00Z") // 2일, 더 최근
+            val todayTrip = createTrip(startDate = "2026-11-20", endDate = "2026-12-31", createdAt = "2026-11-01T00:00:00Z") // 0일
+            val future5 = createTrip(startDate = "2026-11-25", endDate = "2026-12-31", createdAt = "2026-11-01T00:00:00Z") // 5일
+            val all = listOf(farPast, past2, future2Newer, todayTrip, future5)
+            all.forEach { addTripMember(it, memberId, "민지", role = "ADMIN", status = "MEMBER") }
+
+            // when
+            val pages = (0..2).map { list(memberId, today, page = it, size = 2).items.map { item -> item.tripId } }
+
+            // then
+            pages shouldBe listOf(listOf(todayTrip, future2Newer), listOf(past2, future5), listOf(farPast))
+        }
+
         test("여행 카드의 내 누적액은 여행 전체 지출 합계가 아니라 그 여행에서 내가 부담한 원화 부담액의 합계이고, 지출이 없는 여행은 0원이다") {
             // given
             val memberId = createMember()
