@@ -2755,12 +2755,7 @@ components:
       additionalProperties: false
       properties:
         name:
-          type: string
-          minLength: 1
-          maxLength: 20
-          pattern: '\S'
-          description: 지출명입니다. 20자 이하이고 공백이 아닌 문자를 하나 이상 포함해야 하며 공백을 지우지 않고 저장합니다.
-          example: 식사
+          "$ref": "./expense.yml#/components/schemas/ExpenseName"
         splitType:
           type: string
           nullable: true
