@@ -8,39 +8,38 @@
 | [인증](viewpoint-1.md) | 로그인 세션, Apple refresh token과 로그인 이력         |
 | [여행](viewpoint-2.md) | 여행과 여행 참여자                                     |
 | [지출](viewpoint-3.md) | 지출, 지출 항목, 참여자별 부담 금액과 지출 임시저장본  |
-| [환율](viewpoint-4.md) | 수동 환율과 기준 환율 수집                             |
+| [환율](viewpoint-4.md) | 수동 환율과 기준 환율                                  |
 | [정산](viewpoint-5.md) | 정산, 정산 대상 지출의 스냅숏과 송금 관계              |
 | [알림](viewpoint-6.md) | 기기별 푸시 토큰, 알림 설정, 알림함과 푸시 영수증 확인 |
 
 ## Tables
 
-| Name                                                                                      | Columns | Comment | Type       |
-| ----------------------------------------------------------------------------------------- | ------- | ------- | ---------- |
-| [public.member](public.member.md)                                                         | 13      |         | BASE TABLE |
-| [public.withdrawal_reason](public.withdrawal_reason.md)                                   | 5       |         | BASE TABLE |
-| [public.trip](public.trip.md)                                                             | 16      |         | BASE TABLE |
-| [public.trip_member](public.trip_member.md)                                               | 10      |         | BASE TABLE |
-| [public.expense](public.expense.md)                                                       | 25      |         | BASE TABLE |
-| [public.expense_share_amount](public.expense_share_amount.md)                             | 8       |         | BASE TABLE |
-| [public.expense_item](public.expense_item.md)                                             | 8       |         | BASE TABLE |
-| [public.expense_item_member](public.expense_item_member.md)                               | 6       |         | BASE TABLE |
-| [public.manual_exchange_rate](public.manual_exchange_rate.md)                             | 9       |         | BASE TABLE |
-| [public.settlement](public.settlement.md)                                                 | 13      |         | BASE TABLE |
-| [public.settlement_expense](public.settlement_expense.md)                                 | 14      |         | BASE TABLE |
-| [public.transfer](public.transfer.md)                                                     | 10      |         | BASE TABLE |
-| [public.policy](public.policy.md)                                                         | 8       |         | BASE TABLE |
-| [public.member_consent](public.member_consent.md)                                         | 9       |         | BASE TABLE |
-| [public.auth_session](public.auth_session.md)                                             | 10      |         | BASE TABLE |
-| [public.apple_refresh_token](public.apple_refresh_token.md)                               | 5       |         | BASE TABLE |
-| [public.login_history](public.login_history.md)                                           | 5       |         | BASE TABLE |
-| [public.reference_exchange_rate](public.reference_exchange_rate.md)                       | 7       |         | BASE TABLE |
-| [public.reference_exchange_rate_collection](public.reference_exchange_rate_collection.md) | 6       |         | BASE TABLE |
-| [public.settlement_expense_share](public.settlement_expense_share.md)                     | 5       |         | BASE TABLE |
-| [public.expense_draft](public.expense_draft.md)                                           | 20      |         | BASE TABLE |
-| [public.push_device](public.push_device.md)                                               | 6       |         | BASE TABLE |
-| [public.notification_setting](public.notification_setting.md)                             | 5       |         | BASE TABLE |
-| [public.notification](public.notification.md)                                             | 9       |         | BASE TABLE |
-| [public.push_ticket](public.push_ticket.md)                                               | 3       |         | BASE TABLE |
+| Name                                                                  | Columns | Comment | Type       |
+| --------------------------------------------------------------------- | ------- | ------- | ---------- |
+| [public.member](public.member.md)                                     | 13      |         | BASE TABLE |
+| [public.withdrawal_reason](public.withdrawal_reason.md)               | 5       |         | BASE TABLE |
+| [public.trip](public.trip.md)                                         | 16      |         | BASE TABLE |
+| [public.trip_member](public.trip_member.md)                           | 10      |         | BASE TABLE |
+| [public.expense](public.expense.md)                                   | 25      |         | BASE TABLE |
+| [public.expense_share_amount](public.expense_share_amount.md)         | 8       |         | BASE TABLE |
+| [public.expense_item](public.expense_item.md)                         | 8       |         | BASE TABLE |
+| [public.expense_item_member](public.expense_item_member.md)           | 6       |         | BASE TABLE |
+| [public.manual_exchange_rate](public.manual_exchange_rate.md)         | 9       |         | BASE TABLE |
+| [public.settlement](public.settlement.md)                             | 13      |         | BASE TABLE |
+| [public.settlement_expense](public.settlement_expense.md)             | 14      |         | BASE TABLE |
+| [public.transfer](public.transfer.md)                                 | 10      |         | BASE TABLE |
+| [public.policy](public.policy.md)                                     | 8       |         | BASE TABLE |
+| [public.member_consent](public.member_consent.md)                     | 9       |         | BASE TABLE |
+| [public.auth_session](public.auth_session.md)                         | 10      |         | BASE TABLE |
+| [public.apple_refresh_token](public.apple_refresh_token.md)           | 5       |         | BASE TABLE |
+| [public.login_history](public.login_history.md)                       | 5       |         | BASE TABLE |
+| [public.reference_exchange_rate](public.reference_exchange_rate.md)   | 6       |         | BASE TABLE |
+| [public.settlement_expense_share](public.settlement_expense_share.md) | 5       |         | BASE TABLE |
+| [public.expense_draft](public.expense_draft.md)                       | 20      |         | BASE TABLE |
+| [public.push_device](public.push_device.md)                           | 6       |         | BASE TABLE |
+| [public.notification_setting](public.notification_setting.md)         | 5       |         | BASE TABLE |
+| [public.notification](public.notification.md)                         | 9       |         | BASE TABLE |
+| [public.push_ticket](public.push_ticket.md)                           | 3       |         | BASE TABLE |
 
 ## Stored procedures and functions
 
@@ -332,17 +331,8 @@ erDiagram
   bigint id ""
   varchar_50_ provider ""
   character_3_ currency ""
-  date rate_date ""
   date base_date ""
   numeric_24_12_ rate ""
-  timestamp_with_time_zone created_at ""
-}
-"public.reference_exchange_rate_collection" {
-  bigint id ""
-  varchar_50_ provider ""
-  date rate_date ""
-  timestamp_with_time_zone lease_expires_at ""
-  timestamp_with_time_zone completed_at ""
   timestamp_with_time_zone created_at ""
 }
 "public.settlement_expense_share" {

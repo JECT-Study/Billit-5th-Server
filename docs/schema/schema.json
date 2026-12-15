@@ -2103,11 +2103,6 @@
           "nullable": false
         },
         {
-          "name": "rate_date",
-          "type": "date",
-          "nullable": false
-        },
-        {
           "name": "base_date",
           "type": "date",
           "nullable": false
@@ -2133,28 +2128,17 @@
           ]
         },
         {
-          "name": "uq_reference_exchange_rate_provider_currency_rate_date",
-          "def": "CREATE UNIQUE INDEX uq_reference_exchange_rate_provider_currency_rate_date ON public.reference_exchange_rate USING btree (provider, currency, rate_date)",
+          "name": "uq_reference_exchange_rate_provider_currency_base_date",
+          "def": "CREATE UNIQUE INDEX uq_reference_exchange_rate_provider_currency_base_date ON public.reference_exchange_rate USING btree (provider, currency, base_date)",
           "table": "public.reference_exchange_rate",
           "columns": [
             "provider",
             "currency",
-            "rate_date"
+            "base_date"
           ]
         }
       ],
       "constraints": [
-        {
-          "name": "ck_reference_exchange_rate_base_date_range",
-          "type": "CHECK",
-          "def": "CHECK (((base_date \u003c= rate_date) AND (base_date \u003e= (rate_date - 7))))",
-          "table": "public.reference_exchange_rate",
-          "referenced_table": "",
-          "columns": [
-            "base_date",
-            "rate_date"
-          ]
-        },
         {
           "name": "pk_reference_exchange_rate",
           "type": "PRIMARY KEY",
@@ -2166,93 +2150,15 @@
           ]
         },
         {
-          "name": "uq_reference_exchange_rate_provider_currency_rate_date",
+          "name": "uq_reference_exchange_rate_provider_currency_base_date",
           "type": "UNIQUE",
-          "def": "UNIQUE (provider, currency, rate_date)",
+          "def": "UNIQUE (provider, currency, base_date)",
           "table": "public.reference_exchange_rate",
           "referenced_table": "",
           "columns": [
             "provider",
             "currency",
-            "rate_date"
-          ]
-        }
-      ]
-    },
-    {
-      "name": "public.reference_exchange_rate_collection",
-      "type": "BASE TABLE",
-      "columns": [
-        {
-          "name": "id",
-          "type": "bigint",
-          "nullable": false
-        },
-        {
-          "name": "provider",
-          "type": "varchar(50)",
-          "nullable": false
-        },
-        {
-          "name": "rate_date",
-          "type": "date",
-          "nullable": false
-        },
-        {
-          "name": "lease_expires_at",
-          "type": "timestamp with time zone",
-          "nullable": false
-        },
-        {
-          "name": "completed_at",
-          "type": "timestamp with time zone",
-          "nullable": true
-        },
-        {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "nullable": false
-        }
-      ],
-      "indexes": [
-        {
-          "name": "pk_reference_exchange_rate_collection",
-          "def": "CREATE UNIQUE INDEX pk_reference_exchange_rate_collection ON public.reference_exchange_rate_collection USING btree (id)",
-          "table": "public.reference_exchange_rate_collection",
-          "columns": [
-            "id"
-          ]
-        },
-        {
-          "name": "uq_reference_exchange_rate_collection_provider_rate_date",
-          "def": "CREATE UNIQUE INDEX uq_reference_exchange_rate_collection_provider_rate_date ON public.reference_exchange_rate_collection USING btree (provider, rate_date)",
-          "table": "public.reference_exchange_rate_collection",
-          "columns": [
-            "provider",
-            "rate_date"
-          ]
-        }
-      ],
-      "constraints": [
-        {
-          "name": "pk_reference_exchange_rate_collection",
-          "type": "PRIMARY KEY",
-          "def": "PRIMARY KEY (id)",
-          "table": "public.reference_exchange_rate_collection",
-          "referenced_table": "",
-          "columns": [
-            "id"
-          ]
-        },
-        {
-          "name": "uq_reference_exchange_rate_collection_provider_rate_date",
-          "type": "UNIQUE",
-          "def": "UNIQUE (provider, rate_date)",
-          "table": "public.reference_exchange_rate_collection",
-          "referenced_table": "",
-          "columns": [
-            "provider",
-            "rate_date"
+            "base_date"
           ]
         }
       ]
@@ -3825,11 +3731,10 @@
     },
     {
       "name": "환율",
-      "desc": "수동 환율과 기준 환율 수집",
+      "desc": "수동 환율과 기준 환율",
       "tables": [
         "public.manual_exchange_rate",
         "public.reference_exchange_rate",
-        "public.reference_exchange_rate_collection",
         "public.trip",
         "public.trip_member"
       ],
@@ -3839,8 +3744,7 @@
           "desc": "환율 업무가 소유하는 테이블",
           "tables": [
             "public.manual_exchange_rate",
-            "public.reference_exchange_rate",
-            "public.reference_exchange_rate_collection"
+            "public.reference_exchange_rate"
           ]
         },
         {

@@ -7,31 +7,29 @@
 | id         | bigint                   |         | false    |         |
 | provider   | varchar(50)              |         | false    |         |
 | currency   | character(3)             |         | false    |         |
-| rate_date  | date                     |         | false    |         |
 | base_date  | date                     |         | false    |         |
 | rate       | numeric(24,12)           |         | false    |         |
 | created_at | timestamp with time zone |         | false    |         |
 
 ## Viewpoints
 
-| Name                   | Definition                 |
-| ---------------------- | -------------------------- |
-| [환율](viewpoint-4.md) | 수동 환율과 기준 환율 수집 |
+| Name                   | Definition            |
+| ---------------------- | --------------------- |
+| [환율](viewpoint-4.md) | 수동 환율과 기준 환율 |
 
 ## Constraints
 
-| Name                                                   | Type        | Definition                                                            |
-| ------------------------------------------------------ | ----------- | --------------------------------------------------------------------- |
-| ck_reference_exchange_rate_base_date_range             | CHECK       | CHECK (((base_date <= rate_date) AND (base_date >= (rate_date - 7)))) |
-| pk_reference_exchange_rate                             | PRIMARY KEY | PRIMARY KEY (id)                                                      |
-| uq_reference_exchange_rate_provider_currency_rate_date | UNIQUE      | UNIQUE (provider, currency, rate_date)                                |
+| Name                                                   | Type        | Definition                             |
+| ------------------------------------------------------ | ----------- | -------------------------------------- |
+| pk_reference_exchange_rate                             | PRIMARY KEY | PRIMARY KEY (id)                       |
+| uq_reference_exchange_rate_provider_currency_base_date | UNIQUE      | UNIQUE (provider, currency, base_date) |
 
 ## Indexes
 
 | Name                                                   | Definition                                                                                                                                               |
 | ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | pk_reference_exchange_rate                             | CREATE UNIQUE INDEX pk_reference_exchange_rate ON public.reference_exchange_rate USING btree (id)                                                        |
-| uq_reference_exchange_rate_provider_currency_rate_date | CREATE UNIQUE INDEX uq_reference_exchange_rate_provider_currency_rate_date ON public.reference_exchange_rate USING btree (provider, currency, rate_date) |
+| uq_reference_exchange_rate_provider_currency_base_date | CREATE UNIQUE INDEX uq_reference_exchange_rate_provider_currency_base_date ON public.reference_exchange_rate USING btree (provider, currency, base_date) |
 
 ## Relations
 
@@ -43,7 +41,6 @@ erDiagram
   bigint id ""
   varchar_50_ provider ""
   character_3_ currency ""
-  date rate_date ""
   date base_date ""
   numeric_24_12_ rate ""
   timestamp_with_time_zone created_at ""
