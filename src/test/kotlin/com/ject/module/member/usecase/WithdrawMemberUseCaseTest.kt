@@ -380,6 +380,28 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
             ) shouldBe listOf(adminDraftId)
         }
 
+        test("관리자가 탈퇴하면 그 여행의 비로그인 참여자도 탈퇴로 바꾸고 닉네임을 비우며, 관리자가 아닌 여행의 비로그인 참여자는 그대로 둔다") {
+            // given
+            val adminMemberId = createMember("GOOGLE")
+            val otherAdminMemberId = createMember("GOOGLE")
+            val administeredTripId = createTrip()
+            val joinedTripId = createTrip()
+            addTripMember(administeredTripId, adminMemberId, "민지", "ADMIN", "MEMBER")
+            val administeredGuestId = addGuest(administeredTripId, "서연")
+            addTripMember(joinedTripId, otherAdminMemberId, "하준", "ADMIN", "MEMBER")
+            addTripMember(joinedTripId, adminMemberId, "민지", "MEMBER", "MEMBER")
+            val joinedGuestId = addGuest(joinedTripId, "도윤")
+
+            // when
+            withdrawMemberUseCase.withdraw(adminMemberId, emptySet(), null)
+
+            // then
+            assertSoftly {
+                findTripMember(administeredGuestId) shouldBe mapOf("status" to "WITHDRAWN", "trip_nickname" to null)
+                findTripMember(joinedGuestId) shouldBe mapOf("status" to "GUEST", "trip_nickname" to "도윤")
+            }
+        }
+
         test("관리자가 탈퇴하면 그 관리자의 여행에 다른 참여자가 저장한 지출 임시저장본도 지운다") {
             // given
             val adminMemberId = createMember("GOOGLE")
@@ -624,6 +646,23 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
                 status,
             ),
         )
+
+    private fun addGuest(
+        tripId: Long,
+        tripNickname: String,
+    ): Long =
+        checkNotNull(
+            jdbc.queryForObject(
+                "INSERT INTO trip_member (trip_id, member_id, trip_nickname, role, status, created_at, updated_at) " +
+                    "VALUES (?, NULL, ?, 'MEMBER', 'GUEST', now(), now()) RETURNING id",
+                Long::class.java,
+                tripId,
+                tripNickname,
+            ),
+        )
+
+    private fun findTripMember(tripMemberId: Long): Map<String, Any?> =
+        jdbc.queryForMap("SELECT status::text AS status, trip_nickname FROM trip_member WHERE id = ?", tripMemberId)
 
     private fun addManualRate(
         tripId: Long,

@@ -171,6 +171,16 @@ class TripRepositoryAdapter(
             withdrawnAt = withdrawnAt,
         )
 
+    override fun withdrawGuests(
+        tripIds: Collection<Long>,
+        withdrawnAt: Instant,
+    ): Int =
+        if (tripIds.isEmpty()) {
+            0
+        } else {
+            tripMemberJpaRepository.withdrawGuests(tripIds, TripMemberStatus.GUEST, TripMemberStatus.WITHDRAWN, withdrawnAt)
+        }
+
     override fun recordRecordsDeleted(
         tripId: Long,
         now: Instant,

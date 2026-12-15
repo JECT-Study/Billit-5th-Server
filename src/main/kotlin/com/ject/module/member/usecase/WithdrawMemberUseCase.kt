@@ -62,6 +62,7 @@ class WithdrawMemberUseCase(
      *    두 범위를 한 번에 지출 임시저장본 ID 순서로 잠가 지우므로, 서로의 여행에 지출 임시저장본을 저장한 두 관리자가 동시에 탈퇴해도 교착이 나지 않습니다.
      *    참여 정보는 지출 임시저장본을 지운 뒤에 바꿉니다. `expenseDraftId`를 보낸 지출 생성도 지출 임시저장본을 먼저 지우고 참여 정보를 외래 키로 잠가 순서가 같습니다.
      * 5. 회원이 등록한 개인 환율을 지우고, 참여 중이거나 나간 여행의 참여 정보를 탈퇴로 바꾸며 여행방 닉네임을 비웁니다.
+     *    삭제한 여행의 비로그인 참여자도 탈퇴로 바꾸고 여행방 닉네임을 비웁니다.
      * 6. 탈퇴 사유를 회원 ID 없이 탈퇴 날짜와 함께 저장합니다. [otherReasonText]는 기타(`ETC`) 사유에만 남깁니다.
      * 7. 커밋 뒤 애플 연결을 해제하고 프로필 이미지를 지웁니다.
      */
@@ -100,6 +101,7 @@ class WithdrawMemberUseCase(
         expenseDraftRepository.deleteWithdrawnMemberDrafts(memberId, administeredTripIds)
         manualExchangeRateRepository.deleteRecordsByCreators(tripMemberIds)
         tripRepository.withdrawMember(memberId, now)
+        tripRepository.withdrawGuests(administeredTripIds, now)
         val withdrawalId = UUID.randomUUID()
         memberRepository.saveWithdrawalReasons(
             reasons.map {
