@@ -53,7 +53,12 @@ class TripJdslRepository(
                     me(TripMember::role),
                 ).from(entity(Trip::class), join(me).on(me(TripMember::tripId).equal(path(Trip::id))))
                     .where(myTripCondition(me, memberId, filter, today))
-                    .orderBy(path(Trip::createdAt).desc(), path(Trip::id).desc())
+                    .orderBy(
+                        // 시작일이 오늘에 가까운 순입니다. today는 요청이 보낸 값이라 페이지를 넘겨도 순서가 같습니다.
+                        customExpression(Long::class, "abs(datediff(day, {0}, {1}))", path(Trip::startDate), value(today)).asc(),
+                        path(Trip::createdAt).desc(),
+                        path(Trip::id).desc(),
+                    )
             }
 
         return entityManager
