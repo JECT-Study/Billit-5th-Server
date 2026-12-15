@@ -122,7 +122,7 @@ class GeminiReceiptRecognitionAdapter(
                 "properties" to
                     mapOf(
                         "isReceipt" to mapOf("type" to "boolean", "description" to "결제 영수증이나 계산서 사진이면 true, 그 밖의 이미지면 false입니다."),
-                        "name" to mapOf("type" to NULLABLE_STRING, "description" to "가맹점이나 상호 이름입니다. 영수증에 적힌 언어 그대로 적습니다."),
+                        "name" to mapOf("type" to NULLABLE_STRING, "description" to "가맹점이나 상호 이름입니다. 한국어로 옮겨 적고, 고유명사는 한국어 발음대로 적습니다."),
                         "paidDate" to
                             mapOf("type" to NULLABLE_STRING, "format" to "date", "description" to "결제 날짜(YYYY-MM-DD)입니다. 시각은 적지 않습니다."),
                         "currency" to mapOf("type" to NULLABLE_STRING, "description" to "결제 통화의 ISO 4217 코드(예: KRW, JPY, USD)입니다."),
@@ -143,7 +143,7 @@ class GeminiReceiptRecognitionAdapter(
                                         "type" to "object",
                                         "properties" to
                                             mapOf(
-                                                "name" to mapOf("type" to NULLABLE_STRING, "description" to "품목 이름입니다."),
+                                                "name" to mapOf("type" to NULLABLE_STRING, "description" to "품목 이름입니다. 한국어로 옮겨 적습니다."),
                                                 "amount" to
                                                     mapOf("type" to NULLABLE_NUMBER, "description" to "상품 할인을 빼기 전 품목 금액(수량 반영)입니다."),
                                                 "discountAmount" to
