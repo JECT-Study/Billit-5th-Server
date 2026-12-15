@@ -53,7 +53,7 @@ data class SaveExpenseDraftRequest(
     /** 명세의 `ExpenseDraftItemInput`입니다. 모든 필드를 생략하거나 `null`로 보낼 수 있습니다. */
     data class Item(
         @field:Pattern(regexp = NOT_BLANK_PATTERN)
-        @field:Size(max = NAME_MAX_LENGTH)
+        @field:Size(max = ITEM_NAME_MAX_LENGTH)
         val name: String? = null,
         @field:Pattern(regexp = AMOUNT_PATTERN)
         val amount: String? = null,
@@ -71,8 +71,11 @@ data class SaveExpenseDraftRequest(
         /** 공백이 아닌 문자를 하나 이상 포함합니다. 값이 없으면 검사하지 않습니다. */
         private const val NOT_BLANK_PATTERN = "(?s).*\\S.*"
 
-        /** `expense_draft.name`과 지출 품목 이름의 최대 길이입니다. */
-        private const val NAME_MAX_LENGTH = 50
+        /** 지출명의 최대 길이입니다. DB 컬럼(`expense_draft.name`)은 50자까지 받습니다. */
+        private const val NAME_MAX_LENGTH = 20
+
+        /** 지출 품목 이름의 최대 길이입니다. */
+        private const val ITEM_NAME_MAX_LENGTH = 50
 
         /** `expense_draft.exchange_rate_provider`의 최대 길이입니다. */
         private const val EXCHANGE_RATE_PROVIDER_MAX_LENGTH = 50

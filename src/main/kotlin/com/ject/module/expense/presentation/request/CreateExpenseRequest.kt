@@ -53,7 +53,7 @@ data class CreateExpenseRequest(
     /** 명세의 `ExpenseItemInput`입니다. [name]을 생략하거나 `null`로 보내면 이름 없는 품목입니다. */
     data class Item(
         @field:Pattern(regexp = NOT_BLANK_PATTERN)
-        @field:Size(max = NAME_MAX_LENGTH)
+        @field:Size(max = ITEM_NAME_MAX_LENGTH)
         val name: String? = null,
         @field:Pattern(regexp = DECIMAL_PATTERN)
         val amount: String,
@@ -70,8 +70,11 @@ data class CreateExpenseRequest(
         /** 공백이 아닌 문자를 하나 이상 포함합니다. 값이 없으면 검사하지 않습니다. */
         private const val NOT_BLANK_PATTERN = "(?s).*\\S.*"
 
-        /** `expense.name`과 `expense_item.name`의 최대 길이입니다. */
-        private const val NAME_MAX_LENGTH = 50
+        /** 지출명의 최대 길이입니다. DB 컬럼(`expense.name`)은 50자까지 받습니다. */
+        private const val NAME_MAX_LENGTH = 20
+
+        /** `expense_item.name`의 최대 길이입니다. */
+        private const val ITEM_NAME_MAX_LENGTH = 50
 
         /** `expense.exchange_rate_provider`의 최대 길이입니다. */
         private const val EXCHANGE_RATE_PROVIDER_MAX_LENGTH = 50
