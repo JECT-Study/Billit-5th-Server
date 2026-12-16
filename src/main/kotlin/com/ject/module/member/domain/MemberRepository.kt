@@ -72,6 +72,12 @@ interface MemberRepository {
         profileImageKey: String,
     )
 
+    /**
+     * [memberIds] 중 가입을 마친(`ACTIVE`) 회원이 등록한 프로필 이미지 객체 키를 한 번의 쿼리로 조회합니다.
+     * 프로필 이미지를 등록하지 않았거나 가입 중·탈퇴 상태이거나 없는 회원은 결과에서 빠지며 순서는 보장하지 않습니다. [memberIds]가 비어 있으면 조회하지 않습니다.
+     */
+    fun findActiveProfileImageKeys(memberIds: Collection<Long>): List<ProfileImageKeyResult>
+
     /** 가입을 마친(`ACTIVE`) 회원이 영수증 인식을 위한 개인정보 국외 이전에 동의했는지 조회합니다. 회원이 없거나 가입 중·탈퇴 상태이면 `false`입니다. */
     fun isOcrAgreed(memberId: Long): Boolean
 

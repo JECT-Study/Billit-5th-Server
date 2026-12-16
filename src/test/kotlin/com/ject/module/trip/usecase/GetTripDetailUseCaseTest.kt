@@ -1,17 +1,36 @@
 package com.ject.module.trip.usecase
 
+import ch.qos.logback.classic.Level
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
+import com.ject.external.storage.ObjectStorage
+import com.ject.external.storage.ObjectStorageException
+import com.ject.external.storage.ObjectStorageFailureReason
+import com.ject.external.storage.StorageAccessUrl
 import com.ject.global.error.BusinessException
 import com.ject.global.error.CommonErrorCode
+import com.ject.module.expense.domain.ExpenseRepository
 import com.ject.module.expense.usecase.DeleteExpenseUseCase
+import com.ject.module.member.domain.MemberRepository
 import com.ject.module.trip.domain.TripDetailResult
 import com.ject.module.trip.domain.TripMemberRole
 import com.ject.module.trip.domain.TripMemberStatus
+import com.ject.module.trip.domain.TripRepository
+import com.ject.module.trip.infra.client.ObjectStorageProfileImageUrlAdapter
+import com.ject.module.trip.infra.client.UnavailableProfileImageUrlAdapter
+import com.ject.module.trip.usecase.port.ProfileImageUrlPort
 import com.ject.support.IntegrationTestSupport
 import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Autowired
 import java.math.BigDecimal
+import java.net.URI
+import java.time.Duration
 import java.util.UUID
 
 class GetTripDetailUseCaseTest : IntegrationTestSupport() {
@@ -20,6 +39,18 @@ class GetTripDetailUseCaseTest : IntegrationTestSupport() {
 
     @Autowired
     private lateinit var deleteExpenseUseCase: DeleteExpenseUseCase
+
+    @Autowired
+    private lateinit var tripRepository: TripRepository
+
+    @Autowired
+    private lateinit var memberRepository: MemberRepository
+
+    @Autowired
+    private lateinit var expenseRepository: ExpenseRepository
+
+    @Autowired
+    private lateinit var objectStorage: ObjectStorage
 
     private val memberIds = mutableListOf<Long>()
     private val tripIds = mutableListOf<Long>()
@@ -194,6 +225,125 @@ class GetTripDetailUseCaseTest : IntegrationTestSupport() {
                     guest to BigDecimal("0.00"),
                 )
         }
+
+        test("참여 중인 관리자와 로그인 참여자는 등록한 프로필 이미지를 1시간 동안 여는 주소를 받고, 프로필 이미지가 없는 회원, 비로그인 참여자, 나간 회원과 탈퇴 회원은 null을 받는다") {
+            // given
+            val adminId = createMember(profileImageKey = "profile-images/admin.png")
+            val memberId = createMember(profileImageKey = "profile-images/member.png")
+            val noImageId = createMember()
+            val leftMemberId = createMember(profileImageKey = "profile-images/left.png")
+            val withdrawnMemberId =
+                createMember(status = "WITHDRAWN", withdrawnAt = "2026-11-12T00:00:00Z", profileImageKey = "profile-images/withdrawn.png")
+            val tripId = createTrip()
+            val admin = addTripMember(tripId, adminId, "민지", role = "ADMIN", status = "MEMBER")
+            val member = addTripMember(tripId, memberId, "지훈", role = "MEMBER", status = "MEMBER", joinedAt = "2026-11-05T00:00:00Z")
+            val noImage = addTripMember(tripId, noImageId, "수아", role = "MEMBER", status = "MEMBER", joinedAt = "2026-11-06T00:00:00Z")
+            val guest = addTripMember(tripId, null, "서연", role = "MEMBER", status = "GUEST")
+            val left = addTripMember(tripId, leftMemberId, "하준", role = "MEMBER", status = "LEFT", leftAt = "2026-11-10T00:00:00Z")
+            val withdrawn = addTripMember(tripId, withdrawnMemberId, "도윤", role = "MEMBER", status = "WITHDRAWN")
+
+            // when
+            val result = getTripDetailUseCase.get(noImageId, tripId)
+
+            // then
+            val urls = result.participants.associate { it.tripMemberId to it.profileImageUrl?.let(URI::create) }
+            assertSoftly {
+                urls.mapValues { it.value?.path } shouldBe
+                    mapOf(
+                        admin to "/$STORAGE_BUCKET/profile-images/admin.png",
+                        member to "/$STORAGE_BUCKET/profile-images/member.png",
+                        noImage to null,
+                        guest to null,
+                        left to null,
+                        withdrawn to null,
+                    )
+                urls
+                    .getValue(admin)
+                    .shouldNotBeNull()
+                    .query
+                    .split("&") shouldContain "X-Amz-Expires=3600"
+            }
+        }
+
+        test("저장소가 프로필 이미지 주소의 서명에 실패하면 그 참여자만 null을 받고 여행 상세는 조회되며, 객체 키와 원인 메시지 없이 원인 예외 종류를 WARN 로그로 남긴다") {
+            // given
+            val adminId = createMember(profileImageKey = "profile-images/broken.png")
+            val memberId = createMember(profileImageKey = "profile-images/member.png")
+            val tripId = createTrip()
+            val admin = addTripMember(tripId, adminId, "민지", role = "ADMIN", status = "MEMBER")
+            val member = addTripMember(tripId, memberId, "지훈", role = "MEMBER", status = "MEMBER")
+            val failingStorage =
+                object : ObjectStorage by objectStorage {
+                    override fun createDownloadUrl(
+                        key: String,
+                        expiresIn: Duration,
+                    ): StorageAccessUrl {
+                        if (key == "profile-images/broken.png") {
+                            throw ObjectStorageException(
+                                reason = ObjectStorageFailureReason.UNKNOWN,
+                                operation = "createDownloadUrl",
+                                statusCode = null,
+                                serviceCode = null,
+                                requestId = null,
+                                cause = RuntimeException("서명 실패 profile-images/broken.png", IllegalStateException("자격증명 secret-value")),
+                            )
+                        }
+                        return objectStorage.createDownloadUrl(key, expiresIn)
+                    }
+                }
+            val useCase = getTripDetailUseCase(ObjectStorageProfileImageUrlAdapter(failingStorage))
+
+            // when
+            val (result, warnings) = captureWarnings(ObjectStorageProfileImageUrlAdapter::class.java) { useCase.get(memberId, tripId) }
+
+            // then
+            val urls = result.participants.associate { it.tripMemberId to it.profileImageUrl?.let { url -> URI.create(url).path } }
+            assertSoftly {
+                urls shouldBe mapOf(admin to null, member to "/$STORAGE_BUCKET/profile-images/member.png")
+                warnings.map { it.formattedMessage } shouldBe
+                    listOf("event=participant_profile_image_url_failed reason=UNKNOWN rootCauseType=java.lang.IllegalStateException")
+                warnings.map { it.throwableProxy } shouldBe listOf(null)
+            }
+        }
+
+        test("오브젝트 스토리지를 끈 환경이면 프로필 이미지를 등록한 참여자도 null을 받고 여행 상세는 조회되며, 객체 키 없이 WARN 로그를 남긴다") {
+            // given
+            val adminId = createMember(profileImageKey = "profile-images/admin.png")
+            val tripId = createTrip()
+            val admin = addTripMember(tripId, adminId, "민지", role = "ADMIN", status = "MEMBER")
+            val guest = addTripMember(tripId, null, "서연", role = "MEMBER", status = "GUEST")
+            val useCase = getTripDetailUseCase(UnavailableProfileImageUrlAdapter())
+
+            // when
+            val (result, warnings) = captureWarnings(UnavailableProfileImageUrlAdapter::class.java) { useCase.get(adminId, tripId) }
+
+            // then
+            assertSoftly {
+                result.participants.associate { it.tripMemberId to it.profileImageUrl } shouldBe mapOf(admin to null, guest to null)
+                warnings.map { it.formattedMessage } shouldBe listOf("event=participant_profile_image_url_failed reason=STORAGE_DISABLED")
+            }
+        }
+    }
+
+    /** 프로필 이미지 주소를 만드는 구현만 바꾼 UseCase입니다. Spring 프록시를 거치지 않으므로 트랜잭션 없이 각 조회가 따로 실행됩니다. */
+    private fun getTripDetailUseCase(profileImageUrlPort: ProfileImageUrlPort) =
+        GetTripDetailUseCase(tripRepository, memberRepository, expenseRepository, profileImageUrlPort)
+
+    /** [loggerClass]의 로거가 [block] 실행 중 남긴 WARN 로그를 결과와 함께 돌려줍니다. */
+    private fun <T> captureWarnings(
+        loggerClass: Class<*>,
+        block: () -> T,
+    ): Pair<T, List<ILoggingEvent>> {
+        val logger = LoggerFactory.getLogger(loggerClass) as Logger
+        val appender = ListAppender<ILoggingEvent>().apply { start() }
+        logger.addAppender(appender)
+        try {
+            val result = block()
+            return result to appender.list.filter { it.level == Level.WARN }
+        } finally {
+            logger.detachAppender(appender)
+            appender.stop()
+        }
     }
 
     private fun participant(
@@ -209,20 +359,23 @@ class GetTripDetailUseCaseTest : IntegrationTestSupport() {
         role = role,
         participantStatus = status,
         shareAmountKrw = BigDecimal("0.00"),
+        profileImageUrl = null,
     )
 
     private fun createMember(
         status: String = "ACTIVE",
         withdrawnAt: String? = null,
+        profileImageKey: String? = null,
     ): Long {
         val id =
             checkNotNull(
                 jdbc.queryForObject(
-                    "INSERT INTO member (social_provider, status, withdrawn_at, created_at, updated_at) " +
-                        "VALUES ('GOOGLE', ?::member_status, ?::timestamptz, now(), now()) RETURNING id",
+                    "INSERT INTO member (social_provider, status, withdrawn_at, profile_image_key, created_at, updated_at) " +
+                        "VALUES ('GOOGLE', ?::member_status, ?::timestamptz, ?, now(), now()) RETURNING id",
                     Long::class.java,
                     status,
                     withdrawnAt,
+                    profileImageKey,
                 ),
             )
         memberIds.add(id)
@@ -321,5 +474,10 @@ class GetTripDetailUseCaseTest : IntegrationTestSupport() {
             amount,
             krwAmount,
         )
+    }
+
+    companion object {
+        /** IntegrationTestSupport가 S3Mock에 만든 버킷입니다. 경로 방식 주소라 URL 경로가 버킷 이름으로 시작합니다. */
+        private const val STORAGE_BUCKET = "billit-test"
     }
 }

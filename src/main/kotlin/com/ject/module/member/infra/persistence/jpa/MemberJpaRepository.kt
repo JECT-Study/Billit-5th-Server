@@ -4,6 +4,7 @@ import com.ject.module.member.domain.AuthProvider
 import com.ject.module.member.domain.Member
 import com.ject.module.member.domain.MemberProfileResult
 import com.ject.module.member.domain.MemberStatus
+import com.ject.module.member.domain.ProfileImageKeyResult
 import com.ject.module.member.domain.RegistrationMemberResult
 import com.ject.module.member.domain.WithdrawnMemberResult
 import jakarta.persistence.LockModeType
@@ -114,6 +115,20 @@ interface MemberJpaRepository : JpaRepository<Member, Long> {
         @Param("profileImageKey") profileImageKey: String,
         @Param("updatedAt") updatedAt: Instant,
     ): Int
+
+    @Query(
+        """
+        SELECT new com.ject.module.member.domain.ProfileImageKeyResult(m.id, m.profileImageKey)
+        FROM Member m
+        WHERE m.id IN :ids
+          AND m.status = :status
+          AND m.profileImageKey IS NOT NULL
+        """,
+    )
+    fun findProfileImageKeys(
+        @Param("ids") ids: Collection<Long>,
+        @Param("status") status: MemberStatus,
+    ): List<ProfileImageKeyResult>
 
     @Query(
         """
