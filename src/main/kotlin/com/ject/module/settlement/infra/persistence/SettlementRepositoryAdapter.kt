@@ -1,5 +1,6 @@
 package com.ject.module.settlement.infra.persistence
 
+import com.ject.module.settlement.domain.IncompleteTransferCountResult
 import com.ject.module.settlement.domain.Settlement
 import com.ject.module.settlement.domain.SettlementMethod
 import com.ject.module.settlement.domain.SettlementRepository
@@ -104,6 +105,16 @@ class SettlementRepositoryAdapter(
     }
 
     override fun findUnreceivedReceiverIds(settlementId: Long): List<Long> = transferJpaRepository.findUnreceivedReceiverIds(settlementId)
+
+    override fun countIncompleteTransfers(tripMemberIds: Collection<Long>): List<IncompleteTransferCountResult> =
+        if (tripMemberIds.isEmpty()) {
+            emptyList()
+        } else {
+            transferJpaRepository.countIncompleteTransfers(
+                tripMemberIds,
+                SettlementStatus.IN_PROGRESS,
+            )
+        }
 
     override fun completeSettlement(
         settlementId: Long,
