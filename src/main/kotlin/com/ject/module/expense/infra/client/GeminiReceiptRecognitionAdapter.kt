@@ -60,10 +60,8 @@ class GeminiReceiptRecognitionAdapter(
             items =
                 receipt.items.orEmpty().map {
                     ReceiptRecognitionResult.Item(
-                        name =
-                            it.name?.takeIf { name ->
-                                name.isNotBlank()
-                            },
+                        name = it.name?.takeIf { name -> name.isNotBlank() },
+                        originalName = it.originalName?.takeIf { name -> name.isNotBlank() },
                         amount = it.amount,
                         discountAmount = it.discountAmount,
                     )
@@ -97,6 +95,7 @@ class GeminiReceiptRecognitionAdapter(
     @JsonIgnoreProperties(ignoreUnknown = true)
     private data class GeminiItem(
         val name: String?,
+        val originalName: String?,
         val amount: BigDecimal?,
         val discountAmount: BigDecimal?,
     )
@@ -111,7 +110,9 @@ class GeminiReceiptRecognitionAdapter(
                 "영수증에 적힌 값만 읽고, 읽을 수 없거나 적혀 있지 않은 값은 추측하지 말고 null로 두세요. " +
                 "paidAmount에는 할인을 모두 적용한 최종 합계(합계, 결제금액, 合計, Total)를 읽고, " +
                 "할인 전 합계, 중간 합계(소계), 받은 돈(받은금액, お預り), 거스름돈과 결제 수단별 금액은 읽지 마세요. " +
-                "금액은 통화 기호와 천 단위 구분자 없이 숫자로 적어 주세요."
+                "금액은 통화 기호와 천 단위 구분자 없이 숫자로 적어 주세요. " +
+                "가맹점 이름과 품목명은 각 필드 설명의 기준으로 한국어로 옮기고, 영수증에 없는 설명은 덧붙이지 마세요. " +
+                "옮기지 못했거나 발음도 알 수 없으면 영수증에 적힌 원문을 그대로 적어 주세요."
 
         private val NULLABLE_STRING = listOf("string", "null")
         private val NULLABLE_NUMBER = listOf("number", "null")
@@ -122,7 +123,16 @@ class GeminiReceiptRecognitionAdapter(
                 "properties" to
                     mapOf(
                         "isReceipt" to mapOf("type" to "boolean", "description" to "결제 영수증이나 계산서 사진이면 true, 그 밖의 이미지면 false입니다."),
-                        "name" to mapOf("type" to NULLABLE_STRING, "description" to "가맹점이나 상호 이름입니다. 한국어로 옮겨 적고, 고유명사는 한국어 발음대로 적습니다."),
+                        "name" to
+                            mapOf(
+                                "type" to NULLABLE_STRING,
+                                "description" to
+                                    "가맹점이나 상호 이름입니다. 알파벳으로 적힌 이름은 원문 그대로 둡니다(예: Café de Flore). " +
+                                    "한국에 알려진 브랜드는 한국에서 쓰는 이름으로 적습니다(예: マクドナルド → 맥도날드). " +
+                                    "그 밖의 한자, 일본어 등은 뜻을 풀지 않고 현지 발음을 한글로 적습니다(예: 鳥貴族 難波店 → 토리키조쿠 난바점). " +
+                                    "알파벳과 다른 글자가 섞이면 알파벳은 두고 나머지만 한글로 적습니다(예: BILLIT CAFE 難波店 → BILLIT CAFE 난바점). " +
+                                    "20자를 넘으면 지점명을 뺍니다(예: STARBUCKS COFFEE 新宿南口店 → STARBUCKS COFFEE).",
+                            ),
                         "paidDate" to
                             mapOf("type" to NULLABLE_STRING, "format" to "date", "description" to "결제 날짜(YYYY-MM-DD)입니다. 시각은 적지 않습니다."),
                         "currency" to mapOf("type" to NULLABLE_STRING, "description" to "결제 통화의 ISO 4217 코드(예: KRW, JPY, USD)입니다."),
@@ -143,13 +153,25 @@ class GeminiReceiptRecognitionAdapter(
                                         "type" to "object",
                                         "properties" to
                                             mapOf(
-                                                "name" to mapOf("type" to NULLABLE_STRING, "description" to "품목 이름입니다. 한국어로 옮겨 적습니다."),
+                                                "name" to
+                                                    mapOf(
+                                                        "type" to NULLABLE_STRING,
+                                                        "description" to
+                                                            "한국어로 옮긴 품목 이름입니다. 위에서부터 먼저 맞는 기준을 따릅니다. " +
+                                                            "1) 브랜드 상품은 한국에서 쓰는 상품명으로 적고 줄이지 않습니다(예: Coca-Cola → 코카콜라). " +
+                                                            "2) 한국에서 통하는 이름은 그 이름으로 적습니다(예: ラーメン → 라멘, Iced Americano → 아이스 아메리카노). " +
+                                                            "3) 그 밖에는 뜻을 풀어 적습니다(예: 宫保鸡丁 → 닭고기 땅콩 볶음). " +
+                                                            "4) 뜻이 명확하지 않으면 현지 발음대로 적습니다(예: 蚂蚁上树 → 마이상수). " +
+                                                            "한국어 품목명은 그대로 적습니다. 50자를 넘으면 수량과 용량을 먼저 뺍니다.",
+                                                    ),
+                                                "originalName" to
+                                                    mapOf("type" to NULLABLE_STRING, "description" to "영수증에 적힌 그대로의 품목 이름입니다. 옮기지 않습니다."),
                                                 "amount" to
                                                     mapOf("type" to NULLABLE_NUMBER, "description" to "상품 할인을 빼기 전 품목 금액(수량 반영)입니다."),
                                                 "discountAmount" to
                                                     mapOf("type" to NULLABLE_NUMBER, "description" to "이 품목에만 적용한 할인액(양수)입니다."),
                                             ),
-                                        "required" to listOf("name", "amount", "discountAmount"),
+                                        "required" to listOf("name", "originalName", "amount", "discountAmount"),
                                     ),
                             ),
                     ),

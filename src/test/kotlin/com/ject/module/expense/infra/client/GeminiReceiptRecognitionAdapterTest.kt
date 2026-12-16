@@ -50,9 +50,9 @@ class GeminiReceiptRecognitionAdapterTest :
             // given
             generate(
                 """
-                {"isReceipt": true, "name": "Sushi Bar", "paidDate": "2026-11-05", "currency": "JPY", "paidAmount": 1099.75,
-                 "discountAmount": 100.5, "items": [{"name": "Sushi", "amount": 1000, "discountAmount": null},
-                 {"name": "Tea", "amount": 200.25, "discountAmount": 0}]}
+                {"isReceipt": true, "name": "토리키조쿠 난바점", "paidDate": "2026-11-05", "currency": "JPY", "paidAmount": 1099.75,
+                 "discountAmount": 100.5, "items": [{"name": "초밥", "originalName": "寿司", "amount": 1000, "discountAmount": null},
+                 {"name": "녹차", "originalName": "緑茶", "amount": 200.25, "discountAmount": 0}]}
                 """.trimIndent(),
             )
 
@@ -68,19 +68,19 @@ class GeminiReceiptRecognitionAdapterTest :
                 (schema["properties"] as Map<*, *>).keys shouldBe
                     setOf("isReceipt", "name", "paidDate", "currency", "paidAmount", "discountAmount", "items")
                 (schema["required"] as List<*>).toSet() shouldBe (schema["properties"] as Map<*, *>).keys
-                (itemSchema["properties"] as Map<*, *>).keys shouldBe setOf("name", "amount", "discountAmount")
+                (itemSchema["properties"] as Map<*, *>).keys shouldBe setOf("name", "originalName", "amount", "discountAmount")
                 (itemSchema["required"] as List<*>).toSet() shouldBe (itemSchema["properties"] as Map<*, *>).keys
                 result shouldBe
                     ReceiptRecognitionResult(
-                        name = "Sushi Bar",
+                        name = "토리키조쿠 난바점",
                         paidDate = LocalDate.parse("2026-11-05"),
                         currency = ExpenseCurrency.JPY,
                         amount = BigDecimal("1099.75"),
                         discountAmount = BigDecimal("100.5"),
                         items =
                             listOf(
-                                ReceiptRecognitionResult.Item("Sushi", BigDecimal("1000"), null),
-                                ReceiptRecognitionResult.Item("Tea", BigDecimal("200.25"), BigDecimal("0")),
+                                ReceiptRecognitionResult.Item("초밥", "寿司", BigDecimal("1000"), null),
+                                ReceiptRecognitionResult.Item("녹차", "緑茶", BigDecimal("200.25"), BigDecimal("0")),
                             ),
                     )
             }
@@ -91,7 +91,7 @@ class GeminiReceiptRecognitionAdapterTest :
             generate(
                 """
                 {"isReceipt": true, "name": " ", "paidDate": "2026-13-45", "currency": "THB", "paidAmount": null,
-                 "discountAmount": null, "items": [{"name": "", "amount": null, "discountAmount": null}]}
+                 "discountAmount": null, "items": [{"name": "", "originalName": " ", "amount": null, "discountAmount": null}]}
                 """.trimIndent(),
             )
 
@@ -99,7 +99,8 @@ class GeminiReceiptRecognitionAdapterTest :
             val result = adapter.recognize(image, "image/jpeg")
 
             // then
-            result shouldBe ReceiptRecognitionResult(null, null, null, null, null, listOf(ReceiptRecognitionResult.Item(null, null, null)))
+            result shouldBe
+                ReceiptRecognitionResult(null, null, null, null, null, listOf(ReceiptRecognitionResult.Item(null, null, null, null)))
         }
 
         test("모델이 영수증이 아니라고 판단하면 400 EXPENSE_NOT_RECEIPT로 실패한다") {
