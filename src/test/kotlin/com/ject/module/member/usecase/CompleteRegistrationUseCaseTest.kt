@@ -38,7 +38,14 @@ class CompleteRegistrationUseCaseTest : IntegrationTestSupport() {
 
     private val memberIds = mutableListOf<Long>()
 
+    private var ageId = 0L
+
     init {
+        beforeEach {
+            // 가입 완료는 현재 만 18세 이상 확인 약관이 있어야 한다.
+            ageId = createPolicy("AGE", "v1", isRequired = false)
+        }
+
         afterEach {
             memberIds.forEach { id ->
                 jdbc.update("DELETE FROM login_history WHERE member_id = ?", id)
@@ -50,19 +57,19 @@ class CompleteRegistrationUseCaseTest : IntegrationTestSupport() {
             jdbc.update("DELETE FROM policy")
         }
 
-        test("필수 약관에 동의하고 가입을 완료하면 회원을 가입 완료로 바꾸고 임의 닉네임, 설문, 동의 이력과 세션을 저장한다") {
+        test("서비스 이용약관과 선택 약관에 동의하고 가입을 완료하면 임의 닉네임, 국외 이전 동의 시각, 만 18세 확인을 포함한 동의 이력과 세션을 저장한다") {
             // given
             val memberId = createMember("PENDING")
             val termsId = createPolicy("TERMS", "v1", isRequired = true)
-            val privacyId = createPolicy("PRIVACY", "v1", isRequired = true)
-            val marketingId = createPolicy("MARKETING", "v1", isRequired = false)
+            val ocrId = createPolicy("OCR", "v1", isRequired = false)
+            val usageId = createPolicy("USAGE_ANALYTICS", "v1", isRequired = false)
             val command =
                 CompleteRegistrationCommand(
                     agreements =
                         listOf(
                             PolicyAgreement(termsId, agreed = true),
-                            PolicyAgreement(privacyId, agreed = true),
-                            PolicyAgreement(marketingId, agreed = true),
+                            PolicyAgreement(ocrId, agreed = true),
+                            PolicyAgreement(usageId, agreed = true),
                         ),
                     platform = PlatformType.IOS,
                     appVersion = "1.2.3",
@@ -88,8 +95,8 @@ class CompleteRegistrationUseCaseTest : IntegrationTestSupport() {
             assertSoftly {
                 member["status"] shouldBe "ACTIVE"
                 (member["nickname"] as String) shouldMatch Regex("[가-힣]{1,10}")
-                member["marketing_push_agreed_at"].shouldNotBeNull()
-                member["ocr_agreed_at"].shouldBeNull()
+                member["marketing_push_agreed_at"].shouldBeNull()
+                member["ocr_agreed_at"].shouldNotBeNull()
                 isUpdatedAtChanged shouldBe true
                 consents.map {
                     listOf(
@@ -103,21 +110,22 @@ class CompleteRegistrationUseCaseTest : IntegrationTestSupport() {
                 } shouldContainExactlyInAnyOrder
                     listOf(
                         listOf(termsId, null, true, "SIGNUP", "IOS", "1.2.3"),
-                        listOf(privacyId, null, true, "SIGNUP", "IOS", "1.2.3"),
-                        listOf(marketingId, "PUSH", true, "SIGNUP", "IOS", "1.2.3"),
+                        listOf(ocrId, null, true, "SIGNUP", "IOS", "1.2.3"),
+                        listOf(usageId, null, true, "SIGNUP", "IOS", "1.2.3"),
+                        listOf(ageId, null, true, "SIGNUP", "IOS", "1.2.3"),
                     )
                 countSessions(memberId) shouldBe 1
                 memberJwtDecoder.decode(tokens.accessToken).subject shouldBe memberId.toString()
             }
         }
 
-        test("선택 약관에 동의하지 않으면 거부 이력을 남기고 마케팅 동의 시각은 저장하지 않는다") {
+        test("선택 약관에 동의하지 않으면 거부 이력을 남기고 국외 이전 동의 시각은 저장하지 않는다") {
             // given
             val memberId = createMember("PENDING")
             val termsId = createPolicy("TERMS", "v1", isRequired = true)
-            val marketingId = createPolicy("MARKETING", "v1", isRequired = false)
+            val ocrId = createPolicy("OCR", "v1", isRequired = false)
             val command =
-                command(agreements = listOf(PolicyAgreement(termsId, agreed = true), PolicyAgreement(marketingId, agreed = false)))
+                command(agreements = listOf(PolicyAgreement(termsId, agreed = true), PolicyAgreement(ocrId, agreed = false)))
 
             // when
             completeRegistrationUseCase.complete(memberId, command)
@@ -132,8 +140,9 @@ class CompleteRegistrationUseCaseTest : IntegrationTestSupport() {
             assertSoftly {
                 member["status"] shouldBe "ACTIVE"
                 member["marketing_push_agreed_at"].shouldBeNull()
+                member["ocr_agreed_at"].shouldBeNull()
                 consents.map { listOf(it["policy_id"], it["channel"], it["agreed"]) } shouldContainExactlyInAnyOrder
-                    listOf(listOf(termsId, null, true), listOf(marketingId, "PUSH", false))
+                    listOf(listOf(termsId, null, true), listOf(ocrId, null, false), listOf(ageId, null, true))
             }
         }
 
@@ -159,8 +168,8 @@ class CompleteRegistrationUseCaseTest : IntegrationTestSupport() {
             // given
             val memberId = createMember("PENDING")
             createPolicy("TERMS", "v1", isRequired = true)
-            val marketingId = createPolicy("MARKETING", "v1", isRequired = false)
-            val command = command(agreements = listOf(PolicyAgreement(marketingId, agreed = true)))
+            val ocrId = createPolicy("OCR", "v1", isRequired = false)
+            val command = command(agreements = listOf(PolicyAgreement(ocrId, agreed = true)))
 
             // when
             val exception = shouldThrow<BusinessException> { completeRegistrationUseCase.complete(memberId, command) }
@@ -200,6 +209,72 @@ class CompleteRegistrationUseCaseTest : IntegrationTestSupport() {
 
             // then
             exception.errorCode shouldBe CommonErrorCode.INVALID_REQUEST
+        }
+
+        test("개인정보 처리방침과 마케팅 약관이 있어도 받지 않으므로 서비스 이용약관만으로 가입을 완료하고 마케팅은 꺼진 상태로 둔다") {
+            // given
+            val memberId = createMember("PENDING")
+            val termsId = createPolicy("TERMS", "v1", isRequired = true)
+            createPolicy("PRIVACY", "v1", isRequired = true)
+            createPolicy("MARKETING", "v1", isRequired = false)
+
+            // when
+            completeRegistrationUseCase.complete(memberId, command(listOf(PolicyAgreement(termsId, agreed = true))))
+
+            // then
+            assertSoftly {
+                findMember(memberId)["status"] shouldBe "ACTIVE"
+                findMember(memberId)["marketing_push_agreed_at"].shouldBeNull()
+                jdbc.queryForList(
+                    "SELECT policy_id FROM member_consent WHERE member_id = ?",
+                    Long::class.java,
+                    memberId,
+                ) shouldContainExactlyInAnyOrder
+                    listOf(termsId, ageId)
+            }
+        }
+
+        test("개인정보 처리방침이나 마케팅 약관에 동의하겠다고 보내면 잘못된 요청으로 거절한다") {
+            // given
+            val memberId = createMember("PENDING")
+            val termsId = createPolicy("TERMS", "v1", isRequired = true)
+            val marketingId = createPolicy("MARKETING", "v1", isRequired = false)
+
+            // when
+            val exception =
+                shouldThrow<BusinessException> {
+                    completeRegistrationUseCase.complete(
+                        memberId,
+                        command(listOf(PolicyAgreement(termsId, agreed = true), PolicyAgreement(marketingId, agreed = true))),
+                    )
+                }
+
+            // then
+            assertSoftly {
+                exception.errorCode shouldBe CommonErrorCode.INVALID_REQUEST
+                findMember(memberId)["status"] shouldBe "PENDING"
+            }
+        }
+
+        test("현재 만 18세 이상 확인 약관이 없으면 가입을 완료하지 않고 회원은 가입 중으로 남는다") {
+            // given
+            val memberId = createMember("PENDING")
+            val termsId = createPolicy("TERMS", "v1", isRequired = true)
+            jdbc.update("DELETE FROM policy WHERE type = 'AGE'::policy_type")
+
+            // when
+            val exception =
+                shouldThrow<IllegalStateException> {
+                    completeRegistrationUseCase.complete(memberId, command(listOf(PolicyAgreement(termsId, agreed = true))))
+                }
+
+            // then
+            assertSoftly {
+                exception.shouldNotBeNull()
+                findMember(memberId)["status"] shouldBe "PENDING"
+                countRows("member_consent", memberId) shouldBe 0
+                countSessions(memberId) shouldBe 0
+            }
         }
 
         test("임의 닉네임이 다른 회원의 닉네임과 같아도 가입을 완료한다") {
@@ -254,7 +329,7 @@ class CompleteRegistrationUseCaseTest : IntegrationTestSupport() {
                 second.refreshToken shouldNotBe first.refreshToken
                 memberJwtDecoder.decode(second.accessToken).subject shouldBe memberId.toString()
                 findMember(memberId)["nickname"] shouldBe nickname
-                countRows("member_consent", memberId) shouldBe 1
+                countRows("member_consent", memberId) shouldBe 2
                 countSessions(memberId) shouldBe 2
             }
         }
@@ -285,7 +360,7 @@ class CompleteRegistrationUseCaseTest : IntegrationTestSupport() {
             assertSoftly {
                 results.map { it.isSuccess } shouldBe listOf(true, true)
                 findMember(memberId)["status"] shouldBe "ACTIVE"
-                countRows("member_consent", memberId) shouldBe 1
+                countRows("member_consent", memberId) shouldBe 2
                 countSessions(memberId) shouldBe 2
             }
         }

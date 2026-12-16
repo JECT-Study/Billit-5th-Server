@@ -74,7 +74,7 @@ class MemberRepositoryAdapter(
     override fun completeRegistrationIfPending(
         memberId: Long,
         nickname: String,
-        marketingPushAgreedAt: Instant?,
+        ocrAgreedAt: Instant?,
     ): RegistrationCompletionResult {
         val updated =
             memberJpaRepository.completeRegistrationIfPending(
@@ -82,7 +82,7 @@ class MemberRepositoryAdapter(
                 pendingStatus = MemberStatus.PENDING,
                 completedStatus = MemberStatus.ACTIVE,
                 nickname = nickname,
-                marketingPushAgreedAt = marketingPushAgreedAt,
+                ocrAgreedAt = ocrAgreedAt,
                 updatedAt = clock.instant(),
             )
         return if (updated == 1) RegistrationCompletionResult.COMPLETED else RegistrationCompletionResult.NOT_PENDING

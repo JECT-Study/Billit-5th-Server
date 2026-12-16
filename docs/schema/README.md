@@ -62,7 +62,7 @@
 | public.split_type             | EQUAL, ITEM                                                                   |
 | public.exchange_method        | CASH, TRAVEL_CARD                                                             |
 | public.withdrawal_reason_type | SETTLEMENT_DONE, NO_CURRENCY, NO_FEATURE, OTHER_SERVICE, ETC                  |
-| public.policy_type            | TERMS, PRIVACY, MARKETING, OCR                                                |
+| public.policy_type            | TERMS, PRIVACY, MARKETING, OCR, AGE, USAGE_ANALYTICS, ERROR_ANALYTICS         |
 | public.consent_channel        | PUSH, NIGHT_PUSH                                                              |
 | public.consent_source         | SIGNUP, SETTINGS, RECONSENT, RECONFIRM                                        |
 | public.platform_type          | IOS, ANDROID                                                                  |

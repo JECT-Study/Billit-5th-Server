@@ -56,6 +56,11 @@ class MemberControllerTest : IntegrationTestSupport() {
                 jdbc.queryForList("SELECT id::text FROM withdrawal_reason", String::class.java).filterNotNull().toSet()
         }
 
+        beforeEach {
+            // 가입 완료는 만 18세 이상 확인 약관이 있어야 하며, 가입 정보 조회에는 나오지 않는 약관이다.
+            createPolicy("AGE", "v1", isRequired = false, effectiveAt = "now() - interval '1 day'")
+        }
+
         afterEach {
             newWithdrawalReasons().forEach { jdbc.update("DELETE FROM withdrawal_reason WHERE id = ?::uuid", it["id"]) }
             memberIds
@@ -73,14 +78,15 @@ class MemberControllerTest : IntegrationTestSupport() {
         }
 
         context("GET /api/v1/me/registration") {
-            test("가입 중 회원은 200과 가입 상태, 시행 중인 가입 약관의 현재 버전을 받는다") {
+            test("가입 중 회원은 200과 가입 상태, 시행 중인 가입 약관의 현재 버전을 받고 개인정보, 마케팅, 만 18세 확인 약관은 받지 않는다") {
                 // given
                 val memberId = createMember("PENDING")
                 createPolicy("TERMS", "v1", isRequired = true, effectiveAt = "now() - interval '2 days'")
                 val termsId = createPolicy("TERMS", "v2", isRequired = true, effectiveAt = "now() - interval '1 day'")
                 createPolicy("TERMS", "v3", isRequired = true, effectiveAt = "now() + interval '1 day'")
-                val marketingId = createPolicy("MARKETING", "v1", isRequired = false, effectiveAt = "now() - interval '1 day'")
-                createPolicy("OCR", "v1", isRequired = false, effectiveAt = "now() - interval '1 day'")
+                val ocrId = createPolicy("OCR", "v1", isRequired = false, effectiveAt = "now() - interval '1 day'")
+                createPolicy("PRIVACY", "v1", isRequired = true, effectiveAt = "now() - interval '1 day'")
+                createPolicy("MARKETING", "v1", isRequired = false, effectiveAt = "now() - interval '1 day'")
 
                 // when
                 val response = get(REGISTRATION_PATH, authTokenCreator.createRegistrationToken(memberId, Instant.now()))
@@ -102,10 +108,10 @@ class MemberControllerTest : IntegrationTestSupport() {
                                                 "contentUrl" to "https://terms.billit.test/terms/terms/v2",
                                             ),
                                             mapOf(
-                                                "termsId" to marketingId.toString(),
-                                                "title" to "MARKETING v1",
+                                                "termsId" to ocrId.toString(),
+                                                "title" to "OCR v1",
                                                 "isRequired" to false,
-                                                "contentUrl" to "https://terms.billit.test/terms/marketing/v1",
+                                                "contentUrl" to "https://terms.billit.test/terms/ocr/v1",
                                             ),
                                         ),
                                 ),

@@ -53,7 +53,7 @@ interface MemberJpaRepository : JpaRepository<Member, Long> {
         """
         UPDATE Member m
         SET m.nickname = :nickname,
-            m.marketingPushAgreedAt = :marketingPushAgreedAt,
+            m.ocrAgreedAt = :ocrAgreedAt,
             m.status = :completedStatus,
             m.updatedAt = :updatedAt
         WHERE m.id = :id
@@ -65,7 +65,7 @@ interface MemberJpaRepository : JpaRepository<Member, Long> {
         @Param("pendingStatus") pendingStatus: MemberStatus,
         @Param("completedStatus") completedStatus: MemberStatus,
         @Param("nickname") nickname: String,
-        @Param("marketingPushAgreedAt") marketingPushAgreedAt: Instant?,
+        @Param("ocrAgreedAt") ocrAgreedAt: Instant?,
         @Param("updatedAt") updatedAt: Instant,
     ): Int
 

@@ -3649,7 +3649,10 @@
         "TERMS",
         "PRIVACY",
         "MARKETING",
-        "OCR"
+        "OCR",
+        "AGE",
+        "USAGE_ANALYTICS",
+        "ERROR_ANALYTICS"
       ]
     },
     {
