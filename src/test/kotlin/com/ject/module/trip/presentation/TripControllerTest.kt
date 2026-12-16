@@ -1,5 +1,6 @@
 package com.ject.module.trip.presentation
 
+import com.ject.external.storage.ObjectStorage
 import com.ject.module.auth.implement.AuthTokenCreator
 import com.ject.support.IntegrationTestSupport
 import io.kotest.assertions.assertSoftly
@@ -29,14 +30,20 @@ class TripControllerTest : IntegrationTestSupport() {
     @Autowired
     private lateinit var authTokenCreator: AuthTokenCreator
 
+    @Autowired
+    private lateinit var objectStorage: ObjectStorage
+
     private val httpClient = HttpClient.newHttpClient()
     private val memberIds = mutableListOf<Long>()
+    private val objectKeys = mutableListOf<String>()
     private val idempotencyKeys = mutableListOf<String>()
     private val tripIds = mutableListOf<Long>()
 
     init {
         afterEach {
             deleteNotificationsAfterAsyncEvents()
+            objectKeys.forEach { objectStorage.delete(it) }
+            objectKeys.clear()
             tripIds.forEach { id ->
                 jdbc.update("DELETE FROM transfer WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM settlement_expense WHERE trip_id = ?", id)
@@ -610,6 +617,33 @@ class TripControllerTest : IntegrationTestSupport() {
                 }
             }
 
+            test("참여 중인 회원이 등록한 프로필 이미지는 열 수 있는 주소로 받고, 프로필 이미지가 없는 회원과 비로그인 참여자는 null을 받는다") {
+                // given
+                val adminId = createMember("ACTIVE")
+                val memberId = createMember("ACTIVE")
+                val key = "profile-images/$adminId/${UUID.randomUUID()}.png"
+                objectStorage.put(key, PNG, "image/png")
+                objectKeys.add(key)
+                jdbc.update("UPDATE member SET profile_image_key = ? WHERE id = ?", key, adminId)
+                val tripId = createTrip(status = "UNCONFIRMED", startDate = "2026-11-05", endDate = "2026-11-07", customCountryName = null)
+                val adminTripMemberId = addTripMember(tripId, adminId, "민지", role = "ADMIN", status = "MEMBER")
+                val memberTripMemberId = addTripMember(tripId, memberId, "지훈", role = "MEMBER", status = "MEMBER")
+                val guestTripMemberId = addTripMember(tripId, null, "서연", role = "MEMBER", status = "GUEST")
+
+                // when
+                val response = get("/api/v1/trips/$tripId", accessToken(memberId))
+
+                // then
+                val participants = (body(response)["data"] as Map<*, *>)["participants"] as List<*>
+                val profileImageUrls = participants.map { it as Map<*, *> }.associate { it["tripMemberId"] to it["profileImageUrl"] }
+                assertSoftly {
+                    response.statusCode() shouldBe 200
+                    download(profileImageUrls.getValue(adminTripMemberId.toString()) as String) shouldBe PNG.toList()
+                    profileImageUrls.filterKeys { it != adminTripMemberId.toString() } shouldBe
+                        mapOf(memberTripMemberId.toString() to null, guestTripMemberId.toString() to null)
+                }
+            }
+
             test("여행이 없으면 404, 참여하지 않은 회원이면 403, 여행 ID가 숫자가 아니면 400을 반환한다") {
                 // given
                 val adminId = createMember("ACTIVE")
@@ -1155,7 +1189,11 @@ class TripControllerTest : IntegrationTestSupport() {
             "role" to role,
             "participantStatus" to participantStatus,
             "shareAmountKrw" to shareAmountKrw,
+            "profileImageUrl" to null,
         )
+
+    private fun download(url: String): List<Byte> =
+        httpClient.send(HttpRequest.newBuilder(URI.create(url)).GET().build(), HttpResponse.BodyHandlers.ofByteArray()).body().toList()
 
     /** [tripMemberId]가 기록하고 결제한 달러 지출을 바로 넣습니다. [amount]는 센트 단위 값이고 [krwAmount]는 원화 환산액입니다. */
     private fun insertUsdExpense(
@@ -1325,5 +1363,7 @@ class TripControllerTest : IntegrationTestSupport() {
               "tripNickname": "민지"
             }
             """.trimIndent()
+
+        private val PNG = byteArrayOf(0x89.toByte()) + "PNG\r\n\u001A\n".toByteArray() + ByteArray(16)
     }
 }

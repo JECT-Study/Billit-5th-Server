@@ -4,6 +4,7 @@ import com.ject.module.member.domain.AuthProvider
 import com.ject.module.member.domain.Member
 import com.ject.module.member.domain.MemberProfileResult
 import com.ject.module.member.domain.MemberStatus
+import com.ject.module.member.domain.ProfileImageKeyResult
 import com.ject.module.member.domain.RegistrationMemberResult
 import com.ject.module.member.domain.WithdrawnMemberResult
 import jakarta.persistence.LockModeType
@@ -52,7 +53,7 @@ interface MemberJpaRepository : JpaRepository<Member, Long> {
         """
         UPDATE Member m
         SET m.nickname = :nickname,
-            m.marketingPushAgreedAt = :marketingPushAgreedAt,
+            m.ocrAgreedAt = :ocrAgreedAt,
             m.status = :completedStatus,
             m.updatedAt = :updatedAt
         WHERE m.id = :id
@@ -64,7 +65,7 @@ interface MemberJpaRepository : JpaRepository<Member, Long> {
         @Param("pendingStatus") pendingStatus: MemberStatus,
         @Param("completedStatus") completedStatus: MemberStatus,
         @Param("nickname") nickname: String,
-        @Param("marketingPushAgreedAt") marketingPushAgreedAt: Instant?,
+        @Param("ocrAgreedAt") ocrAgreedAt: Instant?,
         @Param("updatedAt") updatedAt: Instant,
     ): Int
 
@@ -94,6 +95,19 @@ interface MemberJpaRepository : JpaRepository<Member, Long> {
         @Param("status") status: MemberStatus,
     ): Member?
 
+    fun existsByIdAndStatusAndOcrAgreedAtIsNotNull(
+        id: Long,
+        status: MemberStatus,
+    ): Boolean
+
+    @Modifying
+    @Query("UPDATE Member m SET m.ocrAgreedAt = :ocrAgreedAt, m.updatedAt = :updatedAt WHERE m.id = :id")
+    fun updateOcrAgreedAt(
+        @Param("id") id: Long,
+        @Param("ocrAgreedAt") ocrAgreedAt: Instant?,
+        @Param("updatedAt") updatedAt: Instant,
+    ): Int
+
     @Modifying
     @Query("UPDATE Member m SET m.profileImageKey = :profileImageKey, m.updatedAt = :updatedAt WHERE m.id = :id")
     fun updateProfileImageKey(
@@ -101,6 +115,20 @@ interface MemberJpaRepository : JpaRepository<Member, Long> {
         @Param("profileImageKey") profileImageKey: String,
         @Param("updatedAt") updatedAt: Instant,
     ): Int
+
+    @Query(
+        """
+        SELECT new com.ject.module.member.domain.ProfileImageKeyResult(m.id, m.profileImageKey)
+        FROM Member m
+        WHERE m.id IN :ids
+          AND m.status = :status
+          AND m.profileImageKey IS NOT NULL
+        """,
+    )
+    fun findProfileImageKeys(
+        @Param("ids") ids: Collection<Long>,
+        @Param("status") status: MemberStatus,
+    ): List<ProfileImageKeyResult>
 
     @Query(
         """

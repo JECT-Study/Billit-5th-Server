@@ -6,6 +6,7 @@ import com.ject.module.member.domain.MemberProfileResult
 import com.ject.module.member.domain.MemberRepository
 import com.ject.module.member.domain.MemberStatus
 import com.ject.module.member.domain.MemberWithdrawalResult
+import com.ject.module.member.domain.ProfileImageKeyResult
 import com.ject.module.member.domain.RegistrationCompletionResult
 import com.ject.module.member.domain.RegistrationMemberResult
 import com.ject.module.member.domain.SocialMemberResult
@@ -73,7 +74,7 @@ class MemberRepositoryAdapter(
     override fun completeRegistrationIfPending(
         memberId: Long,
         nickname: String,
-        marketingPushAgreedAt: Instant?,
+        ocrAgreedAt: Instant?,
     ): RegistrationCompletionResult {
         val updated =
             memberJpaRepository.completeRegistrationIfPending(
@@ -81,7 +82,7 @@ class MemberRepositoryAdapter(
                 pendingStatus = MemberStatus.PENDING,
                 completedStatus = MemberStatus.ACTIVE,
                 nickname = nickname,
-                marketingPushAgreedAt = marketingPushAgreedAt,
+                ocrAgreedAt = ocrAgreedAt,
                 updatedAt = clock.instant(),
             )
         return if (updated == 1) RegistrationCompletionResult.COMPLETED else RegistrationCompletionResult.NOT_PENDING
@@ -96,6 +97,23 @@ class MemberRepositoryAdapter(
     ) {
         val updated = memberJpaRepository.updateProfileImageKey(memberId, profileImageKey, clock.instant())
         check(updated == 1) { "잠근 회원의 프로필 이미지 키를 바꾸지 못했습니다." }
+    }
+
+    override fun findActiveProfileImageKeys(memberIds: Collection<Long>): List<ProfileImageKeyResult> {
+        if (memberIds.isEmpty()) {
+            return emptyList()
+        }
+        return memberJpaRepository.findProfileImageKeys(memberIds, MemberStatus.ACTIVE)
+    }
+
+    override fun isOcrAgreed(memberId: Long): Boolean =
+        memberJpaRepository.existsByIdAndStatusAndOcrAgreedAtIsNotNull(memberId, MemberStatus.ACTIVE)
+
+    override fun changeOcrAgreedAt(
+        memberId: Long,
+        ocrAgreedAt: Instant?,
+    ) {
+        memberJpaRepository.updateOcrAgreedAt(memberId, ocrAgreedAt, clock.instant())
     }
 
     override fun findWithdrawnMembers(memberIds: Collection<Long>): List<WithdrawnMemberResult> {

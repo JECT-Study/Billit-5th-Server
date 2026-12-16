@@ -45,7 +45,7 @@ interface MemberRepository {
     fun findActiveProfile(memberId: Long): MemberProfileResult?
 
     /**
-     * 가입 중(`PENDING`) 회원에게 닉네임과 마케팅 푸시 동의 시각을 저장하고 가입 완료(`ACTIVE`)로 바꿉니다.
+     * 가입 중(`PENDING`) 회원에게 닉네임과 영수증 국외 이전 동의 시각을 저장하고 가입 완료(`ACTIVE`)로 바꿉니다.
      *
      * - 호출 전 검증: 호출하는 쪽이 닉네임 형식과 필수 약관 동의를 확인합니다.
      * - 변경 조건: 회원이 가입 중일 때만 바꿉니다. 같은 회원의 요청이 동시에 오면 한 건만 [RegistrationCompletionResult.COMPLETED]이고 나머지는 [RegistrationCompletionResult.NOT_PENDING]입니다.
@@ -55,7 +55,7 @@ interface MemberRepository {
     fun completeRegistrationIfPending(
         memberId: Long,
         nickname: String,
-        marketingPushAgreedAt: Instant?,
+        ocrAgreedAt: Instant?,
     ): RegistrationCompletionResult
 
     /**
@@ -70,6 +70,25 @@ interface MemberRepository {
     fun changeProfileImageKey(
         memberId: Long,
         profileImageKey: String,
+    )
+
+    /**
+     * [memberIds] 중 가입을 마친(`ACTIVE`) 회원이 등록한 프로필 이미지 객체 키를 한 번의 쿼리로 조회합니다.
+     * 프로필 이미지를 등록하지 않았거나 가입 중·탈퇴 상태이거나 없는 회원은 결과에서 빠지며 순서는 보장하지 않습니다. [memberIds]가 비어 있으면 조회하지 않습니다.
+     */
+    fun findActiveProfileImageKeys(memberIds: Collection<Long>): List<ProfileImageKeyResult>
+
+    /** 가입을 마친(`ACTIVE`) 회원이 영수증 인식을 위한 개인정보 국외 이전에 동의했는지 조회합니다. 회원이 없거나 가입 중·탈퇴 상태이면 `false`입니다. */
+    fun isOcrAgreed(memberId: Long): Boolean
+
+    /**
+     * 회원의 영수증 국외 이전 동의 시각을 [ocrAgreedAt]으로 바꿉니다. 철회하면 `null`입니다.
+     *
+     * 호출하는 쪽이 [findActiveMemberForUpdate]로 회원을 잠근 트랜잭션 안에서 호출하고, 같은 트랜잭션에서 동의 이력을 함께 저장합니다.
+     */
+    fun changeOcrAgreedAt(
+        memberId: Long,
+        ocrAgreedAt: Instant?,
     )
 
     /** [memberIds] 중 탈퇴 시각이 기록된 회원과 그 탈퇴 시각을 조회합니다. 탈퇴 시각이 없거나 없는 회원은 결과에서 빠지며 순서는 보장하지 않습니다. */

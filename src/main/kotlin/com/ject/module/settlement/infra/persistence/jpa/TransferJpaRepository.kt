@@ -1,6 +1,8 @@
 package com.ject.module.settlement.infra.persistence.jpa
 
+import com.ject.module.settlement.domain.IncompleteTransferCountResult
 import com.ject.module.settlement.domain.SettlementSendTotalResult
+import com.ject.module.settlement.domain.SettlementStatus
 import com.ject.module.settlement.domain.Transfer
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Modifying
@@ -21,6 +23,21 @@ interface TransferJpaRepository : JpaRepository<Transfer, Long> {
     fun findUnreceivedReceiverIds(
         @Param("settlementId") settlementId: Long,
     ): List<Long>
+
+    @Query(
+        """
+        SELECT new com.ject.module.settlement.domain.IncompleteTransferCountResult(t.tripId, COUNT(t))
+        FROM Transfer t
+        JOIN Settlement s ON s.id = t.settlementId
+        WHERE s.status = :status AND s.deletedAt IS NULL AND t.receivedAt IS NULL
+          AND (t.senderTripMemberId IN :tripMemberIds OR t.receiverTripMemberId IN :tripMemberIds)
+        GROUP BY t.tripId
+        """,
+    )
+    fun countIncompleteTransfers(
+        @Param("tripMemberIds") tripMemberIds: Collection<Long>,
+        @Param("status") status: SettlementStatus,
+    ): List<IncompleteTransferCountResult>
 
     fun existsBySettlementIdAndReceivedAtIsNotNull(settlementId: Long): Boolean
 

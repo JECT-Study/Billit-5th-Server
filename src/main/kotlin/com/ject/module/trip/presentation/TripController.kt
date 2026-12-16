@@ -135,6 +135,7 @@ class TripController(
                                 role = it.role,
                                 participantStatus = it.participantStatus,
                                 shareAmountKrw = it.shareAmountKrw.setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
+                                profileImageUrl = it.profileImageUrl,
                             )
                         },
                 ),
