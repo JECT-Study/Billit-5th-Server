@@ -2768,7 +2768,7 @@
         {
           "name": "trip_id",
           "type": "bigint",
-          "nullable": false
+          "nullable": true
         },
         {
           "name": "actor_trip_member_id",
@@ -2858,12 +2858,23 @@
         {
           "name": "ck_notification_settlement_id",
           "type": "CHECK",
-          "def": "CHECK (((type = 'EXPENSE_CREATED'::notification_type) = (settlement_id IS NULL)))",
+          "def": "CHECK (((type = ANY (ARRAY['EXPENSE_CREATED'::notification_type, 'MARKETING_AGREED'::notification_type])) = (settlement_id IS NULL)))",
           "table": "public.notification",
           "referenced_table": "",
           "columns": [
             "type",
             "settlement_id"
+          ]
+        },
+        {
+          "name": "ck_notification_trip_id",
+          "type": "CHECK",
+          "def": "CHECK (((type = 'MARKETING_AGREED'::notification_type) = (trip_id IS NULL)))",
+          "table": "public.notification",
+          "referenced_table": "",
+          "columns": [
+            "type",
+            "trip_id"
           ]
         },
         {
@@ -3513,7 +3524,7 @@
       "parent_columns": [
         "id"
       ],
-      "parent_cardinality": "exactly_one",
+      "parent_cardinality": "zero_or_one",
       "def": "FOREIGN KEY (trip_id) REFERENCES trip(id)"
     },
     {
@@ -3707,7 +3718,8 @@
         "SETTLEMENT_REQUESTED",
         "SETTLEMENT_CANCELED",
         "TRANSFER_RECEIVED",
-        "EXPENSE_CREATED"
+        "EXPENSE_CREATED",
+        "MARKETING_AGREED"
       ]
     }
   ],

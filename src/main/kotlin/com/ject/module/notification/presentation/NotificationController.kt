@@ -41,7 +41,7 @@ class NotificationController(
                             notificationId = it.notificationId.toString(),
                             type = it.type,
                             message = it.message,
-                            tripId = it.tripId.toString(),
+                            tripId = it.tripId?.toString(),
                             settlementId = it.settlementId?.toString(),
                             expenseId = it.expenseId?.toString(),
                             isTripAvailable = it.isTripAvailable,

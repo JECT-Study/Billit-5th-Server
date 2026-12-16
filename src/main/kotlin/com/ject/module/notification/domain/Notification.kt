@@ -16,8 +16,8 @@ import java.time.Instant
 /**
  * 회원의 알림함에 남는 알림 하나입니다. 문구는 저장하지 않고 조회할 때 [NotificationMessage]로 만듭니다.
  *
- * 종류별로 채우는 값은 DB CHECK 제약이 보장합니다. 지출 등록만 [expenseId]를, 나머지는 [settlementId]를 가지며,
- * 받았어요와 지출 등록만 문구의 `○○`인 [actorTripMemberId]를 가집니다.
+ * 종류별로 채우는 값은 DB CHECK 제약이 보장합니다. 지출 등록만 [expenseId]를, 정산 요청, 정산 취소와 받았어요만 [settlementId]를 가지며,
+ * 받았어요와 지출 등록만 문구의 `○○`인 [actorTripMemberId]를 가집니다. 마케팅 수신 동의는 여행과 관계없으므로 [tripId]도 없습니다.
  */
 @Entity
 @Table(name = "notification")
@@ -28,8 +28,8 @@ class Notification(
     @field:JdbcTypeCode(SqlTypes.NAMED_ENUM)
     @field:Column(name = "type", nullable = false)
     val type: NotificationType,
-    @field:Column(name = "trip_id", nullable = false)
-    val tripId: Long,
+    @field:Column(name = "trip_id", nullable = true)
+    val tripId: Long?,
     @field:Column(name = "actor_trip_member_id", nullable = true)
     val actorTripMemberId: Long?,
     @field:Column(name = "settlement_id", nullable = true)

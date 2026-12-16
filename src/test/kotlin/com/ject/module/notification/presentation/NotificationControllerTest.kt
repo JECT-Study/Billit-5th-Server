@@ -118,6 +118,44 @@ class NotificationControllerTest : IntegrationTestSupport() {
                 }
             }
 
+            test("마케팅 수신 동의 알림은 여행이 없어 tripId가 null이고 여행을 열 수 없다고 받는다") {
+                // given
+                val memberId = createMember()
+                val createdAt = NOW.minus(Duration.ofDays(1))
+                val notificationId =
+                    checkNotNull(
+                        jdbc.queryForObject(
+                            "INSERT INTO notification (member_id, type, created_at) VALUES (?, 'MARKETING_AGREED', ?) RETURNING id",
+                            Long::class.java,
+                            memberId,
+                            Timestamp.from(createdAt),
+                        ),
+                    )
+                val accessToken = authTokenCreator.createMemberTokens(memberId).accessToken
+
+                // when
+                val response = get("", accessToken)
+
+                // then
+                assertSoftly {
+                    response.statusCode() shouldBe 200
+                    body(response)["data"] shouldBe
+                        listOf(
+                            mapOf(
+                                "notificationId" to notificationId.toString(),
+                                "type" to "MARKETING_AGREED",
+                                "message" to "광고성 정보 수신 동의가 처리됐어요.",
+                                "tripId" to null,
+                                "settlementId" to null,
+                                "expenseId" to null,
+                                "isTripAvailable" to false,
+                                "isRead" to false,
+                                "createdAt" to createdAt.toString(),
+                            ),
+                        )
+                }
+            }
+
             test("size가 범위를 벗어나면 400 COMMON_INVALID_REQUEST를 받는다") {
                 // given
                 val accessToken = authTokenCreator.createMemberTokens(createMember()).accessToken

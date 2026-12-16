@@ -116,6 +116,19 @@ class MemberRepositoryAdapter(
         memberJpaRepository.updateOcrAgreedAt(memberId, ocrAgreedAt, clock.instant())
     }
 
+    override fun isMarketingPushEnabled(memberId: Long): Boolean =
+        memberJpaRepository.existsByIdAndStatusAndMarketingPushAgreedAtIsNotNull(memberId, MemberStatus.ACTIVE)
+
+    override fun enableMarketingPush(
+        memberId: Long,
+        agreedAt: Instant,
+    ): Boolean = memberJpaRepository.enableMarketingPush(memberId, MemberStatus.ACTIVE, agreedAt) == 1
+
+    override fun disableMarketingPush(
+        memberId: Long,
+        updatedAt: Instant,
+    ): Boolean = memberJpaRepository.disableMarketingPush(memberId, MemberStatus.ACTIVE, updatedAt) == 1
+
     override fun findWithdrawnMembers(memberIds: Collection<Long>): List<WithdrawnMemberResult> {
         if (memberIds.isEmpty()) {
             return emptyList()

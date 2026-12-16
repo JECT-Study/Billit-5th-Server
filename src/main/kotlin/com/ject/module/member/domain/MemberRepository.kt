@@ -91,6 +91,25 @@ interface MemberRepository {
         ocrAgreedAt: Instant?,
     )
 
+    /** 가입을 마친(`ACTIVE`) 회원이 마케팅 알림을 켰는지 조회합니다. 회원이 없거나 가입 중·탈퇴 상태이면 `false`입니다. */
+    fun isMarketingPushEnabled(memberId: Long): Boolean
+
+    /**
+     * 마케팅 알림을 꺼져 있을 때만 켜고, 바뀌었으면 `true`를 반환합니다. 이미 켜져 있거나 회원이 가입을 마친 상태가 아니면 바꾸지 않고 `false`입니다.
+     *
+     * 호출하는 쪽이 [findActiveMemberForUpdate]로 회원을 잠근 트랜잭션 안에서 호출하고, `true`일 때만 같은 트랜잭션에서 동의 이력을 저장합니다.
+     */
+    fun enableMarketingPush(
+        memberId: Long,
+        agreedAt: Instant,
+    ): Boolean
+
+    /** 마케팅 알림을 켜져 있을 때만 끄고, 바뀌었으면 `true`를 반환합니다. 호출 조건은 [enableMarketingPush]와 같습니다. */
+    fun disableMarketingPush(
+        memberId: Long,
+        updatedAt: Instant,
+    ): Boolean
+
     /** [memberIds] 중 탈퇴 시각이 기록된 회원과 그 탈퇴 시각을 조회합니다. 탈퇴 시각이 없거나 없는 회원은 결과에서 빠지며 순서는 보장하지 않습니다. */
     fun findWithdrawnMembers(memberIds: Collection<Long>): List<WithdrawnMemberResult>
 

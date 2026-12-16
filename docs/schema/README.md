@@ -50,26 +50,26 @@
 
 ## Enums
 
-| Name                          | Values                                                                        |
-| ----------------------------- | ----------------------------------------------------------------------------- |
-| public.auth_provider          | GOOGLE, APPLE, KAKAO                                                          |
-| public.member_status          | PENDING, ACTIVE, WITHDRAWN                                                    |
-| public.trip_member_role       | ADMIN, MEMBER                                                                 |
-| public.payment_method         | CARD, CASH, TRAVEL_CARD                                                       |
-| public.rate_source            | AUTO, MANUAL                                                                  |
-| public.settlement_status      | DRAFT, IN_PROGRESS, COMPLETED, CANCELED                                       |
-| public.settlement_method      | SINGLE_CURRENCY, BY_CURRENCY                                                  |
-| public.split_type             | EQUAL, ITEM                                                                   |
-| public.exchange_method        | CASH, TRAVEL_CARD                                                             |
-| public.withdrawal_reason_type | SETTLEMENT_DONE, NO_CURRENCY, NO_FEATURE, OTHER_SERVICE, ETC                  |
-| public.policy_type            | TERMS, PRIVACY, MARKETING, OCR, AGE, USAGE_ANALYTICS, ERROR_ANALYTICS         |
-| public.consent_channel        | PUSH, NIGHT_PUSH                                                              |
-| public.consent_source         | SIGNUP, SETTINGS, RECONSENT, RECONFIRM                                        |
-| public.platform_type          | IOS, ANDROID                                                                  |
-| public.trip_status            | UNCONFIRMED, CONFIRMED                                                        |
-| public.login_history_type     | LOGIN, TOKEN_REFRESH                                                          |
-| public.trip_member_status     | MEMBER, GUEST, LEFT, WITHDRAWN                                                |
-| public.notification_type      | SETTLEMENT_REQUESTED, SETTLEMENT_CANCELED, TRANSFER_RECEIVED, EXPENSE_CREATED |
+| Name                          | Values                                                                                          |
+| ----------------------------- | ----------------------------------------------------------------------------------------------- |
+| public.auth_provider          | GOOGLE, APPLE, KAKAO                                                                            |
+| public.member_status          | PENDING, ACTIVE, WITHDRAWN                                                                      |
+| public.trip_member_role       | ADMIN, MEMBER                                                                                   |
+| public.payment_method         | CARD, CASH, TRAVEL_CARD                                                                         |
+| public.rate_source            | AUTO, MANUAL                                                                                    |
+| public.settlement_status      | DRAFT, IN_PROGRESS, COMPLETED, CANCELED                                                         |
+| public.settlement_method      | SINGLE_CURRENCY, BY_CURRENCY                                                                    |
+| public.split_type             | EQUAL, ITEM                                                                                     |
+| public.exchange_method        | CASH, TRAVEL_CARD                                                                               |
+| public.withdrawal_reason_type | SETTLEMENT_DONE, NO_CURRENCY, NO_FEATURE, OTHER_SERVICE, ETC                                    |
+| public.policy_type            | TERMS, PRIVACY, MARKETING, OCR, AGE, USAGE_ANALYTICS, ERROR_ANALYTICS                           |
+| public.consent_channel        | PUSH, NIGHT_PUSH                                                                                |
+| public.consent_source         | SIGNUP, SETTINGS, RECONSENT, RECONFIRM                                                          |
+| public.platform_type          | IOS, ANDROID                                                                                    |
+| public.trip_status            | UNCONFIRMED, CONFIRMED                                                                          |
+| public.login_history_type     | LOGIN, TOKEN_REFRESH                                                                            |
+| public.trip_member_status     | MEMBER, GUEST, LEFT, WITHDRAWN                                                                  |
+| public.notification_type      | SETTLEMENT_REQUESTED, SETTLEMENT_CANCELED, TRANSFER_RECEIVED, EXPENSE_CREATED, MARKETING_AGREED |
 
 ## Relations
 
@@ -115,7 +115,7 @@ erDiagram
 "public.push_device" |o--|| "public.auth_session" : "FOREIGN KEY (auth_session_id) REFERENCES auth_session(id)"
 "public.notification_setting" |o--|| "public.member" : "FOREIGN KEY (member_id) REFERENCES member(id)"
 "public.notification" }o--|| "public.member" : "FOREIGN KEY (member_id) REFERENCES member(id)"
-"public.notification" }o--|| "public.trip" : "FOREIGN KEY (trip_id) REFERENCES trip(id)"
+"public.notification" }o--o| "public.trip" : "FOREIGN KEY (trip_id) REFERENCES trip(id)"
 "public.notification" }o--o| "public.trip_member" : "FOREIGN KEY (actor_trip_member_id) REFERENCES trip_member(id)"
 "public.notification" }o--o| "public.expense" : "FOREIGN KEY (expense_id) REFERENCES expense(id)"
 "public.notification" }o--o| "public.settlement" : "FOREIGN KEY (settlement_id) REFERENCES settlement(id)"

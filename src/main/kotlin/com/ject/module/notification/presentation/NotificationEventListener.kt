@@ -1,6 +1,7 @@
 package com.ject.module.notification.presentation
 
 import com.ject.module.expense.event.ExpenseCreated
+import com.ject.module.notification.event.MarketingPushAgreed
 import com.ject.module.notification.usecase.CreateNotificationsUseCase
 import com.ject.module.settlement.event.SettlementCanceled
 import com.ject.module.settlement.event.SettlementConfirmed
@@ -69,6 +70,16 @@ class NotificationEventListener(
             )
         }.onFailure {
             log.error(it) { "event=notification_create_failed type=EXPENSE_CREATED expenseId=${event.expenseId}" }
+        }
+    }
+
+    @Async("eventExecutor")
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    fun on(event: MarketingPushAgreed) {
+        runCatching {
+            createNotificationsUseCase.marketingAgreed(event.memberId)
+        }.onFailure {
+            log.error(it) { "event=notification_create_failed type=MARKETING_AGREED memberId=${event.memberId}" }
         }
     }
 

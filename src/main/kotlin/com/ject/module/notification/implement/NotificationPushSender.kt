@@ -1,8 +1,11 @@
 package com.ject.module.notification.implement
 
 import com.ject.module.auth.domain.AuthSessionRepository
+import com.ject.module.member.domain.MemberRepository
 import com.ject.module.notification.domain.Notification
 import com.ject.module.notification.domain.NotificationSettingRepository
+import com.ject.module.notification.domain.NotificationSettings
+import com.ject.module.notification.domain.NotificationType
 import com.ject.module.notification.domain.PushDeviceRepository
 import com.ject.module.notification.domain.PushTicket
 import com.ject.module.notification.domain.PushTicketRepository
@@ -16,7 +19,7 @@ import java.time.Clock
 /**
  * 알림함에 저장한 알림을 받은 회원의 기기로 푸시를 보냅니다. 트랜잭션 밖에서 호출합니다.
  *
- * 1. 알림 종류의 푸시 설정을 켠 회원의 토큰 중, 세션이 종료되지 않았고 Refresh Token이 만료되지 않은 토큰으로만 보냅니다.
+ * 1. 알림 종류의 푸시 설정을 켠 회원의 토큰 중(마케팅 수신 동의 알림은 회원이 마케팅 알림을 켜 둔 때만), 세션이 종료되지 않았고 Refresh Token이 만료되지 않은 토큰으로만 보냅니다.
  * 2. 푸시 서비스 요청은 트랜잭션 밖에서 보냅니다. 끝내 실패한 푸시는 알림함에만 남습니다.
  * 3. 접수된 티켓은 영수증을 확인하도록 저장하고, `DeviceNotRegistered`로 거절된 토큰은 영수증을 기다리지 않고 지웁니다.
  *
@@ -25,6 +28,7 @@ import java.time.Clock
 @Component
 class NotificationPushSender(
     private val notificationSettingRepository: NotificationSettingRepository,
+    private val memberRepository: MemberRepository,
     private val pushDeviceRepository: PushDeviceRepository,
     private val authSessionRepository: AuthSessionRepository,
     private val pushTicketRepository: PushTicketRepository,
@@ -41,7 +45,7 @@ class NotificationPushSender(
         val settings = notificationSettingRepository.findAll(notificationByMember.keys)
         val devices =
             pushDeviceRepository.findByMemberIds(
-                notificationByMember.values.filter { settings.getValue(it.memberId).isPushEnabled(it.type) }.map { it.memberId },
+                notificationByMember.values.filter { isPushEnabled(it, settings.getValue(it.memberId)) }.map { it.memberId },
             )
         val sentAt = clock.instant()
         val activeSessionIds = authSessionRepository.findActiveIds(devices.map { it.authSessionId }, sentAt)
@@ -68,12 +72,23 @@ class NotificationPushSender(
             }
     }
 
+    /** 마케팅 수신 동의 알림은 `notification_setting`이 아니라 회원의 마케팅 알림 설정을 따릅니다. */
+    private fun isPushEnabled(
+        notification: Notification,
+        settings: NotificationSettings,
+    ): Boolean =
+        if (notification.type == NotificationType.MARKETING_AGREED) {
+            memberRepository.isMarketingPushEnabled(notification.memberId)
+        } else {
+            settings.isPushEnabled(notification.type)
+        }
+
     /** 앱이 알림을 눌렀을 때 열 화면을 고르는 값입니다. ID는 API와 같이 문자열로 보내고, 없는 값은 넣지 않습니다. */
     private fun data(notification: Notification): Map<String, String> =
         listOfNotNull(
             "notificationId" to checkNotNull(notification.id).toString(),
             "type" to notification.type.name,
-            "tripId" to notification.tripId.toString(),
+            notification.tripId?.let { "tripId" to it.toString() },
             notification.settlementId?.let { "settlementId" to it.toString() },
             notification.expenseId?.let { "expenseId" to it.toString() },
         ).toMap()
