@@ -139,6 +139,7 @@ class ExpenseDraftController(
                 items.orEmpty().map { item ->
                     ExpenseDraftItem(
                         name = item.name,
+                        originalName = item.originalName,
                         amount = item.amount?.let(::BigDecimal),
                         discountAmount = item.discountAmount?.let(::BigDecimal),
                         tripMemberIds = item.tripMemberIds.orEmpty().map { participantId(it) },
@@ -171,6 +172,7 @@ class ExpenseDraftController(
                 items.map {
                     ExpenseDraftResponse.Item(
                         name = it.name,
+                        originalName = it.originalName,
                         amount = it.amount?.let(::draftAmount),
                         discountAmount = it.discountAmount?.let(::draftAmount),
                         tripMemberIds = it.tripMemberIds.map { tripMemberId -> tripMemberId.toString() },

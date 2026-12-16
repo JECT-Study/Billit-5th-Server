@@ -50,11 +50,14 @@ data class CreateExpenseRequest(
     @field:Valid
     val items: List<Item>? = null,
 ) {
-    /** 명세의 `ExpenseItemInput`입니다. [name]을 생략하거나 `null`로 보내면 이름 없는 품목입니다. */
+    /** 명세의 `ExpenseItemInput`입니다. [name]이나 [originalName]을 생략하거나 `null`로 보내면 그 이름이 없는 품목입니다. */
     data class Item(
         @field:Pattern(regexp = NOT_BLANK_PATTERN)
         @field:Size(max = ITEM_NAME_MAX_LENGTH)
         val name: String? = null,
+        @field:Pattern(regexp = NOT_BLANK_PATTERN)
+        @field:Size(max = ITEM_ORIGINAL_NAME_MAX_LENGTH)
+        val originalName: String? = null,
         @field:Pattern(regexp = DECIMAL_PATTERN)
         val amount: String,
         @field:Pattern(regexp = DECIMAL_PATTERN)
@@ -75,6 +78,9 @@ data class CreateExpenseRequest(
 
         /** `expense_item.name`의 최대 길이입니다. */
         private const val ITEM_NAME_MAX_LENGTH = 50
+
+        /** `expense_item.original_name`의 최대 길이입니다. */
+        private const val ITEM_ORIGINAL_NAME_MAX_LENGTH = 100
 
         /** `expense.exchange_rate_provider`의 최대 길이입니다. */
         private const val EXCHANGE_RATE_PROVIDER_MAX_LENGTH = 50

@@ -30,10 +30,11 @@ data class ExpenseDetailResponse(
     val items: List<Item>,
     val shares: List<Share>,
 ) {
-    /** 명세의 `ExpenseItem`입니다. [name]은 이름 없는 품목이면 `null`입니다. */
+    /** 명세의 `ExpenseItem`입니다. [name]은 이름 없는 품목, [originalName]은 원문 이름이 없는 품목이면 `null`입니다. */
     data class Item(
         val expenseItemId: String,
         val name: String?,
+        val originalName: String?,
         val amount: String,
         val discountAmount: String,
         val sortOrder: Int,

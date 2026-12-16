@@ -34,6 +34,7 @@ data class ExpenseDetailResult(
     data class Item(
         val expenseItemId: Long,
         val name: String?,
+        val originalName: String?,
         val amount: BigDecimal,
         val discountAmount: BigDecimal,
         val sortOrder: Int,

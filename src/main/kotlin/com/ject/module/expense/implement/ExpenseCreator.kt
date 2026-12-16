@@ -171,6 +171,7 @@ class ExpenseCreator(
                     ExpenseItem(
                         expenseId = expenseId,
                         name = input.name,
+                        originalName = input.originalName,
                         amount = item.amount,
                         discountAmount = item.discountAmount,
                         sortOrder = sortOrder,

@@ -31,5 +31,6 @@ data class CreateExpenseCommand(
         val amount: BigDecimal,
         val discountAmount: BigDecimal,
         val tripMemberIds: List<Long>,
+        val originalName: String? = null,
     )
 }

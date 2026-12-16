@@ -51,6 +51,7 @@ class ExpenseDetailReader(
                     ExpenseDetailResult.Item(
                         expenseItemId = itemId,
                         name = it.name,
+                        originalName = it.originalName,
                         amount = BigDecimal.valueOf(it.amount, fractionDigits),
                         discountAmount = BigDecimal.valueOf(it.discountAmount, fractionDigits),
                         sortOrder = it.sortOrder,

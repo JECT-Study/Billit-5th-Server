@@ -193,6 +193,8 @@ class ExpenseDraftControllerTest : IntegrationTestSupport() {
                         "음수인 부담자 ID" to valid + ("tripMemberIds" to listOf("-1")),
                         "품목 목록 안의 null" to valid + ("items" to listOf(null)),
                         "빈 품목명" to valid + ("items" to listOf(mapOf("name" to ""))),
+                        "공백만 입력한 품목 원문 이름" to valid + ("items" to listOf(mapOf("originalName" to "  "))),
+                        "101자 품목 원문 이름" to valid + ("items" to listOf(mapOf("originalName" to "a".repeat(101)))),
                         "형식이 다른 품목 금액" to valid + ("items" to listOf(mapOf("amount" to "30"))),
                         "품목 부담자 11명" to valid + ("items" to listOf(mapOf("tripMemberIds" to ids))),
                         "숫자가 아닌 품목 부담자 ID" to valid + ("items" to listOf(mapOf("tripMemberIds" to listOf("participant-a")))),
@@ -357,6 +359,35 @@ class ExpenseDraftControllerTest : IntegrationTestSupport() {
         }
 
         context("GET /api/v1/trips/{tripId}/expense-drafts/{expenseDraftId}") {
+            test("품목 원문 이름 없이 저장된 이전 지출 임시저장본은 품목의 originalName을 null로 받는다") {
+                // given
+                val trip = createTrip()
+                val accessToken = accessToken(trip.memberMemberId)
+                val expenseDraftId = createDraft(trip.tripId, trip.memberMemberId, """{"name": "식사"}""")
+                jdbc.update(
+                    """UPDATE expense_draft SET items = '[{"name": "파스타", "amount": "30.00", "discount_amount": null, "trip_member_ids": []}]'::jsonb WHERE id = ?""",
+                    expenseDraftId,
+                )
+
+                // when
+                val response = get("${draftsPath(trip.tripId)}/$expenseDraftId", accessToken)
+
+                // then
+                assertSoftly {
+                    response.statusCode() shouldBe 200
+                    (body(response)["data"] as Map<*, *>)["items"] shouldBe
+                        listOf(
+                            mapOf(
+                                "name" to "파스타",
+                                "originalName" to null,
+                                "amount" to "30.00",
+                                "discountAmount" to null,
+                                "tripMemberIds" to emptyList<Any>(),
+                            ),
+                        )
+                }
+            }
+
             test("다른 참여자의 지출 임시저장본이면 404, 지출 임시저장본 ID가 숫자가 아니면 400을 반환한다") {
                 // given
                 val trip = createTrip()
@@ -395,7 +426,7 @@ class ExpenseDraftControllerTest : IntegrationTestSupport() {
                       "exchangeRate": "1400.00",
                       "exchangeRateSource": "MANUAL",
                       "items": [
-                        {"name": "파스타", "amount": "30.00"},
+                        {"name": "파스타", "originalName": "Pasta", "amount": "30.00"},
                         {"amount": "58.00", "tripMemberIds": ["${trip.memberId}"]}
                       ]
                     }
@@ -430,12 +461,14 @@ class ExpenseDraftControllerTest : IntegrationTestSupport() {
                                 listOf(
                                     mapOf(
                                         "name" to "파스타",
+                                        "originalName" to "Pasta",
                                         "amount" to "30.00",
                                         "discountAmount" to null,
                                         "tripMemberIds" to emptyList<Any>(),
                                     ),
                                     mapOf(
                                         "name" to null,
+                                        "originalName" to null,
                                         "amount" to "58.00",
                                         "discountAmount" to null,
                                         "tripMemberIds" to listOf(trip.memberId.toString()),
