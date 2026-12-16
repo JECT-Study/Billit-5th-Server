@@ -7,6 +7,7 @@ import com.ject.module.expense.domain.ReceiptImageType
 import com.ject.module.expense.domain.ReceiptRecognitionResult
 import com.ject.module.expense.domain.SplitType
 import com.ject.module.expense.usecase.port.ReceiptRecognitionPort
+import com.ject.module.member.domain.MemberRepository
 import com.ject.module.trip.domain.TripMemberStatus
 import com.ject.module.trip.domain.TripRepository
 import com.ject.module.trip.domain.TripStatus
@@ -21,14 +22,16 @@ import java.math.BigDecimal
 @Service
 class RecognizeReceiptUseCase(
     private val tripRepository: TripRepository,
+    private val memberRepository: MemberRepository,
     private val receiptRecognitionPort: ReceiptRecognitionPort,
 ) {
     /**
      * 1. 이미지가 JPEG, PNG, HEIC, WEBP 중 요청한 형식이 아니거나 내용이 그 형식이 아니면 415 `EXPENSE_RECEIPT_UNSUPPORTED`입니다.
      * 2. 여행이 없거나 삭제됐으면 404, 요청한 회원이 참여 중(`MEMBER`)이 아니면 403, 확정 전 여행이면 409 `EXPENSE_TRIP_NOT_CONFIRMED`입니다.
-     * 3. 인식 실패는 [ReceiptRecognitionPort]를 따릅니다.
-     * 4. 0 미만이거나 정수부가 10자리를 넘거나 소수점 이하가 2자리를 넘는 금액은 읽지 못한 값(`null`)으로 바꿉니다.
-     * 5. 전체 1/N이면 품목을 비우고 전체 할인은 읽었어도 `null`입니다. 전체 1/N 지출은 할인을 받지 않고 할인을 모두 적용한 결제 총금액만 받기 때문입니다.
+     * 3. 회원이 영수증 인식을 위한 개인정보 국외 이전에 동의하지 않았거나 철회했으면 이미지를 외부 인식 서비스로 보내지 않고 403 `EXPENSE_RECEIPT_CONSENT_REQUIRED`입니다.
+     * 4. 인식 실패는 [ReceiptRecognitionPort]를 따릅니다.
+     * 5. 0 미만이거나 정수부가 10자리를 넘거나 소수점 이하가 2자리를 넘는 금액은 읽지 못한 값(`null`)으로 바꿉니다.
+     * 6. 전체 1/N이면 품목을 비우고 전체 할인은 읽었어도 `null`입니다. 전체 1/N 지출은 할인을 받지 않고 할인을 모두 적용한 결제 총금액만 받기 때문입니다.
      *
      * 결제 총금액은 영수증에서 읽은 값 그대로이며 할인으로 다시 계산하지 않습니다.
      */
@@ -46,6 +49,10 @@ class RecognizeReceiptUseCase(
         }
         if (tripStatus != TripStatus.CONFIRMED) {
             throw BusinessException(ExpenseErrorCode.TRIP_NOT_CONFIRMED)
+        }
+
+        if (!memberRepository.isOcrAgreed(memberId)) {
+            throw BusinessException(ExpenseErrorCode.RECEIPT_CONSENT_REQUIRED)
         }
 
         val recognized = receiptRecognitionPort.recognize(image, imageType.mediaType)

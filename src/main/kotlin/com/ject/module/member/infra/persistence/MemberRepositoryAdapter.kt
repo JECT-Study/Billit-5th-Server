@@ -106,6 +106,16 @@ class MemberRepositoryAdapter(
         return memberJpaRepository.findProfileImageKeys(memberIds, MemberStatus.ACTIVE)
     }
 
+    override fun isOcrAgreed(memberId: Long): Boolean =
+        memberJpaRepository.existsByIdAndStatusAndOcrAgreedAtIsNotNull(memberId, MemberStatus.ACTIVE)
+
+    override fun changeOcrAgreedAt(
+        memberId: Long,
+        ocrAgreedAt: Instant?,
+    ) {
+        memberJpaRepository.updateOcrAgreedAt(memberId, ocrAgreedAt, clock.instant())
+    }
+
     override fun findWithdrawnMembers(memberIds: Collection<Long>): List<WithdrawnMemberResult> {
         if (memberIds.isEmpty()) {
             return emptyList()

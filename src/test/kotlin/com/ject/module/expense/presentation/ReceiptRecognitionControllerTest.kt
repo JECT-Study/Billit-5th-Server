@@ -384,6 +384,22 @@ class ReceiptRecognitionControllerTest : IntegrationTestSupport() {
             }
         }
 
+        test("국외 이전에 동의하지 않았거나 철회한 회원은 403 EXPENSE_RECEIPT_CONSENT_REQUIRED를 받고 이미지를 인식 포트로 보내지 않는다") {
+            // given
+            val trip = createTrip()
+            jdbc.update("UPDATE member SET ocr_agreed_at = NULL WHERE id = ?", trip.memberMemberId)
+
+            // when
+            val response = recognize(trip.tripId, accessToken(trip.memberMemberId), JPEG, "image/jpeg", """{"splitType":"EQUAL"}""")
+
+            // then
+            assertSoftly {
+                response.statusCode() shouldBe 403
+                body(response) shouldBe errorBody("EXPENSE_RECEIPT_CONSENT_REQUIRED", "영수증 인식을 쓰려면 개인정보 국외 이전에 동의해주세요.")
+                verify(receiptRecognitionPort, never()).recognize(anyImage(), anyString())
+            }
+        }
+
         test("인식 포트가 영수증이 아니라고 하면 400 EXPENSE_NOT_RECEIPT, 인식할 수 없다고 하면 503 EXPENSE_RECOGNITION_UNAVAILABLE과 안내 문구를 받는다") {
             // given
             val trip = createTrip()
@@ -501,7 +517,8 @@ class ReceiptRecognitionControllerTest : IntegrationTestSupport() {
         val id =
             checkNotNull(
                 jdbc.queryForObject(
-                    "INSERT INTO member (social_provider, status, created_at, updated_at) VALUES ('GOOGLE', 'ACTIVE', now(), now()) RETURNING id",
+                    "INSERT INTO member (social_provider, status, ocr_agreed_at, created_at, updated_at) " +
+                        "VALUES ('GOOGLE', 'ACTIVE', now(), now(), now()) RETURNING id",
                     Long::class.java,
                 ),
             )

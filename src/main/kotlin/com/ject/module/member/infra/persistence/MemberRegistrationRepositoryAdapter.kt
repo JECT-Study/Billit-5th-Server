@@ -32,6 +32,14 @@ class MemberRegistrationRepositoryAdapter(
             .map { versions -> versions.maxWith(compareBy<Policy> { it.effectiveAt }.thenBy { checkNotNull(it.id) }) }
             .sortedBy { it.type }
 
+    override fun findLatestAgreements(
+        memberId: Long,
+        types: Collection<PolicyType>,
+    ): Map<PolicyType, Boolean> =
+        memberConsentJpaRepository
+            .findLatestAgreements(memberId, types.map { it.name })
+            .associate { PolicyType.valueOf(it.type) to it.agreed }
+
     override fun saveConsents(consents: List<MemberConsent>) {
         memberConsentJpaRepository.saveAll(consents)
     }
