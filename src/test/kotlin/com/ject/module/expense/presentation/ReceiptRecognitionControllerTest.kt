@@ -85,7 +85,7 @@ class ReceiptRecognitionControllerTest : IntegrationTestSupport() {
                     discountAmount = null,
                     items =
                         listOf(
-                            ReceiptRecognitionResult.Item("😀".repeat(55), "寿司", BigDecimal("10"), BigDecimal("1.5")),
+                            ReceiptRecognitionResult.Item("가" + "😀".repeat(30), "寿司", BigDecimal("10"), BigDecimal("1.5")),
                             ReceiptRecognitionResult.Item(null, null, BigDecimal("2.345"), BigDecimal("-1")),
                         ),
                 )
@@ -109,7 +109,7 @@ class ReceiptRecognitionControllerTest : IntegrationTestSupport() {
                                 "items" to
                                     listOf(
                                         mapOf(
-                                            "name" to "😀".repeat(50),
+                                            "name" to "가" + "😀".repeat(24),
                                             "originalName" to "寿司",
                                             "amount" to "10.00",
                                             "discountAmount" to "1.50",
