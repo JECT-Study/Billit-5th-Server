@@ -93,8 +93,9 @@ class UpdateExpenseDraftUseCaseTest : IntegrationTestSupport() {
                     mapOf(
                         "trip_member_ids" to "[${trip.memberId}, ${trip.adminId}]",
                         "items" to
-                            "[{\"name\": \"파스타\", \"amount\": \"30.00\", \"discount_amount\": null, \"trip_member_ids\": []}, " +
-                            "{\"name\": null, \"amount\": \"58.00\", \"discount_amount\": null, \"trip_member_ids\": [${trip.memberId}]}]",
+                            "[{\"name\": \"파스타\", \"amount\": \"30.00\", \"original_name\": null, " +
+                            "\"discount_amount\": null, \"trip_member_ids\": []}, " +
+                            "{\"name\": null, \"amount\": \"58.00\", \"original_name\": null, \"discount_amount\": null, \"trip_member_ids\": [${trip.memberId}]}]",
                     )
             }
         }

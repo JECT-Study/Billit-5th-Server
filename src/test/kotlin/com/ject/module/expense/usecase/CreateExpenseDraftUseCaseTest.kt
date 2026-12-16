@@ -171,9 +171,9 @@ class CreateExpenseDraftUseCaseTest : IntegrationTestSupport() {
                     items =
                         """
                         [
-                          {"name": "파스타", "amount": "30.00", "discount_amount": null,
+                          {"name": "파스타", "amount": "30.00", "original_name": null, "discount_amount": null,
                            "trip_member_ids": [${trip.memberId}, ${trip.adminId}]},
-                          {"name": null, "amount": "58.00", "discount_amount": "0.00", "trip_member_ids": []}
+                          {"name": null, "amount": "58.00", "original_name": null, "discount_amount": "0.00", "trip_member_ids": []}
                         ]
                         """,
                 ) shouldBe true

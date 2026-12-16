@@ -30,6 +30,7 @@ data class ExpenseDraftResponse(
     /** 명세의 `ExpenseDraftItem`입니다. */
     data class Item(
         val name: String?,
+        val originalName: String?,
         val amount: String?,
         val discountAmount: String?,
         val tripMemberIds: List<String>,

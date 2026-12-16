@@ -213,6 +213,7 @@ class ExpenseController(
                 items?.map { item ->
                     CreateExpenseCommand.Item(
                         name = item.name,
+                        originalName = item.originalName,
                         amount = BigDecimal(item.amount),
                         discountAmount = BigDecimal(item.discountAmount),
                         tripMemberIds = item.tripMemberIds.map { id(it) },
@@ -250,6 +251,7 @@ class ExpenseController(
                     ExpenseDetailResponse.Item(
                         expenseItemId = it.expenseItemId.toString(),
                         name = it.name,
+                        originalName = it.originalName,
                         amount = it.amount.setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                         discountAmount = it.discountAmount.setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                         sortOrder = it.sortOrder,

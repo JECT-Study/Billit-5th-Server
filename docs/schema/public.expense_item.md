@@ -12,6 +12,7 @@
 | sort_order      | integer                  |         | false    |                                                             |                                     |         |
 | created_at      | timestamp with time zone |         | false    |                                                             |                                     |         |
 | updated_at      | timestamp with time zone |         | false    |                                                             |                                     |         |
+| original_name   | varchar(100)             |         | true     |                                                             |                                     |         |
 
 ## Viewpoints
 
@@ -49,6 +50,7 @@ erDiagram
   integer sort_order ""
   timestamp_with_time_zone created_at ""
   timestamp_with_time_zone updated_at ""
+  varchar_100_ original_name ""
 }
 "public.expense_item_member" {
   bigint id ""

@@ -119,6 +119,7 @@ erDiagram
   integer sort_order ""
   timestamp_with_time_zone created_at ""
   timestamp_with_time_zone updated_at ""
+  varchar_100_ original_name ""
 }
 "public.expense_item_member" {
   bigint id ""

@@ -232,6 +232,7 @@ paths:
                   exchangeRateBaseDate: '2026-11-05'
                   items:
                   - name: 피자
+                    originalName: Pizza
                     amount: '10.00'
                     discountAmount: '1.00'
                     tripMemberIds:
@@ -319,6 +320,7 @@ paths:
                       items:
                       - expenseItemId: '701'
                         name: 피자
+                        originalName: Pizza
                         amount: '10.00'
                         discountAmount: '1.00'
                         sortOrder: 0
@@ -327,6 +329,7 @@ paths:
                         - '202'
                       - expenseItemId: '702'
                         name: null
+                        originalName: null
                         amount: '2.34'
                         discountAmount: '0.00'
                         sortOrder: 1
@@ -611,6 +614,7 @@ paths:
                   exchangeRateBaseDate: '2026-11-05'
                   items:
                   - name: 피자
+                    originalName: Pizza
                     amount: '10.00'
                     discountAmount: '1.00'
                     tripMemberIds:
@@ -692,6 +696,7 @@ paths:
                       items:
                       - expenseItemId: '711'
                         name: 피자
+                        originalName: Pizza
                         amount: '10.00'
                         discountAmount: '1.00'
                         sortOrder: 0
@@ -700,6 +705,7 @@ paths:
                         - '202'
                       - expenseItemId: '712'
                         name: null
+                        originalName: null
                         amount: '2.34'
                         discountAmount: '0.00'
                         sortOrder: 1
@@ -1925,6 +1931,7 @@ paths:
                   exchangeRateSource: MANUAL
                   items:
                   - name: 파스타
+                    originalName: Pasta
                     amount: '30.00'
                   - amount: '58.00'
                     tripMemberIds:
@@ -1964,10 +1971,12 @@ paths:
                       tripMemberIds: []
                       items:
                       - name: 파스타
+                        originalName: Pasta
                         amount: '30.00'
                         discountAmount: null
                         tripMemberIds: []
                       - name: null
+                        originalName: null
                         amount: '58.00'
                         discountAmount: null
                         tripMemberIds:
@@ -2424,6 +2433,13 @@ components:
           pattern: '\S'
           description: 품목명입니다. 공백이 아닌 문자를 하나 이상 포함해야 합니다. 생략하거나 null이면 이름 없는 품목입니다.
           example: 피자
+        originalName:
+          type: string
+          nullable: true
+          maxLength: 100
+          pattern: '\S'
+          description: 영수증에 적힌 품목의 원문 이름입니다. 공백이 아닌 문자를 하나 이상 포함해야 합니다. 생략하거나 null이면 원문 이름이 없는 품목입니다.
+          example: Pizza
         amount:
           allOf:
           - "$ref": "./expense.yml#/components/schemas/ExpenseAmount"
@@ -2582,6 +2598,7 @@ components:
       required:
       - expenseItemId
       - name
+      - originalName
       - amount
       - discountAmount
       - sortOrder
@@ -2597,6 +2614,11 @@ components:
           nullable: true
           description: 품목명입니다. 이름 없는 품목이면 null입니다.
           example: 피자
+        originalName:
+          type: string
+          nullable: true
+          description: 영수증에 적힌 품목의 원문 이름입니다. 원문 이름이 없는 품목이면 null입니다.
+          example: Pizza
         amount:
           allOf:
           - "$ref": "../common/components.yml#/schemas/DecimalString"
@@ -2874,6 +2896,13 @@ components:
           pattern: '\S'
           description: 품목명입니다. 공백이 아닌 문자를 하나 이상 포함해야 하며 50자를 넘을 수 없습니다.
           example: 파스타
+        originalName:
+          type: string
+          nullable: true
+          maxLength: 100
+          pattern: '\S'
+          description: 영수증에 적힌 품목의 원문 이름입니다. 공백이 아닌 문자를 하나 이상 포함해야 하며 100자를 넘을 수 없습니다.
+          example: Pasta
         amount:
           type: string
           nullable: true
@@ -3072,6 +3101,7 @@ components:
       type: object
       required:
       - name
+      - originalName
       - amount
       - discountAmount
       - tripMemberIds
@@ -3082,6 +3112,11 @@ components:
           nullable: true
           description: 품목명입니다. 입력하지 않았으면 null입니다.
           example: 파스타
+        originalName:
+          type: string
+          nullable: true
+          description: 영수증에 적힌 품목의 원문 이름입니다. 입력하지 않았으면 null입니다.
+          example: Pasta
         amount:
           type: string
           nullable: true

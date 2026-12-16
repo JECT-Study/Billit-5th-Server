@@ -14,7 +14,7 @@
 | ------------------------------------------------------------- | ------- | ------- | ---------- |
 | [public.expense](public.expense.md)                           | 25      |         | BASE TABLE |
 | [public.expense_share_amount](public.expense_share_amount.md) | 8       |         | BASE TABLE |
-| [public.expense_item](public.expense_item.md)                 | 8       |         | BASE TABLE |
+| [public.expense_item](public.expense_item.md)                 | 9       |         | BASE TABLE |
 | [public.expense_item_member](public.expense_item_member.md)   | 6       |         | BASE TABLE |
 | [public.expense_draft](public.expense_draft.md)               | 20      |         | BASE TABLE |
 
@@ -127,6 +127,7 @@ erDiagram
   integer sort_order ""
   timestamp_with_time_zone created_at ""
   timestamp_with_time_zone updated_at ""
+  varchar_100_ original_name ""
 }
 "public.expense_item_member" {
   bigint id ""

@@ -15,6 +15,8 @@ class ExpenseItem(
     val expenseId: Long,
     @field:Column(name = "name", nullable = true)
     val name: String?,
+    @field:Column(name = "original_name", nullable = true)
+    val originalName: String?,
     @field:Column(name = "amount", nullable = false)
     val amount: Long,
     @field:Column(name = "discount_amount", nullable = false)

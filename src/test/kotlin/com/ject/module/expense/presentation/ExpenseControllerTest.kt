@@ -188,7 +188,7 @@ class ExpenseControllerTest : IntegrationTestSupport() {
                       "exchangeRateProvider": "ECB",
                       "exchangeRateBaseDate": "2026-11-05",
                       "items": [
-                        { "name": "피자", "amount": "10.00", "discountAmount": "1.00", "tripMemberIds": ["${trip.guestId}", "${trip.adminId}"] },
+                        { "name": "피자", "originalName": "Pizza", "amount": "10.00", "discountAmount": "1.00", "tripMemberIds": ["${trip.guestId}", "${trip.adminId}"] },
                         { "amount": "2.34", "discountAmount": "0.00", "tripMemberIds": ["${trip.adminId}"] }
                       ]
                     }
@@ -220,6 +220,7 @@ class ExpenseControllerTest : IntegrationTestSupport() {
                             mapOf(
                                 "expenseItemId" to itemIds[0].toString(),
                                 "name" to "피자",
+                                "originalName" to "Pizza",
                                 "amount" to "10.00",
                                 "discountAmount" to "1.00",
                                 "sortOrder" to 0,
@@ -228,6 +229,7 @@ class ExpenseControllerTest : IntegrationTestSupport() {
                             mapOf(
                                 "expenseItemId" to itemIds[1].toString(),
                                 "name" to null,
+                                "originalName" to null,
                                 "amount" to "2.34",
                                 "discountAmount" to "0.00",
                                 "sortOrder" to 1,
@@ -400,6 +402,8 @@ class ExpenseControllerTest : IntegrationTestSupport() {
                         "품목 금액 형식 위반" to validByItem + ("items" to listOf(item + ("amount" to "12000"))),
                         "품목 할인액 누락" to validByItem + ("items" to listOf(item - "discountAmount")),
                         "빈 품목명" to validByItem + ("items" to listOf(item + ("name" to ""))),
+                        "공백만 입력한 품목 원문 이름" to validByItem + ("items" to listOf(item + ("originalName" to "  "))),
+                        "101자 품목 원문 이름" to validByItem + ("items" to listOf(item + ("originalName" to "a".repeat(101)))),
                         "명세에 없는 필드" to valid + ("memo" to "메모"),
                     )
 
@@ -778,7 +782,7 @@ class ExpenseControllerTest : IntegrationTestSupport() {
                       "exchangeRateProvider": "ECB",
                       "exchangeRateBaseDate": "2026-11-05",
                       "items": [
-                        { "name": "피자", "amount": "10.00", "discountAmount": "1.00", "tripMemberIds": ["${trip.guestId}", "${trip.adminId}"] },
+                        { "name": "피자", "originalName": "Pizza", "amount": "10.00", "discountAmount": "1.00", "tripMemberIds": ["${trip.guestId}", "${trip.adminId}"] },
                         { "amount": "2.34", "discountAmount": "0.00", "tripMemberIds": ["${trip.adminId}"] }
                       ]
                     }
@@ -819,6 +823,7 @@ class ExpenseControllerTest : IntegrationTestSupport() {
                                     mapOf(
                                         "expenseItemId" to itemIds[0].toString(),
                                         "name" to "피자",
+                                        "originalName" to "Pizza",
                                         "amount" to "10.00",
                                         "discountAmount" to "1.00",
                                         "sortOrder" to 0,
@@ -827,6 +832,7 @@ class ExpenseControllerTest : IntegrationTestSupport() {
                                     mapOf(
                                         "expenseItemId" to itemIds[1].toString(),
                                         "name" to null,
+                                        "originalName" to null,
                                         "amount" to "2.34",
                                         "discountAmount" to "0.00",
                                         "sortOrder" to 1,

@@ -55,6 +55,9 @@ data class SaveExpenseDraftRequest(
         @field:Pattern(regexp = NOT_BLANK_PATTERN)
         @field:Size(max = ITEM_NAME_MAX_LENGTH)
         val name: String? = null,
+        @field:Pattern(regexp = NOT_BLANK_PATTERN)
+        @field:Size(max = ITEM_ORIGINAL_NAME_MAX_LENGTH)
+        val originalName: String? = null,
         @field:Pattern(regexp = AMOUNT_PATTERN)
         val amount: String? = null,
         @field:Pattern(regexp = AMOUNT_PATTERN)
@@ -76,6 +79,9 @@ data class SaveExpenseDraftRequest(
 
         /** 지출 품목 이름의 최대 길이입니다. */
         private const val ITEM_NAME_MAX_LENGTH = 50
+
+        /** 지출 품목 원문 이름의 최대 길이입니다. */
+        private const val ITEM_ORIGINAL_NAME_MAX_LENGTH = 100
 
         /** `expense_draft.exchange_rate_provider`의 최대 길이입니다. */
         private const val EXCHANGE_RATE_PROVIDER_MAX_LENGTH = 50
