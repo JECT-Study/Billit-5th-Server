@@ -7,7 +7,7 @@
 | id                   | bigint                   |         | false    |                                             |         |
 | member_id            | bigint                   |         | false    | [public.member](public.member.md)           |         |
 | type                 | notification_type        |         | false    |                                             |         |
-| trip_id              | bigint                   |         | false    | [public.trip](public.trip.md)               |         |
+| trip_id              | bigint                   |         | true     | [public.trip](public.trip.md)               |         |
 | actor_trip_member_id | bigint                   |         | true     | [public.trip_member](public.trip_member.md) |         |
 | settlement_id        | bigint                   |         | true     | [public.settlement](public.settlement.md)   |         |
 | expense_id           | bigint                   |         | true     | [public.expense](public.expense.md)         |         |
@@ -26,7 +26,8 @@
 | ------------------------------------ | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | ck_notification_actor_trip_member_id | CHECK       | CHECK (((type = ANY (ARRAY['TRANSFER_RECEIVED'::notification_type, 'EXPENSE_CREATED'::notification_type])) = (actor_trip_member_id IS NOT NULL))) |
 | ck_notification_expense_id           | CHECK       | CHECK (((type = 'EXPENSE_CREATED'::notification_type) = (expense_id IS NOT NULL)))                                                                |
-| ck_notification_settlement_id        | CHECK       | CHECK (((type = 'EXPENSE_CREATED'::notification_type) = (settlement_id IS NULL)))                                                                 |
+| ck_notification_settlement_id        | CHECK       | CHECK (((type = ANY (ARRAY['EXPENSE_CREATED'::notification_type, 'MARKETING_AGREED'::notification_type])) = (settlement_id IS NULL)))             |
+| ck_notification_trip_id              | CHECK       | CHECK (((type = 'MARKETING_AGREED'::notification_type) = (trip_id IS NULL)))                                                                      |
 | fk_notification_member_id            | FOREIGN KEY | FOREIGN KEY (member_id) REFERENCES member(id)                                                                                                     |
 | fk_notification_trip_id              | FOREIGN KEY | FOREIGN KEY (trip_id) REFERENCES trip(id)                                                                                                         |
 | fk_notification_actor_trip_member_id | FOREIGN KEY | FOREIGN KEY (actor_trip_member_id) REFERENCES trip_member(id)                                                                                     |
@@ -49,7 +50,7 @@
 erDiagram
 
 "public.notification" }o--|| "public.member" : "FOREIGN KEY (member_id) REFERENCES member(id)"
-"public.notification" }o--|| "public.trip" : "FOREIGN KEY (trip_id) REFERENCES trip(id)"
+"public.notification" }o--o| "public.trip" : "FOREIGN KEY (trip_id) REFERENCES trip(id)"
 "public.notification" }o--o| "public.trip_member" : "FOREIGN KEY (actor_trip_member_id) REFERENCES trip_member(id)"
 "public.notification" }o--o| "public.settlement" : "FOREIGN KEY (settlement_id) REFERENCES settlement(id)"
 "public.notification" }o--o| "public.expense" : "FOREIGN KEY (expense_id) REFERENCES expense(id)"

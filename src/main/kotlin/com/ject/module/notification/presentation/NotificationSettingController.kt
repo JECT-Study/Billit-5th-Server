@@ -5,6 +5,7 @@ import com.ject.module.notification.presentation.request.UpdateNotificationSetti
 import com.ject.module.notification.presentation.response.NotificationSettingsResponse
 import com.ject.module.notification.usecase.GetNotificationSettingsUseCase
 import com.ject.module.notification.usecase.UpdateNotificationSettingsUseCase
+import jakarta.validation.Valid
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.security.oauth2.jwt.Jwt
 import org.springframework.web.bind.annotation.GetMapping
@@ -32,7 +33,7 @@ class NotificationSettingController(
     @PatchMapping
     fun updateNotificationSettings(
         @AuthenticationPrincipal accessToken: Jwt,
-        @RequestBody request: UpdateNotificationSettingsRequest,
+        @Valid @RequestBody request: UpdateNotificationSettingsRequest,
     ): ApiResponse<NotificationSettingsResponse> {
         val settings =
             updateNotificationSettingsUseCase.update(
@@ -40,6 +41,9 @@ class NotificationSettingController(
                 settlementPushEnabled = request.isSettlementPushEnabled,
                 receivedPushEnabled = request.isReceivedPushEnabled,
                 expensePushEnabled = request.isExpensePushEnabled,
+                marketingPushEnabled = request.isMarketingPushEnabled,
+                platform = request.platform,
+                appVersion = request.appVersion,
             )
 
         return ApiResponse(NotificationSettingsResponse.from(settings))

@@ -20,6 +20,7 @@ import java.util.concurrent.Executor
 
 /**
  * 정산 확정, 정산 취소, 수령 확인과 지출 저장이 커밋된 뒤 받는 회원의 알림함에 알림을 저장하고 푸시를 보냅니다.
+ * 회원이 마케팅 알림을 켠 뒤에는 여행과 관계없이 그 회원에게만 수신 동의 알림을 저장하고 푸시를 보냅니다([marketingAgreed]).
  *
  * 받는 회원은 알림을 저장하는 시점에 그 여행에 참여 중(`MEMBER`)인 로그인 참여자입니다. 원인 처리가 커밋된 뒤 여행을 나갔거나 탈퇴한 회원은 받지 않습니다.
  * 저장하는 시점에 여행이 삭제됐으면 아무에게도 저장하지 않습니다. 삭제된 여행에서도 수령 확인은 할 수 있으므로 수령 확인 알림도 여기서 거릅니다.
@@ -88,6 +89,38 @@ class CreateNotificationsUseCase(
         }
     }
 
+    /**
+     * 마케팅 알림을 켠 회원 [memberId] 본인에게 수신 동의 알림을 저장합니다. 여행이 없으므로 여행 참여 여부를 보지 않습니다.
+     *
+     * 회원이 그 사이 탈퇴했으면 저장하지 않습니다. 그 사이 마케팅 알림을 껐더라도 알림함에는 저장하고, 푸시는 [NotificationPushSender]가 보내지 않습니다.
+     */
+    fun marketingAgreed(memberId: Long) {
+        val created =
+            transactionTemplate.execute {
+                if (!memberRepository.lockIfNotWithdrawn(memberId)) {
+                    return@execute null
+                }
+                val notifications =
+                    listOf(
+                        Notification(
+                            memberId = memberId,
+                            type = NotificationType.MARKETING_AGREED,
+                            tripId = null,
+                            actorTripMemberId = null,
+                            settlementId = null,
+                            expenseId = null,
+                            createdAt = clock.instant(),
+                        ),
+                    )
+                notificationRepository.saveAll(notifications)
+                CreatedNotifications(
+                    notifications,
+                    NotificationMessage.of(NotificationType.MARKETING_AGREED, tripName = null, actorName = null),
+                )
+            } ?: return
+        push(NotificationType.MARKETING_AGREED, created)
+    }
+
     private fun create(
         type: NotificationType,
         tripId: Long,
@@ -100,6 +133,13 @@ class CreateNotificationsUseCase(
             transactionTemplate.execute {
                 save(type, tripId, actorTripMemberId, settlementId, expenseId, isCandidate)
             } ?: return
+        push(type, created)
+    }
+
+    private fun push(
+        type: NotificationType,
+        created: CreatedNotifications,
+    ) {
         pushExecutor.execute {
             runCatching { notificationPushSender.send(created.notifications, created.message) }.onFailure {
                 log.error(it) { "event=push_send_failed type=$type notificationIds=${created.notifications.map { n -> n.id }}" }

@@ -13,4 +13,7 @@ enum class NotificationType {
 
     /** 새 지출을 저장했습니다. */
     EXPENSE_CREATED,
+
+    /** 회원이 마케팅 알림을 켜서 광고성 정보 수신에 동의했습니다. 여행과 관계없이 그 회원에게만 보냅니다. */
+    MARKETING_AGREED,
 }

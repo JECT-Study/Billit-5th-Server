@@ -7,7 +7,7 @@ data class NotificationSummaryResponse(
     val notificationId: String,
     val type: NotificationType,
     val message: String,
-    val tripId: String,
+    val tripId: String?,
     val settlementId: String?,
     val expenseId: String?,
     val isTripAvailable: Boolean,

@@ -63,7 +63,7 @@ erDiagram
 "public.settlement_expense" }o--|| "public.trip" : "FOREIGN KEY (trip_id) REFERENCES trip(id)"
 "public.transfer" }o--|| "public.trip" : "FOREIGN KEY (trip_id) REFERENCES trip(id)"
 "public.expense_draft" }o--|| "public.trip" : "FOREIGN KEY (trip_id) REFERENCES trip(id)"
-"public.notification" }o--|| "public.trip" : "FOREIGN KEY (trip_id) REFERENCES trip(id)"
+"public.notification" }o--o| "public.trip" : "FOREIGN KEY (trip_id) REFERENCES trip(id)"
 
 "public.trip" {
   bigint id ""

@@ -26,7 +26,7 @@ class ListNotificationsUseCase(
      *    삭제 배치가 아직 지우지 않은 알림도 기간이 지났으면 뺍니다.
      * 2. 문구는 조회할 때의 여행 이름과 여행방 닉네임으로 만듭니다. 나간 여행과 삭제된 여행의 알림도 보여 줍니다.
      * 3. 문구의 `○○`이 탈퇴 회원이면 [WithdrawnParticipantNamePolicy]에 따라 여행의 탈퇴 회원 전체를 세어 '탈퇴한 사용자 N'으로 부릅니다.
-     * 4. 여행이 삭제됐거나 요청한 회원이 그 여행에 참여 중(`MEMBER`)이 아니면 여행을 열 수 없다고 표시합니다.
+     * 4. 여행이 삭제됐거나 요청한 회원이 그 여행에 참여 중(`MEMBER`)이 아니면 여행을 열 수 없다고 표시합니다. 여행이 없는 마케팅 수신 동의 알림도 열 수 없다고 표시합니다.
      *
      * 전체 건수와 페이지 항목이 같은 시점의 데이터를 보도록 `REPEATABLE READ` 읽기 전용 트랜잭션 하나로 조회합니다.
      * 여행의 참여자는 페이지에 나온 여행마다 한 번씩 읽습니다.
@@ -48,7 +48,7 @@ class ListNotificationsUseCase(
                 notificationRepository.findReceived(memberId, since, offset.toInt(), size)
             }
 
-        val tripIds = notifications.map { it.tripId }.distinct()
+        val tripIds = notifications.mapNotNull { it.tripId }.distinct()
         val trips = tripRepository.findTripNames(tripIds).associateBy { it.tripId }
         val participants =
             tripIds.associateWith {
@@ -61,18 +61,21 @@ class ListNotificationsUseCase(
         return NotificationListResult(
             items =
                 notifications.map { notification ->
-                    val trip = trips.getValue(notification.tripId)
-                    val tripParticipants = participants.getValue(notification.tripId)
-                    val me = tripParticipants.values.firstOrNull { it.memberId == memberId }
+                    val trip = notification.tripId?.let { trips.getValue(it) }
+                    val me =
+                        notification.tripId
+                            ?.let { participants.getValue(it) }
+                            ?.values
+                            ?.firstOrNull { it.memberId == memberId }
                     val actorName = notification.actorTripMemberId?.let { names.getValue(it) }
                     NotificationListResult.Item(
                         notificationId = checkNotNull(notification.id),
                         type = notification.type,
-                        message = NotificationMessage.of(notification.type, trip.name, actorName),
+                        message = NotificationMessage.of(notification.type, trip?.name, actorName),
                         tripId = notification.tripId,
                         settlementId = notification.settlementId,
                         expenseId = notification.expenseId,
-                        isTripAvailable = !trip.isDeleted && me?.status == TripMemberStatus.MEMBER,
+                        isTripAvailable = trip != null && !trip.isDeleted && me?.status == TripMemberStatus.MEMBER,
                         isRead = notification.readAt != null,
                         createdAt = notification.createdAt,
                     )

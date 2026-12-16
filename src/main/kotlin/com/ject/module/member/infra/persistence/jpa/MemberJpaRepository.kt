@@ -108,6 +108,39 @@ interface MemberJpaRepository : JpaRepository<Member, Long> {
         @Param("updatedAt") updatedAt: Instant,
     ): Int
 
+    fun existsByIdAndStatusAndMarketingPushAgreedAtIsNotNull(
+        id: Long,
+        status: MemberStatus,
+    ): Boolean
+
+    @Modifying
+    @Query(
+        """
+        UPDATE Member m
+        SET m.marketingPushAgreedAt = :agreedAt, m.updatedAt = :agreedAt
+        WHERE m.id = :id AND m.status = :status AND m.marketingPushAgreedAt IS NULL
+        """,
+    )
+    fun enableMarketingPush(
+        @Param("id") id: Long,
+        @Param("status") status: MemberStatus,
+        @Param("agreedAt") agreedAt: Instant,
+    ): Int
+
+    @Modifying
+    @Query(
+        """
+        UPDATE Member m
+        SET m.marketingPushAgreedAt = NULL, m.updatedAt = :updatedAt
+        WHERE m.id = :id AND m.status = :status AND m.marketingPushAgreedAt IS NOT NULL
+        """,
+    )
+    fun disableMarketingPush(
+        @Param("id") id: Long,
+        @Param("status") status: MemberStatus,
+        @Param("updatedAt") updatedAt: Instant,
+    ): Int
+
     @Modifying
     @Query("UPDATE Member m SET m.profileImageKey = :profileImageKey, m.updatedAt = :updatedAt WHERE m.id = :id")
     fun updateProfileImageKey(

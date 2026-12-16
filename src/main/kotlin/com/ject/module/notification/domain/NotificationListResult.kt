@@ -12,7 +12,7 @@ data class NotificationListResult(
         val notificationId: Long,
         val type: NotificationType,
         val message: String,
-        val tripId: Long,
+        val tripId: Long?,
         val settlementId: Long?,
         val expenseId: Long?,
         val isTripAvailable: Boolean,

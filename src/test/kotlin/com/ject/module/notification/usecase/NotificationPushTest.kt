@@ -18,6 +18,7 @@ import com.ject.module.trip.domain.TripRepository
 import com.ject.support.IntegrationTestSupport
 import com.nimbusds.jwt.SignedJWT
 import io.kotest.assertions.assertSoftly
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.transaction.support.TransactionTemplate
@@ -140,6 +141,37 @@ class NotificationPushTest : IntegrationTestSupport() {
                 }
             }
 
+            test("마케팅 수신 동의 알림은 여행 없이 저장하고, 마케팅 알림이 켜져 있는 회원의 기기로만 여행 정보 없는 푸시를 보낸다") {
+                // given
+                val enabled = createMember()
+                val disabled = createMember()
+                jdbc.update("UPDATE member SET marketing_push_agreed_at = now() WHERE id = ?", enabled)
+                register(enabled, "ExponentPushToken[enabled-phone]")
+                register(disabled, "ExponentPushToken[disabled-phone]")
+
+                // when
+                createNotificationsUseCase().marketingAgreed(enabled)
+                createNotificationsUseCase().marketingAgreed(disabled)
+
+                // then
+                val notificationId =
+                    jdbc.queryForObject("SELECT id FROM notification WHERE member_id = ?", Long::class.java, enabled)
+                assertSoftly {
+                    pushSendPort.sent shouldBe
+                        listOf(
+                            PushMessage(
+                                pushToken = "ExponentPushToken[enabled-phone]",
+                                body = "광고성 정보 수신 동의가 처리됐어요.",
+                                data = mapOf("notificationId" to notificationId.toString(), "type" to "MARKETING_AGREED"),
+                            ),
+                        )
+                    jdbc.queryForList(
+                        "SELECT member_id FROM notification WHERE type = 'MARKETING_AGREED' AND trip_id IS NULL AND settlement_id IS NULL",
+                        Long::class.java,
+                    ) shouldContainExactlyInAnyOrder listOf(enabled, disabled)
+                }
+            }
+
             test("티켓이 DeviceNotRegistered이면 영수증을 기다리지 않고 그 토큰을 지우며 티켓을 저장하지 않는다") {
                 // given
                 val tripId = createTrip()
@@ -231,6 +263,7 @@ class NotificationPushTest : IntegrationTestSupport() {
         val sender =
             NotificationPushSender(
                 notificationSettingRepository,
+                memberRepository,
                 pushDeviceRepository,
                 authSessionRepository,
                 pushTicketRepository,
