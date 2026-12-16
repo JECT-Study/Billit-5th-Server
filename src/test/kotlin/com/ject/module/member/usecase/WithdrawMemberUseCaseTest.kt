@@ -430,6 +430,37 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
             }
         }
 
+        test("관리자가 탈퇴하면 그 여행의 완료 정산에서 비로그인 참여자의 기록도 지우고 정산중 정산의 기록은 남긴다") {
+            // given
+            val adminMemberId = createMember("GOOGLE")
+            val tripId = createTrip()
+            val admin = addTripMember(tripId, adminMemberId, "민지", "ADMIN", "MEMBER")
+            val member = addTripMember(tripId, createMember("GOOGLE"), "하준", "MEMBER", "MEMBER")
+            val guest = addGuest(tripId, "서연")
+
+            val completed = createSettlement(tripId, "COMPLETED", admin)
+            val guestExpense = includeExpense(tripId, completed, payer = guest, shares = listOf(guest, member))
+            val memberExpense = includeExpense(tripId, completed, payer = member, shares = listOf(guest, member))
+            insertTransfer(tripId, completed, sender = guest, receiver = member)
+
+            val inProgress = createSettlement(tripId, "IN_PROGRESS", admin)
+            val inProgressExpense = includeExpense(tripId, inProgress, payer = guest, shares = listOf(guest, member))
+            val inProgressTransfer = insertTransfer(tripId, inProgress, sender = member, receiver = guest)
+
+            // when
+            withdrawMemberUseCase.withdraw(adminMemberId, emptySet(), null)
+
+            // then
+            assertSoftly {
+                findShares(tripId) shouldContainExactlyInAnyOrder
+                    listOf(memberExpense to member, inProgressExpense to guest, inProgressExpense to member)
+                findSnapshotExpenseIds(tripId) shouldNotContain guestExpense
+                findTransferIds(tripId) shouldContainExactlyInAnyOrder listOf(inProgressTransfer)
+                findRecordsDeletedAt(completed) shouldNotBe null
+                findRecordsDeletedAt(inProgress) shouldBe null
+            }
+        }
+
         test("관리자가 탈퇴하면 그 관리자의 여행에 다른 참여자가 저장한 지출 임시저장본도 지운다") {
             // given
             val adminMemberId = createMember("GOOGLE")

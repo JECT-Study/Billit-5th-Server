@@ -156,7 +156,7 @@ interface ExpenseRepository {
      */
     fun deleteItemsAndShareAmounts(expenseId: Long)
 
-    /** 결제자가 탈퇴했고 회원의 탈퇴 시각이 [cutoff] 이하인 지출을 삭제 여부와 관계없이 지출 ID 오름차순으로 조회합니다. 정산 준비(`DRAFT`)가 점유한 지출은 뺍니다. 행을 잠그지 않습니다. */
+    /** 결제자가 탈퇴했고 탈퇴 시각(비로그인 참여자는 참여 정보의 수정 시각)이 [cutoff] 이하인 지출을 삭제 여부와 관계없이 지출 ID 오름차순으로 조회합니다. 정산 준비(`DRAFT`)가 점유한 지출은 뺍니다. 행을 잠그지 않습니다. */
     fun findExpiredWithdrawnPayerExpenses(cutoff: Instant): List<Expense>
 
     /** 결제자가 탈퇴했고 점유한 정산이 완료(`COMPLETED`)됐으며 품목이 남은 지출의 ID를 오름차순으로 조회합니다. 행을 잠그지 않습니다. */

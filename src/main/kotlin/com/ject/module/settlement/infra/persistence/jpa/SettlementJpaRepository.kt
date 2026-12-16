@@ -210,11 +210,18 @@ interface SettlementJpaRepository : JpaRepository<Settlement, Long> {
 
     @Query(
         """
-        SELECT new com.ject.module.settlement.domain.WithdrawnSettlementRecordResult(s.id, tm.id, m.withdrawnAt)
-        FROM Settlement s, TripMember tm, Member m
+        SELECT new com.ject.module.settlement.domain.WithdrawnSettlementRecordResult(
+            s.id, tm.id, CASE WHEN tm.memberId IS NULL THEN tm.updatedAt ELSE m.withdrawnAt END
+        )
+        FROM Settlement s
+        JOIN TripMember tm ON tm.tripId = s.tripId
+        LEFT JOIN Member m ON m.id = tm.memberId
         WHERE s.deletedAt IS NULL
-          AND tm.tripId = s.tripId AND tm.status = :withdrawnStatus AND m.id = tm.memberId
-          AND (s.status IN :closedStatuses OR (s.status = :inProgressStatus AND m.withdrawnAt <= :cutoff))
+          AND tm.status = :withdrawnStatus
+          AND (
+              s.status IN :closedStatuses
+              OR (s.status = :inProgressStatus AND CASE WHEN tm.memberId IS NULL THEN tm.updatedAt ELSE m.withdrawnAt END <= :cutoff)
+          )
           AND (
               EXISTS (
                   SELECT se.id FROM SettlementExpense se

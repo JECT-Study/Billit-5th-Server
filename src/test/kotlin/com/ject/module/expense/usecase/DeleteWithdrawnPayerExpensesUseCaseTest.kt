@@ -93,6 +93,27 @@ class DeleteWithdrawnPayerExpensesUseCaseTest : IntegrationTestSupport() {
             }
         }
 
+        test("관리자 탈퇴로 탈퇴한 비로그인 결제자는 참여 정보의 수정 시각을 탈퇴 시각으로 보고 90일이 지난 지출만 지운다") {
+            // given
+            val tripId = createTrip()
+            val admin = addTripMember(tripId, createMember(withdrawnAt = null), "MEMBER")
+            val oldGuest = addWithdrawnGuest(tripId, withdrawnAt = NOW.minusSeconds(90 * DAY))
+            val recentGuest = addWithdrawnGuest(tripId, withdrawnAt = NOW.minusSeconds(89 * DAY))
+            val oldExpense = insertExpense(tripId, payer = oldGuest, shares = listOf(oldGuest, admin))
+            val recentExpense = insertExpense(tripId, payer = recentGuest, shares = listOf(recentGuest, admin))
+
+            // when
+            deleteWithdrawnPayerExpensesUseCase.delete()
+
+            // then
+            assertSoftly {
+                findExpenseIds(tripId) shouldContainExactlyInAnyOrder listOf(recentExpense)
+                countChildren(oldExpense) shouldBe 0
+                countChildren(recentExpense) shouldBe 5
+                findRecordsDeletedAt(tripId) shouldBe NOW
+            }
+        }
+
         test("완료된 정산이 점유한 탈퇴 결제자의 지출은 품목만 지우고 다른 지출과 정산중 지출은 그대로 둔다") {
             // given
             val tripId = createTrip()
@@ -170,6 +191,21 @@ class DeleteWithdrawnPayerExpensesUseCaseTest : IntegrationTestSupport() {
                 memberId,
                 if (status == "WITHDRAWN") null else "참여자$memberId".take(10),
                 status,
+            ),
+        )
+
+    /** 관리자 탈퇴로 탈퇴한 비로그인 참여자를 넣습니다. 탈퇴 시각은 참여 정보의 수정 시각에 남습니다. */
+    private fun addWithdrawnGuest(
+        tripId: Long,
+        withdrawnAt: Instant,
+    ): Long =
+        checkNotNull(
+            jdbc.queryForObject(
+                "INSERT INTO trip_member (trip_id, member_id, trip_nickname, role, status, created_at, updated_at) " +
+                    "VALUES (?, NULL, NULL, 'MEMBER'::trip_member_role, 'WITHDRAWN'::trip_member_status, now(), ?) RETURNING id",
+                Long::class.java,
+                tripId,
+                Timestamp.from(withdrawnAt),
             ),
         )
 

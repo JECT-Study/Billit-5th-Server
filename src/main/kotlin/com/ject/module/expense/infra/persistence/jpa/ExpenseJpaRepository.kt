@@ -206,11 +206,17 @@ interface ExpenseJpaRepository : JpaRepository<Expense, Long> {
         @Param("tripId") tripId: Long,
     ): Int
 
-    /** 정산 준비(`DRAFT`)가 점유한 지출은 준비가 계산에 쓰므로 빼고, 준비가 끝난 뒤 다음 실행에서 지웁니다. */
+    /**
+     * 정산 준비(`DRAFT`)가 점유한 지출은 준비가 계산에 쓰므로 빼고, 준비가 끝난 뒤 다음 실행에서 지웁니다.
+     * 관리자 탈퇴로 탈퇴한 비로그인 참여자는 회원 행이 없으므로 참여 정보의 수정 시각을 탈퇴 시각으로 봅니다.
+     */
     @Query(
         """
-        SELECT e FROM Expense e, TripMember tm, Member m
-        WHERE tm.id = e.payerTripMemberId AND tm.status = :withdrawnStatus AND m.id = tm.memberId AND m.withdrawnAt <= :cutoff
+        SELECT e FROM Expense e
+        JOIN TripMember tm ON tm.id = e.payerTripMemberId
+        LEFT JOIN Member m ON m.id = tm.memberId
+        WHERE tm.status = :withdrawnStatus
+          AND CASE WHEN tm.memberId IS NULL THEN tm.updatedAt ELSE m.withdrawnAt END <= :cutoff
           AND NOT EXISTS (SELECT s.id FROM Settlement s WHERE s.id = e.settlementId AND s.status = :draftStatus)
         ORDER BY e.id
         """,

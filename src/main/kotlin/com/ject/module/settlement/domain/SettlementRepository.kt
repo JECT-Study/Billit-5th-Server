@@ -177,7 +177,8 @@ interface SettlementRepository {
 
     /**
      * 탈퇴(`WITHDRAWN`) 참여자의 기록이 남은 삭제되지 않은 정산을 행을 잠그지 않고 정산 ID, 참여자 ID 오름차순으로 조회합니다.
-     * `COMPLETED`, `CANCELED` 정산은 모든 탈퇴 참여자를, `IN_PROGRESS` 정산은 회원의 탈퇴 시각이 [cutoff] 이하인 참여자만 반환합니다.
+     * `COMPLETED`, `CANCELED` 정산은 모든 탈퇴 참여자를, `IN_PROGRESS` 정산은 탈퇴 시각이 [cutoff] 이하인 참여자만 반환합니다.
+     * 탈퇴 시각은 회원이면 회원의 탈퇴 시각, 관리자 탈퇴로 탈퇴한 비로그인 참여자면 참여 정보의 수정 시각입니다.
      */
     fun findWithdrawnMemberRecords(cutoff: Instant): List<WithdrawnSettlementRecordResult>
 

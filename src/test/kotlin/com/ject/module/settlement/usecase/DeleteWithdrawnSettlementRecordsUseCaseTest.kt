@@ -111,6 +111,34 @@ class DeleteWithdrawnSettlementRecordsUseCaseTest : IntegrationTestSupport() {
             }
         }
 
+        test("관리자 탈퇴로 탈퇴한 비로그인 참여자는 참여 정보의 수정 시각을 탈퇴 시각으로 보고 90일이 지난 기록만 지운다") {
+            // given
+            val tripId = createTrip()
+            val oldGuest = addWithdrawnGuest(tripId, withdrawnAt = NOW.minusSeconds(91 * DAY))
+            val recentGuest = addWithdrawnGuest(tripId, withdrawnAt = NOW.minusSeconds(10 * DAY))
+            val admin = addTripMember(tripId, createMember(withdrawnAt = null), "MEMBER")
+            val third = addTripMember(tripId, createMember(withdrawnAt = null), "MEMBER")
+
+            val inProgress = createSettlement(tripId, "IN_PROGRESS", admin)
+            includeExpense(tripId, inProgress, payer = oldGuest, shares = listOf(oldGuest, admin))
+            val recentExpense = includeExpense(tripId, inProgress, payer = recentGuest, shares = listOf(oldGuest, recentGuest, admin))
+            insertTransfer(tripId, inProgress, sender = admin, receiver = oldGuest)
+            val recentTransfer = insertTransfer(tripId, inProgress, sender = admin, receiver = recentGuest)
+            val pendingTransfer = insertTransfer(tripId, inProgress, sender = third, receiver = admin)
+
+            // when
+            deleteWithdrawnSettlementRecordsUseCase.delete()
+
+            // then
+            assertSoftly {
+                findShares(tripId) shouldContainExactlyInAnyOrder listOf(recentExpense to recentGuest, recentExpense to admin)
+                findSnapshotExpenseIds(tripId) shouldContainExactlyInAnyOrder listOf(recentExpense)
+                findTransferIds(tripId) shouldContainExactlyInAnyOrder listOf(recentTransfer, pendingTransfer)
+                findRecordsDeletedAt(inProgress) shouldBe NOW
+                findStatus(inProgress) shouldBe "IN_PROGRESS"
+            }
+        }
+
         test("90일이 지난 회원의 기록을 지워 확인할 송금이 남지 않은 정산중 정산은 완료하고 남은 탈퇴 회원의 기록도 지운다") {
             // given
             val tripId = createTrip()
@@ -186,6 +214,21 @@ class DeleteWithdrawnSettlementRecordsUseCaseTest : IntegrationTestSupport() {
                 memberId,
                 if (status == "WITHDRAWN") null else "참여자$memberId".take(10),
                 status,
+            ),
+        )
+
+    /** 관리자 탈퇴로 탈퇴한 비로그인 참여자를 넣습니다. 탈퇴 시각은 참여 정보의 수정 시각에 남습니다. */
+    private fun addWithdrawnGuest(
+        tripId: Long,
+        withdrawnAt: Instant,
+    ): Long =
+        checkNotNull(
+            jdbc.queryForObject(
+                "INSERT INTO trip_member (trip_id, member_id, trip_nickname, role, status, created_at, updated_at) " +
+                    "VALUES (?, NULL, NULL, 'MEMBER'::trip_member_role, 'WITHDRAWN'::trip_member_status, now(), ?) RETURNING id",
+                Long::class.java,
+                tripId,
+                Timestamp.from(withdrawnAt),
             ),
         )
 
