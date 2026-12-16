@@ -12,6 +12,7 @@ import com.ject.module.expense.domain.SaveExpenseDraftCommand
 import com.ject.module.expense.domain.SplitType
 import com.ject.module.expense.usecase.CreateExpenseDraftUseCase
 import com.ject.module.member.domain.WithdrawalReasonType
+import com.ject.module.notification.implement.ParticipantNameResolver
 import com.ject.module.notification.usecase.RegisterPushTokenUseCase
 import com.ject.module.settlement.domain.SettlementStatus
 import com.ject.module.settlement.usecase.GetSettlementDetailUseCase
@@ -56,6 +57,9 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
 
     @Autowired
     private lateinit var getSettlementDetailUseCase: GetSettlementDetailUseCase
+
+    @Autowired
+    private lateinit var participantNameResolver: ParticipantNameResolver
 
     @Autowired
     private lateinit var getSettlementStatementUseCase: GetSettlementStatementUseCase
@@ -399,6 +403,30 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
             assertSoftly {
                 findTripMember(administeredGuestId) shouldBe mapOf("status" to "WITHDRAWN", "trip_nickname" to null)
                 findTripMember(joinedGuestId) shouldBe mapOf("status" to "GUEST", "trip_nickname" to "도윤")
+            }
+        }
+
+        test("관리자 탈퇴로 탈퇴한 비로그인 참여자는 뒤에 다른 회원이 탈퇴해도 탈퇴한 사용자 번호가 바뀌지 않는다") {
+            // given
+            val adminMemberId = createMember("GOOGLE")
+            val laterMemberId = createMember("GOOGLE")
+            val tripId = createTrip()
+            val adminTripMemberId = addTripMember(tripId, adminMemberId, "민지", "ADMIN", "MEMBER")
+            val guestId = addGuest(tripId, "서연")
+            val laterTripMemberId = addTripMember(tripId, laterMemberId, "하준", "MEMBER", "MEMBER")
+            withdrawMemberUseCase.withdraw(adminMemberId, emptySet(), null)
+            val namesAfterAdmin = participantNameResolver.displayNames(listOf(tripRepository.findParticipants(tripId)))
+
+            // when
+            withdrawMemberUseCase.withdraw(laterMemberId, emptySet(), null)
+
+            // then
+            val names = participantNameResolver.displayNames(listOf(tripRepository.findParticipants(tripId)))
+            assertSoftly {
+                namesAfterAdmin[guestId] shouldBe "탈퇴한 사용자 2"
+                names[adminTripMemberId] shouldBe "탈퇴한 사용자 1"
+                names[guestId] shouldBe "탈퇴한 사용자 2"
+                names[laterTripMemberId] shouldBe "탈퇴한 사용자 3"
             }
         }
 

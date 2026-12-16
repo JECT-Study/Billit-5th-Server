@@ -11,7 +11,7 @@ object WithdrawnParticipantNamePolicy {
     private const val NAME_PREFIX = "탈퇴한 사용자 "
 
     /**
-     * [withdrawnAts]의 키는 여행의 탈퇴 회원 전체의 여행 참여자 ID이고 값은 탈퇴 시각입니다. 여행의 일부 탈퇴 회원만 넘기면 번호가 달라집니다.
+     * [withdrawnAts]의 키는 여행의 탈퇴 회원 전체의 여행 참여자 ID이고 값은 탈퇴 시각입니다. 비로그인 참여자는 [TripMember.guestWithdrawnAt]을 넘깁니다. 여행의 일부 탈퇴 회원만 넘기면 번호가 달라집니다.
      *
      * 탈퇴 시각이 빠른 순으로 1부터 번호를 붙입니다. 탈퇴 시각을 모르는 회원은 맨 뒤에 두고, 시각이 같거나 모르면 여행 참여자 ID 순입니다.
      */

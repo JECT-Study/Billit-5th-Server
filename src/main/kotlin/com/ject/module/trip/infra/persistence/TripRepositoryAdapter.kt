@@ -149,6 +149,7 @@ class TripRepositoryAdapter(
                 tripNickname = it.tripNickname,
                 role = it.role,
                 status = it.status,
+                guestWithdrawnAt = it.guestWithdrawnAt,
             )
         }
 

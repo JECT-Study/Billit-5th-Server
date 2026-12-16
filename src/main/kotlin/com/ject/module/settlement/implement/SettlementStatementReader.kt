@@ -73,7 +73,9 @@ class SettlementStatementReader(
         val withdrawnAts =
             memberRepository.findWithdrawnMembers(withdrawn.mapNotNull { it.memberId }).associate { it.memberId to it.withdrawnAt }
         val withdrawnNames =
-            WithdrawnParticipantNamePolicy.names(withdrawn.associate { it.tripMemberId to it.memberId?.let { id -> withdrawnAts[id] } })
+            WithdrawnParticipantNamePolicy.names(
+                withdrawn.associate { it.tripMemberId to (it.memberId?.let { id -> withdrawnAts[id] } ?: it.guestWithdrawnAt) },
+            )
         val shownTripMemberIds =
             (
                 listOf(tripMemberId) +
