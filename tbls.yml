@@ -85,11 +85,10 @@ viewpoints:
           - trip_member
           - settlement
   - name: 환율
-    desc: 수동 환율과 기준 환율 수집
+    desc: 수동 환율과 기준 환율
     tables:
       - manual_exchange_rate
       - reference_exchange_rate
-      - reference_exchange_rate_collection
       - trip
       - trip_member
     groups:
@@ -98,7 +97,6 @@ viewpoints:
         tables:
           - manual_exchange_rate
           - reference_exchange_rate
-          - reference_exchange_rate_collection
       - name: 다른 업무
         desc: 외래 키로 참조하는 다른 업무의 테이블
         tables:

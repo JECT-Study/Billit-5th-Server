@@ -13,7 +13,8 @@ import java.time.Instant
 import java.time.LocalDate
 
 /**
- * 결제일([rateDate])마다 한 행으로 저장한 기준 환율입니다. 저장한 뒤에는 갱신하거나 삭제하지 않습니다.
+ * 고시 기관이 환율을 고시한 날짜([baseDate])마다 한 행으로 저장한 기준 환율입니다. 저장한 뒤에는 갱신하거나 삭제하지 않습니다.
+ * 주말과 휴일처럼 고시가 없는 날짜의 행은 없습니다.
  *
  * 행은 [ReferenceExchangeRateRepository.saveIfAbsent]의 `INSERT ... ON CONFLICT DO NOTHING`으로만 저장하며, JPA로 저장하지 않습니다.
  */
@@ -25,8 +26,6 @@ class ReferenceExchangeRate(
     @field:JdbcTypeCode(SqlTypes.CHAR)
     @field:Column(name = "currency", nullable = false)
     val currency: String,
-    @field:Column(name = "rate_date", nullable = false)
-    val rateDate: LocalDate,
     @field:Column(name = "base_date", nullable = false)
     val baseDate: LocalDate,
     @field:Column(name = "rate", nullable = false)

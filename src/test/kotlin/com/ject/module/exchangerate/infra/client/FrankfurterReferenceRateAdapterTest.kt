@@ -5,8 +5,7 @@ import com.ject.external.exchangerate.ExchangeRateData
 import com.ject.external.exchangerate.ExchangeRateException
 import com.ject.external.exchangerate.ExchangeRateFailureReason
 import com.ject.external.exchangerate.frankfurter.FrankfurterProperties
-import com.ject.global.error.BusinessException
-import com.ject.module.exchangerate.domain.ExchangeRateErrorCode
+import com.ject.module.exchangerate.usecase.port.ReferenceRateProviderUnavailableException
 import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
@@ -75,7 +74,7 @@ class FrankfurterReferenceRateAdapterTest :
         }
 
         ExchangeRateFailureReason.entries.forEach { reason ->
-            test("외부 조회가 $reason 로 실패하면 고시값 없음이 아니라 조회 불가 503으로 바꾼다") {
+            test("외부 조회가 $reason 로 실패하면 고시값 없음이 아니라 조회 불가 예외로 바꾸고 원인을 보존한다") {
                 // given
                 val client =
                     object : ExchangeRateClient {
@@ -87,10 +86,10 @@ class FrankfurterReferenceRateAdapterTest :
                     }
 
                 // when
-                val exception = shouldThrow<BusinessException> { adapter(client).fetch("JPY", date) }
+                val exception = shouldThrow<ReferenceRateProviderUnavailableException> { adapter(client).fetch("JPY", date) }
 
                 // then
-                exception.errorCode shouldBe ExchangeRateErrorCode.PROVIDER_UNAVAILABLE
+                (exception.cause as ExchangeRateException).reason shouldBe reason
             }
         }
 
@@ -150,7 +149,7 @@ class FrankfurterReferenceRateAdapterTest :
                 }
 
             // when
-            shouldThrow<BusinessException> { adapter(client, meterRegistry).fetch("JPY", date) }
+            shouldThrow<ReferenceRateProviderUnavailableException> { adapter(client, meterRegistry).fetch("JPY", date) }
 
             // then
             val timer = meterRegistry.get("exchange.rate.provider.fetch").tags("result", "TIMEOUT").timer()

@@ -12,7 +12,7 @@ interface ReferenceRateProviderPort {
      * [currency] 1단위당 원화 환율 중 [date] 이전에 고시된 가장 최근 값을 반환합니다. [date]가 휴일이면 [PublishedExchangeRate.baseDate]는 더 이전입니다.
      * 고시값이 없으면 `null`입니다. 얼마나 오래된 값을 쓸지는 호출자가 판단합니다.
      *
-     * 장애, 타임아웃이나 해석할 수 없는 응답이면 503 `EXCHANGE_RATE_PROVIDER_UNAVAILABLE`로 실패합니다. 자동으로 재시도하지 않습니다.
+     * 장애, 타임아웃이나 해석할 수 없는 응답이면 [ReferenceRateProviderUnavailableException]으로 실패합니다. 자동으로 재시도하지 않습니다.
      */
     fun fetch(
         currency: String,

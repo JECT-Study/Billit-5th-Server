@@ -5,10 +5,9 @@ import com.ject.external.exchangerate.ExchangeRateData
 import com.ject.external.exchangerate.ExchangeRateException
 import com.ject.external.exchangerate.ExchangeRateFailureReason
 import com.ject.external.exchangerate.frankfurter.FrankfurterProperties
-import com.ject.global.error.BusinessException
-import com.ject.module.exchangerate.domain.ExchangeRateErrorCode
 import com.ject.module.exchangerate.domain.PublishedExchangeRate
 import com.ject.module.exchangerate.usecase.port.ReferenceRateProviderPort
+import com.ject.module.exchangerate.usecase.port.ReferenceRateProviderUnavailableException
 import io.github.oshai.kotlinlogging.KotlinLogging
 import io.micrometer.core.instrument.MeterRegistry
 import io.micrometer.core.instrument.Timer
@@ -41,7 +40,7 @@ class FrankfurterReferenceRateAdapter(
                 timedFetch(currency, date)
             } catch (exception: ExchangeRateException) {
                 logUnavailable(exception.reason, exception.statusCode)
-                throw BusinessException(ExchangeRateErrorCode.PROVIDER_UNAVAILABLE, exception)
+                throw ReferenceRateProviderUnavailableException(exception)
             }
 
         if (rates.isEmpty()) {
@@ -49,7 +48,7 @@ class FrankfurterReferenceRateAdapter(
         }
         if (rates.size > 1) {
             logUnavailable(ExchangeRateFailureReason.INVALID_RESPONSE, null)
-            throw BusinessException(ExchangeRateErrorCode.PROVIDER_UNAVAILABLE)
+            throw ReferenceRateProviderUnavailableException()
         }
         val rate = rates.single()
         return PublishedExchangeRate(baseDate = rate.date, rate = rate.rate)

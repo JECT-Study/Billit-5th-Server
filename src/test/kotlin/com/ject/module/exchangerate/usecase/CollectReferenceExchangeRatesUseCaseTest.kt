@@ -1,12 +1,10 @@
 package com.ject.module.exchangerate.usecase
 
-import com.ject.global.error.BusinessException
-import com.ject.module.exchangerate.domain.ExchangeRateErrorCode
 import com.ject.module.exchangerate.domain.PublishedExchangeRate
 import com.ject.module.exchangerate.domain.ReferenceExchangeRate
-import com.ject.module.exchangerate.domain.ReferenceExchangeRateCollectionRepository
 import com.ject.module.exchangerate.domain.ReferenceExchangeRateRepository
 import com.ject.module.exchangerate.usecase.port.ReferenceRateProviderPort
+import com.ject.module.exchangerate.usecase.port.ReferenceRateProviderUnavailableException
 import io.kotest.assertions.assertSoftly
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
@@ -20,227 +18,177 @@ class CollectReferenceExchangeRatesUseCaseTest :
     FunSpec({
         // 서버 날짜(Asia/Seoul)는 2026-11-09(월)입니다. UTC 2026-11-08T18:00은 서울 2026-11-09 03:00입니다.
         val clock = Clock.fixed(Instant.parse("2026-11-08T18:00:00Z"), ZoneOffset.UTC)
-        val firstDate = LocalDate.parse("2026-10-26")
-        val yesterday = LocalDate.parse("2026-11-08")
+        val today = LocalDate.parse("2026-11-09")
+        val currencies = listOf("JPY", "USD", "EUR", "CNY")
 
         class FakeRateRepository : ReferenceExchangeRateRepository {
             val rows = mutableListOf<ReferenceExchangeRate>()
 
-            override fun find(
+            override fun findLatest(
                 provider: String,
                 currency: String,
-                rateDate: LocalDate,
-            ) = rows.firstOrNull { it.provider == provider && it.currency == currency && it.rateDate == rateDate }
+                from: LocalDate,
+                to: LocalDate,
+            ) = rows
+                .filter { it.provider == provider && it.currency == currency && !it.baseDate.isBefore(from) && !it.baseDate.isAfter(to) }
+                .maxByOrNull { it.baseDate }
 
             override fun saveIfAbsent(
                 provider: String,
                 currency: String,
-                rateDate: LocalDate,
                 baseDate: LocalDate,
                 rate: BigDecimal,
                 createdAt: Instant,
             ): Boolean {
-                if (find(provider, currency, rateDate) != null) {
+                if (rows.any { it.provider == provider && it.currency == currency && it.baseDate == baseDate }) {
                     return false
                 }
-                rows.add(ReferenceExchangeRate(provider, currency, rateDate, baseDate, rate, createdAt))
+                rows.add(ReferenceExchangeRate(provider, currency, baseDate, rate, createdAt))
                 return true
             }
-        }
-
-        class FakeCollectionRepository(
-            val completed: MutableSet<LocalDate> = mutableSetOf(),
-            private val leaseDeniedDates: Set<LocalDate> = emptySet(),
-        ) : ReferenceExchangeRateCollectionRepository {
-            val acquired = mutableListOf<LocalDate>()
-
-            override fun findCompletedRateDates(
-                provider: String,
-                from: LocalDate,
-                to: LocalDate,
-            ) = completed.filter { it in from..to }.toSet()
-
-            override fun acquireLease(
-                provider: String,
-                rateDate: LocalDate,
-                leaseExpiresAt: Instant,
-                now: Instant,
-            ): Boolean {
-                if (rateDate in leaseDeniedDates) {
-                    return false
-                }
-                acquired.add(rateDate)
-                return true
-            }
-
-            override fun complete(
-                provider: String,
-                rateDate: LocalDate,
-                now: Instant,
-            ) = completed.add(rateDate)
         }
 
         class FakePort(
-            private val response: (String, LocalDate) -> PublishedExchangeRate?,
+            private val published: Map<String, PublishedExchangeRate?>,
+            private val failures: Map<String, RuntimeException> = emptyMap(),
         ) : ReferenceRateProviderPort {
-            val calls = mutableListOf<Pair<String, LocalDate>>()
+            val requests = mutableListOf<Pair<String, LocalDate>>()
             override val provider = "ECB"
 
             override fun fetch(
                 currency: String,
                 date: LocalDate,
             ): PublishedExchangeRate? {
-                calls.add(currency to date)
-                return response(currency, date)
+                requests.add(currency to date)
+                failures[currency]?.let { throw it }
+                return published[currency]
             }
         }
 
-        fun published(
-            baseDate: LocalDate,
+        fun publishedAll(
+            baseDate: String,
             rate: String = "9.0909",
-        ) = PublishedExchangeRate(baseDate, BigDecimal(rate))
+        ) = currencies.associateWith { PublishedExchangeRate(LocalDate.parse(baseDate), BigDecimal(rate)) }
 
         fun useCase(
-            rates: FakeRateRepository,
-            collections: FakeCollectionRepository,
+            repository: FakeRateRepository,
             port: FakePort,
-        ) = CollectReferenceExchangeRatesUseCase(rates, collections, port, clock)
+        ) = CollectReferenceExchangeRatesUseCase(repository, port, clock)
 
-        test("고시일이 날짜와 같으면 지원 통화 4개의 행을 저장하고 수집 대상 14일을 모두 완료로 기록한다") {
+        test("서버 날짜로 통화 4개를 요청하고 고시 기준일의 행으로 저장한다") {
             // given
-            val rates = FakeRateRepository()
-            val collections = FakeCollectionRepository()
-            val port = FakePort { _, date -> published(date) }
+            val repository = FakeRateRepository()
+            val port = FakePort(publishedAll("2026-11-09"))
 
             // when
-            useCase(rates, collections, port).collect()
+            useCase(repository, port).collect()
 
             // then
             assertSoftly {
-                collections.completed shouldBe (0L until 14L).map { firstDate.plusDays(it) }.toSet()
-                rates.rows.size shouldBe 56
-                rates.rows.map { it.currency }.toSet() shouldBe setOf("JPY", "USD", "EUR", "CNY")
+                port.requests shouldBe currencies.map { it to today }
+                repository.rows.map { it.currency to it.baseDate } shouldBe currencies.map { it to today }
+                repository.rows.all { it.provider == "ECB" && it.createdAt == clock.instant() } shouldBe true
             }
         }
 
-        test("수집을 마친 날짜는 실행권을 얻지 않고 고시 기관을 호출하지 않는다") {
+        test("고시 기관이 이전 고시값을 주면 서버 날짜가 아니라 반환한 기준일의 행으로 저장한다") {
             // given
-            val collections = FakeCollectionRepository((0L until 14L).map { firstDate.plusDays(it) }.toMutableSet())
-            val port = FakePort { _, date -> published(date) }
+            val repository = FakeRateRepository()
+            val port = FakePort(publishedAll("2026-11-06", "9.1234"))
 
             // when
-            useCase(FakeRateRepository(), collections, port).collect()
+            useCase(repository, port).collect()
 
             // then
             assertSoftly {
-                collections.acquired shouldBe emptyList()
-                port.calls shouldBe emptyList()
+                repository.rows.size shouldBe 4
+                repository.rows.all { it.baseDate == LocalDate.parse("2026-11-06") } shouldBe true
+                repository.rows.none { it.baseDate == today } shouldBe true
             }
         }
 
-        test("고시가 없는 날짜가 서버 날짜보다 2일 이상 이전이면 이전 고시값으로 저장하고 완료로 기록한다") {
+        test("같은 기준일의 행이 있으면 저장하지 않고 기존 행을 바꾸지 않는다") {
             // given
-            val saturday = LocalDate.parse("2026-11-07")
-            val friday = LocalDate.parse("2026-11-06")
-            val collections = FakeCollectionRepository(((0L until 14L).map { firstDate.plusDays(it) } - saturday).toMutableSet())
-            val rates = FakeRateRepository()
-            val port = FakePort { _, _ -> published(friday) }
+            val repository = FakeRateRepository()
+            useCase(repository, FakePort(publishedAll("2026-11-06", "9.1111"))).collect()
 
             // when
-            useCase(rates, collections, port).collect()
+            useCase(repository, FakePort(publishedAll("2026-11-06", "9.2222"))).collect()
 
             // then
             assertSoftly {
-                rates.rows.map { it.rateDate to it.baseDate }.toSet() shouldBe setOf(saturday to friday)
-                rates.rows.size shouldBe 4
-                collections.completed.contains(saturday) shouldBe true
+                repository.rows.size shouldBe 4
+                repository.rows.all { it.rate.compareTo(BigDecimal("9.1111")) == 0 } shouldBe true
             }
         }
 
-        test("고시가 없는 날짜가 서버 날짜보다 1일 이전이면 행을 저장하지 않고 완료로 기록하지 않는다") {
+        test("새 기준일의 고시값이 나오면 이전 행을 두고 새 행을 추가한다") {
             // given
-            val collections = FakeCollectionRepository((0L until 13L).map { firstDate.plusDays(it) }.toMutableSet())
-            val rates = FakeRateRepository()
-            val port = FakePort { _, _ -> published(LocalDate.parse("2026-11-06")) }
+            val repository = FakeRateRepository()
+            useCase(repository, FakePort(publishedAll("2026-11-06"))).collect()
 
             // when
-            useCase(rates, collections, port).collect()
+            useCase(repository, FakePort(publishedAll("2026-11-09", "9.5"))).collect()
+
+            // then
+            repository.rows
+                .map { it.baseDate }
+                .distinct()
+                .sorted() shouldBe listOf(LocalDate.parse("2026-11-06"), today)
+        }
+
+        test("고시값이 없는 통화는 저장하지 않고 나머지 통화를 계속 수집한다") {
+            // given
+            val repository = FakeRateRepository()
+            val port = FakePort(publishedAll("2026-11-09") + ("USD" to null))
+
+            // when
+            useCase(repository, port).collect()
 
             // then
             assertSoftly {
-                rates.rows shouldBe emptyList()
-                collections.completed.contains(yesterday) shouldBe false
+                port.requests.size shouldBe 4
+                repository.rows.map { it.currency } shouldBe listOf("JPY", "EUR", "CNY")
             }
         }
 
-        test("고시값이 없는 날짜는 완료로 기록하지 않고 다음 날짜를 계속 수집한다") {
+        test("고시 기관이 장애이면 저장한 통화는 남기고 남은 통화를 요청하지 않는다") {
             // given
-            val collections = FakeCollectionRepository()
-            val rates = FakeRateRepository()
-            val port = FakePort { _, date -> if (date == firstDate) null else published(date) }
-
-            // when
-            useCase(rates, collections, port).collect()
-
-            // then
-            assertSoftly {
-                collections.completed.contains(firstDate) shouldBe false
-                collections.completed.size shouldBe 13
-                rates.rows.size shouldBe 52
-            }
-        }
-
-        test("고시 기관이 장애이면 저장한 통화는 남기고 완료를 기록하지 않으며 남은 날짜를 수집하지 않는다") {
-            // given
-            val collections = FakeCollectionRepository()
-            val rates = FakeRateRepository()
+            val repository = FakeRateRepository()
             val port =
-                FakePort { currency, date ->
-                    if (currency == "EUR") throw BusinessException(ExchangeRateErrorCode.PROVIDER_UNAVAILABLE)
-                    published(date)
-                }
+                FakePort(
+                    publishedAll("2026-11-09"),
+                    mapOf("USD" to ReferenceRateProviderUnavailableException()),
+                )
 
             // when
-            useCase(rates, collections, port).collect()
+            useCase(repository, port).collect()
 
             // then
             assertSoftly {
-                rates.rows.map { it.currency } shouldBe listOf("JPY", "USD")
-                collections.completed shouldBe emptySet()
-                port.calls.map { it.second }.toSet() shouldBe setOf(firstDate)
+                port.requests.map { it.first } shouldBe listOf("JPY", "USD")
+                repository.rows.map { it.currency } shouldBe listOf("JPY")
             }
         }
 
-        test("이미 저장한 통화는 고시 기관에 요청하지 않고 나머지 통화만 요청한다") {
+        test("장애로 실패한 다음 실행은 통화 4개를 다시 요청하고 저장하지 않은 통화를 저장한다") {
             // given
-            val collections = FakeCollectionRepository((1L until 14L).map { firstDate.plusDays(it) }.toMutableSet())
-            val rates = FakeRateRepository()
-            rates.saveIfAbsent("ECB", "JPY", firstDate, firstDate, BigDecimal("9.0000"), Instant.EPOCH)
-            rates.saveIfAbsent("ECB", "USD", firstDate, firstDate, BigDecimal("1380.0000"), Instant.EPOCH)
-            val port = FakePort { _, date -> published(date) }
+            val repository = FakeRateRepository()
+            val failing =
+                FakePort(
+                    publishedAll("2026-11-09"),
+                    mapOf("USD" to ReferenceRateProviderUnavailableException()),
+                )
+            useCase(repository, failing).collect()
+            val recovered = FakePort(publishedAll("2026-11-09"))
 
             // when
-            useCase(rates, collections, port).collect()
+            useCase(repository, recovered).collect()
 
             // then
             assertSoftly {
-                port.calls.map { it.first } shouldBe listOf("EUR", "CNY")
-                collections.completed.contains(firstDate) shouldBe true
-            }
-        }
-
-        test("다른 실행이 실행권을 가진 날짜는 건너뛰고 나머지 날짜를 수집한다") {
-            // given
-            val collections = FakeCollectionRepository(leaseDeniedDates = setOf(firstDate))
-            val port = FakePort { _, date -> published(date) }
-
-            // when
-            useCase(FakeRateRepository(), collections, port).collect()
-
-            // then
-            assertSoftly {
-                port.calls.none { it.second == firstDate } shouldBe true
-                collections.completed.size shouldBe 13
+                recovered.requests.map { it.first } shouldBe currencies
+                repository.rows.map { it.currency }.sorted() shouldBe currencies.sorted()
             }
         }
     })

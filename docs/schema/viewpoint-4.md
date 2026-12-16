@@ -2,7 +2,7 @@
 
 ## Description
 
-수동 환율과 기준 환율 수집
+수동 환율과 기준 환율
 
 ## Tables
 
@@ -10,11 +10,10 @@
 
 환율 업무가 소유하는 테이블
 
-| Name                                                                                      | Columns | Comment | Type       |
-| ----------------------------------------------------------------------------------------- | ------- | ------- | ---------- |
-| [public.manual_exchange_rate](public.manual_exchange_rate.md)                             | 9       |         | BASE TABLE |
-| [public.reference_exchange_rate](public.reference_exchange_rate.md)                       | 7       |         | BASE TABLE |
-| [public.reference_exchange_rate_collection](public.reference_exchange_rate_collection.md) | 6       |         | BASE TABLE |
+| Name                                                                | Columns | Comment | Type       |
+| ------------------------------------------------------------------- | ------- | ------- | ---------- |
+| [public.manual_exchange_rate](public.manual_exchange_rate.md)       | 9       |         | BASE TABLE |
+| [public.reference_exchange_rate](public.reference_exchange_rate.md) | 6       |         | BASE TABLE |
 
 ### 다른 업무
 
@@ -79,17 +78,8 @@ erDiagram
   bigint id ""
   varchar_50_ provider ""
   character_3_ currency ""
-  date rate_date ""
   date base_date ""
   numeric_24_12_ rate ""
-  timestamp_with_time_zone created_at ""
-}
-"public.reference_exchange_rate_collection" {
-  bigint id ""
-  varchar_50_ provider ""
-  date rate_date ""
-  timestamp_with_time_zone lease_expires_at ""
-  timestamp_with_time_zone completed_at ""
   timestamp_with_time_zone created_at ""
 }
 ```

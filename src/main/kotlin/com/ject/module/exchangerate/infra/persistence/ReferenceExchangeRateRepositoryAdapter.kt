@@ -12,18 +12,19 @@ import java.time.LocalDate
 class ReferenceExchangeRateRepositoryAdapter(
     private val referenceExchangeRateJpaRepository: ReferenceExchangeRateJpaRepository,
 ) : ReferenceExchangeRateRepository {
-    override fun find(
+    override fun findLatest(
         provider: String,
         currency: String,
-        rateDate: LocalDate,
-    ): ReferenceExchangeRate? = referenceExchangeRateJpaRepository.findByProviderAndCurrencyAndRateDate(provider, currency, rateDate)
+        from: LocalDate,
+        to: LocalDate,
+    ): ReferenceExchangeRate? =
+        referenceExchangeRateJpaRepository.findFirstByProviderAndCurrencyAndBaseDateBetweenOrderByBaseDateDesc(provider, currency, from, to)
 
     override fun saveIfAbsent(
         provider: String,
         currency: String,
-        rateDate: LocalDate,
         baseDate: LocalDate,
         rate: BigDecimal,
         createdAt: Instant,
-    ): Boolean = referenceExchangeRateJpaRepository.insertIfAbsent(provider, currency, rateDate, baseDate, rate, createdAt) == 1
+    ): Boolean = referenceExchangeRateJpaRepository.insertIfAbsent(provider, currency, baseDate, rate, createdAt) == 1
 }
