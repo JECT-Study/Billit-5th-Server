@@ -324,6 +324,31 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
             }
         }
 
+        test("관리자가 탈퇴하면 정산중 정산에서 함께 탈퇴한 비로그인 참여자 사이와 관리자와의 송금 관계도 지우고 참여 중인 회원과의 송금 관계는 그대로 둔다") {
+            // given
+            val adminMemberId = createMember("GOOGLE")
+            val tripId = createTrip()
+            val admin = addTripMember(tripId, adminMemberId, "민지", "ADMIN", "MEMBER")
+            val active = addTripMember(tripId, createMember("GOOGLE"), "지훈", "MEMBER", "MEMBER")
+            val guest = addGuest(tripId, "서연")
+            val otherGuest = addGuest(tripId, "도윤")
+
+            val inProgress = createSettlement(tripId, "IN_PROGRESS", admin)
+            insertTransfer(tripId, inProgress, sender = guest, receiver = otherGuest)
+            insertTransfer(tripId, inProgress, sender = guest, receiver = admin)
+            val keptToActive = insertTransfer(tripId, inProgress, sender = otherGuest, receiver = active)
+
+            // when
+            withdrawMemberUseCase.withdraw(adminMemberId, emptySet(), null)
+
+            // then
+            assertSoftly {
+                findTransferIds(tripId) shouldContainExactlyInAnyOrder listOf(keptToActive)
+                jdbc.queryForObject("SELECT status::text FROM settlement WHERE id = ?", String::class.java, inProgress) shouldBe
+                    "IN_PROGRESS"
+            }
+        }
+
         test("탈퇴 회원의 기록을 이미 지운 정산이면 처음 기록한 삭제 시각을 바꾸지 않는다") {
             // given
             val memberId = createMember("GOOGLE")
