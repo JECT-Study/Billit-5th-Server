@@ -292,7 +292,7 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
             }
         }
 
-        test("탈퇴하면 정산중 정산에서 상대방도 이미 탈퇴한 송금 관계만 지우고 상대방이 참여 중인 송금 관계와 정산 상태는 그대로 둔다") {
+        test("탈퇴하면 정산중 정산에서 상대방도 이미 탈퇴한 송금 관계만 지우고 그 정산에 기록 삭제 시각을 남기며 상대방이 참여 중인 송금 관계와 정산 상태는 그대로 둔다") {
             // given
             val memberId = createMember("GOOGLE")
             val tripId = createTrip()
@@ -311,15 +311,20 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
             insertTransfer(tripId, completed, sender = earlier, receiver = me)
             val keptCompleted = insertTransfer(tripId, completed, sender = active, receiver = earlier)
 
+            val untouched = createSettlement(tripId, "IN_PROGRESS", active)
+            val keptUntouched = insertTransfer(tripId, untouched, sender = me, receiver = active)
+
             // when
             withdrawMemberUseCase.withdraw(memberId, emptySet(), null)
 
             // then
             assertSoftly {
-                findTransferIds(tripId) shouldContainExactlyInAnyOrder listOf(keptToActive, keptFromActive, keptUnrelated, keptCompleted)
+                findTransferIds(tripId) shouldContainExactlyInAnyOrder
+                    listOf(keptToActive, keptFromActive, keptUnrelated, keptCompleted, keptUntouched)
                 jdbc.queryForObject("SELECT status::text FROM settlement WHERE id = ?", String::class.java, inProgress) shouldBe
                     "IN_PROGRESS"
-                findRecordsDeletedAt(inProgress) shouldBe null
+                findRecordsDeletedAt(inProgress) shouldNotBe null
+                findRecordsDeletedAt(untouched) shouldBe null
                 jdbc.queryForObject("SELECT status::text FROM settlement WHERE id = ?", String::class.java, completed) shouldBe "COMPLETED"
             }
         }

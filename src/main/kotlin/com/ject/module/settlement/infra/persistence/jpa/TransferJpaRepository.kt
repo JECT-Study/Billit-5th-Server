@@ -67,6 +67,25 @@ interface TransferJpaRepository : JpaRepository<Transfer, Long> {
         @Param("tripMemberIds") tripMemberIds: Collection<Long>,
     ): Int
 
+    /** [deleteBetweenWithdrawn]이 지울 송금 관계가 있는 정산 ID를 같은 조건으로 조회합니다. */
+    @Query(
+        """
+        SELECT DISTINCT t.settlementId FROM Transfer t
+        WHERE t.settlementId IN (SELECT s.id FROM Settlement s WHERE s.status = :inProgressStatus AND s.deletedAt IS NULL)
+          AND (
+              (t.senderTripMemberId IN :tripMemberIds
+                  AND t.receiverTripMemberId IN (SELECT tm.id FROM TripMember tm WHERE tm.status = :withdrawnStatus))
+              OR (t.receiverTripMemberId IN :tripMemberIds
+                  AND t.senderTripMemberId IN (SELECT tm.id FROM TripMember tm WHERE tm.status = :withdrawnStatus))
+          )
+        """,
+    )
+    fun findSettlementIdsBetweenWithdrawn(
+        @Param("tripMemberIds") tripMemberIds: Collection<Long>,
+        @Param("inProgressStatus") inProgressStatus: SettlementStatus,
+        @Param("withdrawnStatus") withdrawnStatus: TripMemberStatus,
+    ): List<Long>
+
     @Modifying(clearAutomatically = true)
     @Query(
         """

@@ -109,7 +109,7 @@ class WithdrawMemberUseCase(
         manualExchangeRateRepository.deleteRecordsByCreators(tripMemberIds)
         tripRepository.withdrawMember(memberId, now)
         tripRepository.withdrawGuests(administeredTripIds, now)
-        settlementRepository.deleteTransfersBetweenWithdrawnMembers(tripMemberIds + guestTripMemberIds)
+        settlementRepository.deleteTransfersBetweenWithdrawnMembers(tripMemberIds + guestTripMemberIds, now)
         val withdrawalId = UUID.randomUUID()
         memberRepository.saveWithdrawalReasons(
             reasons.map {

@@ -177,11 +177,15 @@ interface SettlementRepository {
 
     /**
      * 정산중(`IN_PROGRESS`) 정산에서 [tripMemberIds]가 송금인이나 수령인이고 상대방도 이미 탈퇴(`WITHDRAWN`)한 송금 관계만 지웁니다.
-     * 상대방이 탈퇴하지 않았으면 남기고, 정산 상태와 `records_deleted_at`, 지출과 부담액 스냅샷은 바꾸지 않습니다.
+     * 상대방이 탈퇴하지 않았으면 남기고, 정산 상태와 지출과 부담액 스냅샷은 바꾸지 않습니다.
+     * 송금 관계를 지운 정산은 `records_deleted_at`이 비어 있으면 [now]로 기록하고 수정 시각을 [now]로 바꿔, 조회 응답이 일부 기록 삭제를 알리게 합니다.
      * 상대방의 탈퇴 여부는 DB 값으로 판단하므로, 호출하는 쪽이 [tripMemberIds]를 먼저 `WITHDRAWN`으로 바꾼 뒤 같은 트랜잭션에서 부릅니다.
      * 정산 행은 [deleteWithdrawnMemberRecords]가 이미 잠갔습니다. 지운 행 수를 반환하며, 빈 목록이면 조회하지 않습니다.
      */
-    fun deleteTransfersBetweenWithdrawnMembers(tripMemberIds: Collection<Long>): Int
+    fun deleteTransfersBetweenWithdrawnMembers(
+        tripMemberIds: Collection<Long>,
+        now: Instant,
+    ): Int
 
     /**
      * 탈퇴(`WITHDRAWN`) 참여자의 기록이 남은 삭제되지 않은 정산을 행을 잠그지 않고 정산 ID, 참여자 ID 오름차순으로 조회합니다.
