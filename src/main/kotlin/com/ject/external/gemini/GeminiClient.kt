@@ -1,6 +1,7 @@
 package com.ject.external.gemini
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties
+import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.http.MediaType
 import org.springframework.http.client.JdkClientHttpRequestFactory
 import org.springframework.web.client.ResourceAccessException
@@ -17,7 +18,8 @@ import java.util.Base64
  *
  * - API 키는 `x-goog-api-key` 헤더로, 이미지는 base64 inline data로 보냅니다. 응답 형식은 `generationConfig.responseFormat.text`에 JSON 스키마로 지정합니다.
  * - 대화 기록을 서버에 남기는 Interactions API 대신 상태를 남기지 않는 `generateContent`를 씁니다. 검색 그라운딩 같은 도구는 쓰지 않습니다.
- * - 연결과 응답 타임아웃은 [GeminiProperties]를 따르고 재시도하지 않습니다.
+ * - 연결과 응답 타임아웃은 [GeminiProperties]를 따르며 모델마다 적용합니다.
+ * - [GeminiProperties.models]의 앞 모델 호출이 실패하면 다음 모델로 한 번씩 호출하고, 같은 모델은 다시 호출하지 않습니다.
  */
 class GeminiClient(
     private val properties: GeminiProperties,
@@ -32,8 +34,25 @@ class GeminiClient(
                 },
             ).build()
 
-    /** 생성을 끝까지 마친 첫 후보의 텍스트(사고 과정 제외)를 반환합니다. 실패는 [GeminiException]으로 던집니다. */
+    /** 생성을 끝까지 마친 첫 후보의 텍스트(사고 과정 제외)를 반환합니다. 모든 모델이 실패하면 마지막 모델의 [GeminiException]을 던집니다. */
     fun generateJson(
+        prompt: String,
+        image: ByteArray,
+        mediaType: String,
+        schema: Map<String, Any>,
+    ): String {
+        properties.models.dropLast(1).forEach { model ->
+            try {
+                return generateJson(model, prompt, image, mediaType, schema)
+            } catch (exception: GeminiException) {
+                log.warn { "event=gemini_model_fallback model=$model reason=${exception.reason} status=${exception.statusCode}" }
+            }
+        }
+        return generateJson(properties.models.last(), prompt, image, mediaType, schema)
+    }
+
+    private fun generateJson(
+        model: String,
         prompt: String,
         image: ByteArray,
         mediaType: String,
@@ -60,7 +79,7 @@ class GeminiClient(
             try {
                 restClient
                     .post()
-                    .uri("/v1beta/models/{model}:generateContent", properties.model)
+                    .uri("/v1beta/models/{model}:generateContent", model)
                     .header("x-goog-api-key", properties.apiKey)
                     .contentType(MediaType.APPLICATION_JSON)
                     .accept(MediaType.APPLICATION_JSON)
@@ -118,6 +137,8 @@ class GeminiClient(
     )
 
     companion object {
+        private val log = KotlinLogging.logger {}
+
         private const val FINISH_REASON_STOP = "STOP"
     }
 }

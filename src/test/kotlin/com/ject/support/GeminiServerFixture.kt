@@ -4,12 +4,15 @@ import com.sun.net.httpserver.HttpServer
 import tools.jackson.databind.json.JsonMapper
 import java.net.InetSocketAddress
 import java.time.Duration
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 
 /**
  * Gemini API `generateContent` 대신 응답하는 로컬 서버입니다. 실제 Gemini를 호출하지 않습니다.
  *
- * 마지막 요청의 경로, API 키와 본문을 기록하고, [respond]로 정한 상태 코드와 본문으로 응답합니다. 사용 후 [close]로 서버를 닫습니다.
+ * 마지막 요청의 경로, API 키와 본문과 받은 요청 경로의 순서를 기록하고, [respond]로 정한 상태 코드와 본문으로 응답합니다.
+ * [respondFor]로 정한 모델의 요청에는 그 모델의 응답을 먼저 씁니다. 사용 후 [close]로 서버를 닫습니다.
  */
 class GeminiServerFixture : AutoCloseable {
     @Volatile
@@ -21,16 +24,26 @@ class GeminiServerFixture : AutoCloseable {
     @Volatile
     var requestBody: String = ""
 
+    val requestPaths: MutableList<String> = CopyOnWriteArrayList()
+
     @Volatile
     private var response = Response(200, "{}", Duration.ZERO)
+
+    private val modelResponses = ConcurrentHashMap<String, Response>()
 
     private val server =
         HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
             createContext("/") { exchange ->
                 requestPath = exchange.requestURI.path
+                requestPaths += exchange.requestURI.path
                 apiKey = exchange.requestHeaders.getFirst("x-goog-api-key")
                 requestBody = exchange.requestBody.use { String(it.readAllBytes()) }
-                val current = response
+                val current =
+                    modelResponses[
+                        exchange.requestURI.path
+                            .substringAfter("/models/")
+                            .substringBefore(":"),
+                    ] ?: response
                 Thread.sleep(current.delay.toMillis())
                 val bytes = current.body.toByteArray()
                 exchange.responseHeaders.add("Content-Type", "application/json")
@@ -50,6 +63,15 @@ class GeminiServerFixture : AutoCloseable {
         delay: Duration = Duration.ZERO,
     ) {
         response = Response(status, body, delay)
+    }
+
+    fun respondFor(
+        model: String,
+        status: Int,
+        body: String,
+        delay: Duration = Duration.ZERO,
+    ) {
+        modelResponses[model] = Response(status, body, delay)
     }
 
     /** [parts]를 첫 후보의 내용으로 담은 generateContent 응답 본문입니다. 각 원소는 `text`와 선택적인 `thought`를 가진 파트입니다. */
