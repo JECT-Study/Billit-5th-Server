@@ -11,6 +11,7 @@ import com.ject.module.member.domain.PlatformType
 import com.ject.module.member.domain.PolicyType
 import com.ject.module.notification.domain.NotificationSettingRepository
 import com.ject.module.notification.domain.NotificationSettings
+import com.ject.module.notification.domain.PushDeviceRepository
 import com.ject.module.notification.event.MarketingPushAgreed
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Service
@@ -28,12 +29,17 @@ import java.time.Clock
  * 마케팅 알림 설정은 광고성 정보 수신 동의이므로 `notification_setting`이 아니라 회원의 `marketing_push_agreed_at`에 저장하고,
  * 값이 바뀔 때만 같은 트랜잭션에서 `SETTINGS` 경로의 동의 이력을 남깁니다. 같은 값을 다시 보내면 이력도 알림도 만들지 않습니다.
  * 켜서 바뀌었으면 커밋한 뒤 [MarketingPushAgreed]를 처리해 동의 알림을 저장하고 푸시를 보냅니다. 끄는 경우에는 알림을 만들지 않습니다.
+ *
+ * 요청이 설정을 하나 이상 포함하고 바뀐 뒤 네 설정이 모두 꺼졌으면 같은 트랜잭션에서 그 회원의 모든 기기 토큰을 지웁니다.
+ * 설정을 끄는 요청은 회원 행을 배타적으로 잠가, 토큰 등록의 공유 잠금과 순서를 맞춥니다.
+ * 토큰을 지우지 못하면 설정 변경도 롤백합니다. 모든 설정이 꺼진 뒤 등록한 토큰은 발송할 때 설정으로 걸러지므로 지우지 않습니다.
  */
 @Service
 class UpdateNotificationSettingsUseCase(
     private val memberRepository: MemberRepository,
     private val memberRegistrationRepository: MemberRegistrationRepository,
     private val notificationSettingRepository: NotificationSettingRepository,
+    private val pushDeviceRepository: PushDeviceRepository,
     private val eventPublisher: ApplicationEventPublisher,
     private val clock: Clock,
 ) {
@@ -48,11 +54,13 @@ class UpdateNotificationSettingsUseCase(
         platform: PlatformType? = null,
         appVersion: String? = null,
     ): NotificationSettings {
+        val mayDisableAll =
+            marketingPushEnabled != null || settlementPushEnabled == false || receivedPushEnabled == false || expensePushEnabled == false
         val isLocked =
-            if (marketingPushEnabled == null) {
-                memberRepository.lockIfNotWithdrawn(memberId)
-            } else {
+            if (mayDisableAll) {
                 memberRepository.findActiveMemberForUpdate(memberId) != null
+            } else {
+                memberRepository.lockIfNotWithdrawn(memberId)
             }
         if (!isLocked) {
             throw BusinessException(CommonErrorCode.UNAUTHORIZED)
@@ -73,7 +81,13 @@ class UpdateNotificationSettingsUseCase(
                     updatedAt = clock.instant(),
                 )
             }
-        return settings.copy(marketingPushEnabled = memberRepository.isMarketingPushEnabled(memberId))
+        val result = settings.copy(marketingPushEnabled = memberRepository.isMarketingPushEnabled(memberId))
+        val hasChange =
+            settlementPushEnabled != null || receivedPushEnabled != null || expensePushEnabled != null || marketingPushEnabled != null
+        if (hasChange && result.isAllPushDisabled) {
+            pushDeviceRepository.deleteDevicesByMemberId(memberId)
+        }
+        return result
     }
 
     /** 값이 바뀌었을 때만 동의 이력을 남기고, 켠 경우에만 이벤트를 발행합니다. 현재 마케팅 약관이 없으면 예외를 던져 모두 롤백합니다. */

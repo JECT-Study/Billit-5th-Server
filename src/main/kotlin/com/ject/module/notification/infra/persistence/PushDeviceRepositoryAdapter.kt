@@ -32,6 +32,10 @@ class PushDeviceRepositoryAdapter(
         pushDeviceJpaRepository.deleteByMemberId(memberId)
     }
 
+    override fun deleteDevicesByMemberId(memberId: Long) {
+        pushDeviceJpaRepository.deleteByMemberId(memberId)
+    }
+
     override fun findByMemberIds(memberIds: Collection<Long>): List<PushDeviceToken> =
         if (memberIds.isEmpty()) {
             emptyList()
