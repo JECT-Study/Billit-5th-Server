@@ -17,6 +17,6 @@ enum class GeminiFailureReason {
     /** 4xx나 5xx로 응답했습니다. [GeminiException.statusCode]를 함께 줍니다. */
     HTTP_ERROR,
 
-    /** 요청이 차단됐거나 생성을 끝까지 마치지 못했거나 응답에 텍스트가 없습니다. */
+    /** 요청이 차단됐거나 생성을 끝까지 마치지 못했거나 응답 텍스트가 없거나 JSON이 아닙니다. */
     INVALID_RESPONSE,
 }

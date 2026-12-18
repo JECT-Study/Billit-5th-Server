@@ -77,6 +77,7 @@ class GeminiClientTest :
                             server.generatedResponse(listOf(mapOf("text" to "생각", "thought" to true))),
                             Duration.ZERO,
                         ),
+                    "JSON이 아닌 텍스트" to Triple(200, server.generatedResponse(listOf(mapOf("text" to """{"total":"""))), Duration.ZERO),
                     "응답 타임아웃" to Triple(200, server.generatedResponse(listOf(mapOf("text" to "{}"))), Duration.ofSeconds(2)),
                 )
 
@@ -99,27 +100,31 @@ class GeminiClientTest :
                     "차단된 요청" to (GeminiFailureReason.INVALID_RESPONSE to null),
                     "토큰 한도로 중단된 생성" to (GeminiFailureReason.INVALID_RESPONSE to null),
                     "사고 과정만 있는 응답" to (GeminiFailureReason.INVALID_RESPONSE to null),
+                    "JSON이 아닌 텍스트" to (GeminiFailureReason.INVALID_RESPONSE to null),
                     "응답 타임아웃" to (GeminiFailureReason.TIMEOUT to null),
                 )
         }
 
-        test("앞 모델이 오류 응답이나 타임아웃으로 실패하면 다음 모델로 한 번씩 호출하고 처음 성공한 모델의 텍스트를 반환한다") {
+        test("앞 모델이 오류 응답, 타임아웃이나 JSON이 아닌 응답으로 실패하면 다음 모델로 한 번씩 호출하고 처음 성공한 모델의 텍스트를 반환한다") {
             // given
             server.respondFor("best-model", 503, """{"error":{"code":503}}""")
             server.respondFor("second-model", 200, server.generatedResponse(listOf(mapOf("text" to "{}"))), Duration.ofSeconds(2))
-            server.respondFor("third-model", 200, server.generatedResponse(listOf(mapOf("text" to """{"total":3}"""))))
+            server.respondFor("third-model", 200, server.generatedResponse(listOf(mapOf("text" to "{\"total\":"))))
+            server.respondFor("fourth-model", 200, server.generatedResponse(listOf(mapOf("text" to """{"total":3}"""))))
             server.respondFor("unused-model", 200, server.generatedResponse(listOf(mapOf("text" to """{"total":4}"""))))
 
             // when
             val text =
-                client(readTimeout = Duration.ofMillis(500), models = listOf("best-model", "second-model", "third-model", "unused-model"))
-                    .generateJson("prompt", image, "image/png", schema)
+                client(
+                    readTimeout = Duration.ofMillis(500),
+                    models = listOf("best-model", "second-model", "third-model", "fourth-model", "unused-model"),
+                ).generateJson("prompt", image, "image/png", schema)
 
             // then
             assertSoftly {
                 text shouldBe """{"total":3}"""
                 server.requestPaths shouldBe
-                    listOf("best-model", "second-model", "third-model").map { "/v1beta/models/$it:generateContent" }
+                    listOf("best-model", "second-model", "third-model", "fourth-model").map { "/v1beta/models/$it:generateContent" }
             }
         }
 

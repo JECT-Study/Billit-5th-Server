@@ -8,6 +8,8 @@ import org.springframework.web.client.ResourceAccessException
 import org.springframework.web.client.RestClient
 import org.springframework.web.client.RestClientException
 import org.springframework.web.client.RestClientResponseException
+import tools.jackson.core.JacksonException
+import tools.jackson.databind.json.JsonMapper
 import java.net.SocketTimeoutException
 import java.net.http.HttpClient
 import java.net.http.HttpTimeoutException
@@ -34,7 +36,7 @@ class GeminiClient(
                 },
             ).build()
 
-    /** 생성을 끝까지 마친 첫 후보의 텍스트(사고 과정 제외)를 반환합니다. 모든 모델이 실패하면 마지막 모델의 [GeminiException]을 던집니다. */
+    /** 생성을 끝까지 마친 첫 후보의 텍스트(사고 과정 제외)가 JSON이면 반환합니다. 모든 모델이 실패하면 마지막 모델의 [GeminiException]을 던집니다. */
     fun generateJson(
         prompt: String,
         image: ByteArray,
@@ -108,11 +110,19 @@ class GeminiClient(
                 .filter { it.thought != true }
                 .mapNotNull { it.text }
                 .joinToString("")
-        if (text.isBlank()) {
+        if (text.isBlank() || !isJson(text)) {
             throw GeminiException(GeminiFailureReason.INVALID_RESPONSE)
         }
         return text
     }
+
+    private fun isJson(text: String): Boolean =
+        try {
+            jsonMapper.readTree(text)
+            true
+        } catch (_: JacksonException) {
+            false
+        }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     private data class GenerateContentResponse(
@@ -138,6 +148,7 @@ class GeminiClient(
 
     companion object {
         private val log = KotlinLogging.logger {}
+        private val jsonMapper = JsonMapper.builder().build()
 
         private const val FINISH_REASON_STOP = "STOP"
     }

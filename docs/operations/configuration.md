@@ -293,7 +293,7 @@ SELECT cron.alter_job(job_id := jobid, active := true) FROM cron.job WHERE jobna
 - `provider`는 `gemini`와 `none`을 받습니다. `none`이거나 `gemini`인데 API 키가 비어 있으면 기동 시 `receipt_recognition_unavailable` WARN 로그를 한 번 남기고, 영수증 인식은 Gemini를 호출하지 않고 503 `EXPENSE_RECOGNITION_UNAVAILABLE`로 응답합니다.
 - API 키는 결제를 연결한 Google Cloud 프로젝트의 유료 등급 키를 넣습니다. 키가 없어도 기동은 실패하지 않습니다.
 - 모델은 이미지 입력과 구조화 출력을 지원하는 모델 코드를 인식 품질이 높은 순서로 쉼표로 구분해 넣습니다. 기본값의 세 모델은 2026-12-18에 실제 영수증으로 응답을 확인했습니다.
-- 앞 모델의 호출이 오류 응답, 타임아웃이나 해석할 수 없는 응답으로 실패하면 `gemini_model_fallback` WARN 로그를 남기고 다음 모델로 한 번 호출합니다. 같은 모델은 다시 호출하지 않습니다. 마지막 모델까지 실패하면 503 `EXPENSE_RECOGNITION_UNAVAILABLE`로 응답합니다.
+- 앞 모델의 호출이 오류 응답, 타임아웃, 차단이나 JSON이 아닌 응답으로 실패하면 `gemini_model_fallback` WARN 로그를 남기고 다음 모델로 한 번 호출합니다. 같은 모델은 다시 호출하지 않습니다. 마지막 모델까지 실패하면 503 `EXPENSE_RECOGNITION_UNAVAILABLE`로 응답합니다.
 - 타임아웃은 모델마다 적용합니다. 모델 수 x (`connect-timeout` + `read-timeout`)이 Nginx 응답 대기 60초보다 짧아야 합니다. 기본값은 3 x 17초 = 51초입니다.
 - 네 프로필의 `spring.servlet.multipart`는 파일 15MB(`max-file-size`), 요청 전체 16MB(`max-request-size`)까지 받습니다. `file-size-threshold`를 요청 전체 상한과 같은 16MB로 두어 업로드를 Tomcat 임시 파일 없이 메모리에서만 받습니다. `resolve-lazily: true`로 multipart를 Controller가 읽을 때 해석해, 상한을 넘으면 영수증 인식 API가 413 `EXPENSE_RECEIPT_TOO_LARGE`로 응답합니다. 15MB는 Nginx 요청 본문 한도와 같습니다.
 
