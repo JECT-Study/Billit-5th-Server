@@ -1,5 +1,7 @@
 package com.ject.external.kakao
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties
+import com.fasterxml.jackson.annotation.JsonProperty
 import org.springframework.http.MediaType
 import org.springframework.http.client.JdkClientHttpRequestFactory
 import org.springframework.util.LinkedMultiValueMap
@@ -13,6 +15,7 @@ import java.time.Duration
  * 카카오 연결 끊기 API(`/v1/user/unlink`)를 어드민 키로 호출합니다.
  *
  * - 연결 2초, 응답 3초로 제한하고 재시도하지 않습니다.
+ * - 이미 연결이 끊긴 회원(오류 코드 `-101`)이면 성공으로 끝냅니다.
  * - 실패는 [KakaoUnlinkException]으로 던지며, 어드민 키는 예외에 담지 않습니다.
  */
 class KakaoUnlinkClient(
@@ -46,13 +49,28 @@ class KakaoUnlinkClient(
                 .retrieve()
                 .toBodilessEntity()
         } catch (exception: HttpClientErrorException) {
+            if (errorCode(exception) == NOT_REGISTERED_USER) return
             throw KakaoUnlinkException(exception.statusCode.value(), exception)
         } catch (exception: RestClientException) {
             throw KakaoUnlinkException(null, exception)
         }
     }
 
+    private fun errorCode(exception: HttpClientErrorException): Int? =
+        try {
+            exception.getResponseBodyAs(KakaoErrorResponse::class.java)?.code
+        } catch (_: RuntimeException) {
+            null
+        }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private data class KakaoErrorResponse(
+        @param:JsonProperty("code") val code: Int?,
+    )
+
     companion object {
+        /** 앱에 연결되지 않은 사용자입니다. 이미 연결이 끊긴 회원이면 연결 끊기 API도 400과 이 코드로 응답합니다. */
+        private const val NOT_REGISTERED_USER = -101
         private val CONNECT_TIMEOUT = Duration.ofSeconds(2)
         private val READ_TIMEOUT = Duration.ofSeconds(3)
     }

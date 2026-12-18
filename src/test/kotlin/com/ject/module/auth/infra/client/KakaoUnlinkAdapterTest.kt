@@ -16,6 +16,7 @@ class KakaoUnlinkAdapterTest :
     FunSpec({
         val requests = CopyOnWriteArrayList<Pair<String?, String>>()
         var status = 200
+        var responseBody = """{"id":12345}"""
         lateinit var server: HttpServer
 
         fun adapter(adminKey: String) =
@@ -47,12 +48,14 @@ class KakaoUnlinkAdapterTest :
         beforeTest {
             requests.clear()
             status = 200
+            responseBody = """{"id":12345}"""
             server =
                 HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
                     createContext("/v1/user/unlink") { exchange ->
                         val body = exchange.requestBody.use { String(it.readAllBytes()) }
                         requests.add(exchange.requestHeaders.getFirst("Authorization") to body)
-                        val bytes = """{"id":12345}""".toByteArray()
+                        val bytes = responseBody.toByteArray()
+                        exchange.responseHeaders.add("Content-Type", "application/json;charset=UTF-8")
                         exchange.sendResponseHeaders(status, bytes.size.toLong())
                         exchange.responseBody.use { it.write(bytes) }
                     }
@@ -72,7 +75,8 @@ class KakaoUnlinkAdapterTest :
 
         test("카카오가 거절하면 제공자 장애로 실패한다") {
             // given
-            status = 400
+            status = 401
+            responseBody = """{"msg":"InvalidAdminKey","code":-401}"""
 
             // when
             val exception = shouldThrow<BusinessException> { adapter("test-admin-key").unlink("12345") }
@@ -82,6 +86,18 @@ class KakaoUnlinkAdapterTest :
                 exception.errorCode shouldBe AuthErrorCode.SOCIAL_PROVIDER_UNAVAILABLE
                 requests.size shouldBe 1
             }
+        }
+
+        test("이미 연결이 끊긴 회원이라 카카오가 -101로 응답하면 성공으로 끝낸다") {
+            // given
+            status = 400
+            responseBody = """{"msg":"NotRegisteredUserException","code":-101}"""
+
+            // when
+            adapter("test-admin-key").unlink("12345")
+
+            // then
+            requests.size shouldBe 1
         }
 
         test("어드민 키가 비어 있으면 카카오를 호출하지 않는다") {

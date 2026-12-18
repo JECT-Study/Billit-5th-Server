@@ -143,6 +143,8 @@ class WithdrawMemberUseCase(
     ) {
         try {
             kakaoUnlinkPort.unlink(kakaoUserId)
+        } catch (_: BusinessException) {
+            // 어댑터가 실패 원인을 이미 로그로 남겨 다시 남기지 않습니다.
         } catch (exception: Exception) {
             log.warn(exception) { "event=kakao_unlink_failed memberId=$memberId" }
         }
