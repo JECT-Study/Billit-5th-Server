@@ -13,6 +13,8 @@ Kotlin, Spring Boot, Spring Data JPA와 PostgreSQL을 사용합니다. 코드 �
 | API 계약과 Scalar 변경 | [API 문서 가이드](docs/contributing/api-documentation.md) |
 | 문서 작성과 수정 | [문서 컨벤션](docs/contributing/documentation.md) |
 | 결정과 트레이드오프 기록 | [ADR 작성](docs/contributing/adr.md) |
+| 업무 영역의 동작, 데이터 모델과 동시성 설계 | [설계서](docs/design/README.md) |
+| 업무 영역 여러 개에 걸친 흐름과 잠금 충돌 확인 | [시나리오](docs/scenarios/README.md) |
 | Kotlin 코드와 Gradle Kotlin DSL 작성 | [코드 스타일](docs/contributing/code-style.md) |
 | DB 테이블, 컬럼, enum과 제약 이름 결정 | [DB 네이밍 가이드](docs/contributing/database-naming.md) |
 | Entity, Repository, 스키마와 트랜잭션 변경 | [영속성 가이드](docs/contributing/persistence.md) |
