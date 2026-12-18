@@ -4,6 +4,7 @@ import com.ject.global.error.BusinessException
 import com.ject.global.error.CommonErrorCode
 import com.ject.global.error.FieldError
 import com.ject.module.expense.domain.ExpenseRepository
+import com.ject.module.expense.domain.ExpenseUnavailableReason
 import com.ject.module.settlement.domain.Settlement
 import com.ject.module.settlement.domain.SettlementErrorCode
 import com.ject.module.settlement.domain.SettlementPreparationResult
@@ -39,7 +40,7 @@ class StartSettlementPreparationUseCase(
      * 3. 대상은 요청한 지출 ID에서 중복을 없앤 집합입니다. 대상이 없거나 [SettlementPreparationResult.MAX_EXPENSE_COUNT]개를 넘으면 400입니다.
      * 4. 발행 시각과 정산 방식이 없는 `DRAFT`를 새 토큰, 요청한 관리자와 현재 시각+[SettlementPreparationResult.DURATION](초 단위로 내림)의 만료 시각으로 저장합니다.
      * 5. 고른 지출을 조건부 UPDATE 한 번으로 점유하고, 점유한 수가 고른 수보다 적으면 409 `SETTLEMENT_EXPENSE_UNAVAILABLE`로 `DRAFT` 저장과 점유를 모두 롤백합니다. 없거나 삭제됐거나 다른 여행의 지출도 점유하지 못한 것으로 봅니다.
-     *    수정 잠금 때문에 점유하지 못한 지출이 있으면 그 지출의 요청 내 위치를 `expenseIds[인덱스]`로 응답의 `errors`에 담습니다. 같은 ID가 여러 번 들어왔으면 위치마다 담습니다.
+     *    점유하지 못한 지출마다 요청 내 위치를 `expenseIds[인덱스]`로, 이유(수정 중, 다른 정산에 포함, 없거나 삭제됨)를 응답의 `errors`에 담습니다. 같은 ID가 여러 번 들어왔으면 위치마다 담습니다.
      */
     @Transactional
     fun start(
@@ -80,11 +81,11 @@ class StartSettlementPreparationUseCase(
             )
         val occupiedCount = expenseRepository.occupyForSettlement(targetIds, tripId, settlementId, now)
         if (occupiedCount != targetIds.size) {
-            val lockedIds = expenseRepository.findEditLockedExpenseIds(targetIds, tripId, now).toSet()
+            val unavailableReasons = expenseRepository.findUnavailableReasons(targetIds, tripId, settlementId, now)
             val errors =
                 command.expenseIds
                     .mapIndexedNotNull { index, expenseId ->
-                        if (expenseId in lockedIds) FieldError(field = "expenseIds[$index]", reason = EDIT_LOCKED_REASON) else null
+                        unavailableReasons[expenseId]?.let { FieldError(field = "expenseIds[$index]", reason = it.message()) }
                     }.takeIf { it.isNotEmpty() }
             throw BusinessException(SettlementErrorCode.EXPENSE_UNAVAILABLE, errors = errors)
         }
@@ -92,7 +93,10 @@ class StartSettlementPreparationUseCase(
         return SettlementPreparationResult(settlementId, targetIds, lockToken, expiresAt)
     }
 
-    private companion object {
-        const val EDIT_LOCKED_REASON = "수정 중인 지출입니다."
-    }
+    private fun ExpenseUnavailableReason.message(): String =
+        when (this) {
+            ExpenseUnavailableReason.EDIT_LOCKED -> "수정 중인 지출입니다."
+            ExpenseUnavailableReason.IN_OTHER_SETTLEMENT -> "다른 정산에 포함된 지출입니다."
+            ExpenseUnavailableReason.NOT_FOUND -> "없거나 삭제된 지출입니다."
+        }
 }

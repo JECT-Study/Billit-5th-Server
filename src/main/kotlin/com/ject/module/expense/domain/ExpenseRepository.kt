@@ -202,14 +202,19 @@ interface ExpenseRepository {
     ): Int
 
     /**
-     * [expenseIds] 중 [tripId]의 삭제되지 않았고 정산이 점유하지 않았으며 [now]보다 늦게 만료되는 수정 잠금이 있는 지출의 ID를 오름차순으로 조회합니다.
-     * [occupyForSettlement]가 일부만 점유한 뒤 같은 트랜잭션에서 부르면, 점유하지 못한 지출 중 수정 중인 지출만 가려냅니다.
+     * [expenseIds] 중 [settlementId]의 정산이 점유하지 못한 지출의 ID와 그 이유를 조회합니다.
+     * [occupyForSettlement]가 일부만 점유한 뒤 같은 트랜잭션에서 부르면, 점유하지 못한 지출마다 이유를 알 수 있습니다.
+     *
+     * - 이유의 우선순위: [tripId]의 지출이 아니거나 없거나 삭제됐으면 [ExpenseUnavailableReason.NOT_FOUND], 다른 정산이 점유했으면 [ExpenseUnavailableReason.IN_OTHER_SETTLEMENT],
+     *   [now]보다 늦게 만료되는 수정 잠금이 있으면 [ExpenseUnavailableReason.EDIT_LOCKED]입니다.
+     * - 점유한 지출은 담지 않습니다.
      */
-    fun findEditLockedExpenseIds(
+    fun findUnavailableReasons(
         expenseIds: Collection<Long>,
         tripId: Long,
+        settlementId: Long,
         now: Instant,
-    ): List<Long>
+    ): Map<Long, ExpenseUnavailableReason>
 
     /**
      * [settlementId]의 정산이 점유한 [tripId]의 지출을 모두 풀고, 푼 지출 수를 반환합니다.

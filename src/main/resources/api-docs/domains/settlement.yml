@@ -249,7 +249,7 @@ paths:
         '409':
           description: |
             고른 지출 중 한 건 이상이 수정 중이거나 다른 정산에 포함돼 있거나, 없거나 삭제됐거나 이 여행의 지출이 아닙니다.
-            수정 중인 지출이 있으면 errors에 그 지출의 요청 내 위치를 `expenseIds[인덱스]`(0부터)로 담고, 같은 ID를 여러 번 보냈으면 위치마다 담습니다. 수정 중인 지출이 없으면 errors는 null입니다.
+            점유하지 못한 지출마다 errors에 요청 내 위치를 `expenseIds[인덱스]`(0부터)로, 이유를 `수정 중인 지출입니다.`, `다른 정산에 포함된 지출입니다.`, `없거나 삭제된 지출입니다.` 중 하나로 담고, 같은 ID를 여러 번 보냈으면 위치마다 담습니다.
 
             **오류 코드:** `SETTLEMENT_EXPENSE_UNAVAILABLE`
           content:
@@ -257,20 +257,16 @@ paths:
               schema:
                 "$ref": "../common/components.yml#/schemas/ErrorResponse"
               examples:
-                SETTLEMENT_EXPENSE_UNAVAILABLE_EDIT_LOCKED:
-                  summary: 수정 중인 지출이 있음
+                SETTLEMENT_EXPENSE_UNAVAILABLE:
+                  summary: 수정 중이거나 다른 정산에 포함됐거나 없는 지출이 있음
                   value:
                     code: SETTLEMENT_EXPENSE_UNAVAILABLE
                     message: 수정 중이거나 다른 정산에 포함된 지출이 있습니다. 지출을 다시 선택해주세요.
                     errors:
                     - field: expenseIds[1]
                       reason: 수정 중인 지출입니다.
-                SETTLEMENT_EXPENSE_UNAVAILABLE:
-                  summary: 다른 정산에 포함됐거나 없는 지출이 있음
-                  value:
-                    code: SETTLEMENT_EXPENSE_UNAVAILABLE
-                    message: 수정 중이거나 다른 정산에 포함된 지출이 있습니다. 지출을 다시 선택해주세요.
-                    errors: null
+                    - field: expenseIds[2]
+                      reason: 다른 정산에 포함된 지출입니다.
   "/api/v1/trips/{tripId}/settlements/{settlementId}/preparation":
     parameters:
     - "$ref": "./trip.yml#/components/parameters/TripId"

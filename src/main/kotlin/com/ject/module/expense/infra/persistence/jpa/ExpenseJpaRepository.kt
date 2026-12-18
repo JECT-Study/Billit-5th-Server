@@ -190,20 +190,11 @@ interface ExpenseJpaRepository : JpaRepository<Expense, Long> {
         @Param("now") now: Instant,
     ): Int
 
-    /** [occupyForSettlement]가 점유하지 못한 지출 중 수정 중인 지출만 가려냅니다. */
-    @Query(
-        """
-        SELECT e.id FROM Expense e
-        WHERE e.id IN :expenseIds AND e.tripId = :tripId AND e.deletedAt IS NULL AND e.settlementId IS NULL
-          AND e.editLockExpiresAt > :now
-        ORDER BY e.id
-        """,
-    )
-    fun findEditLockedIds(
-        @Param("expenseIds") expenseIds: Collection<Long>,
-        @Param("tripId") tripId: Long,
-        @Param("now") now: Instant,
-    ): List<Long>
+    /** 삭제된 지출도 포함해 [tripId]의 지출만 조회합니다. [occupyForSettlement] 뒤 점유하지 못한 이유를 가릴 때 씁니다. */
+    fun findAllByIdInAndTripId(
+        expenseIds: Collection<Long>,
+        tripId: Long,
+    ): List<Expense>
 
     /** [occupyForSettlement]와 같이 하위 쿼리의 `ORDER BY id FOR UPDATE`로 지출 ID 오름차순으로 행 잠금을 먼저 얻습니다. */
     @Modifying(clearAutomatically = true)

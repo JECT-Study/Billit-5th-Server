@@ -147,7 +147,7 @@ class StartSettlementPreparationUseCaseTest : IntegrationTestSupport() {
             }
         }
 
-        test("수정 중인 지출이 여럿이거나 같은 ID가 중복되면 요청 안의 위치마다 errors에 담고, 수정 중이 아닌 사유로 점유하지 못한 지출은 담지 않는다") {
+        test("점유하지 못한 지출이 여럿이거나 같은 ID가 중복되면 요청 안의 위치마다 이유와 함께 errors에 담는다") {
             // given
             val trip = createTrip()
             val available = insertExpense(trip)
@@ -171,6 +171,7 @@ class StartSettlementPreparationUseCaseTest : IntegrationTestSupport() {
                 failure.errors shouldBe
                     listOf(
                         FieldError("expenseIds[0]", "수정 중인 지출입니다."),
+                        FieldError("expenseIds[2]", "다른 정산에 포함된 지출입니다."),
                         FieldError("expenseIds[3]", "수정 중인 지출입니다."),
                         FieldError("expenseIds[4]", "수정 중인 지출입니다."),
                     )
@@ -179,7 +180,7 @@ class StartSettlementPreparationUseCaseTest : IntegrationTestSupport() {
             }
         }
 
-        test("다른 정산에 포함됐거나 삭제됐거나 다른 여행의 지출이거나 없는 지출이 있으면 409로 거절한다") {
+        test("다른 정산에 포함됐거나 삭제됐거나 다른 여행의 지출이거나 없는 지출이 있으면 409로 거절하고 이유를 errors에 담는다") {
             // given
             val trip = createTrip()
             val otherTrip = createTrip()
@@ -203,7 +204,13 @@ class StartSettlementPreparationUseCaseTest : IntegrationTestSupport() {
             // then
             assertSoftly {
                 failures.mapValues { it.value.errorCode } shouldBe cases.mapValues { SettlementErrorCode.EXPENSE_UNAVAILABLE }
-                failures.mapValues { it.value.errors } shouldBe cases.mapValues { null }
+                failures.mapValues { it.value.errors?.map { error -> error.reason } } shouldBe
+                    mapOf(
+                        "다른 정산에 포함" to listOf("다른 정산에 포함된 지출입니다."),
+                        "삭제됨" to listOf("없거나 삭제된 지출입니다."),
+                        "다른 여행의 지출" to listOf("없거나 삭제된 지출입니다."),
+                        "없는 지출" to listOf("없거나 삭제된 지출입니다."),
+                    )
                 findExpense(available)["settlement_id"] shouldBe null
                 countSettlements(trip.tripId) shouldBe 0
             }

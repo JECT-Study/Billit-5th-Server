@@ -12,6 +12,7 @@ import com.ject.module.expense.domain.ExpenseRepository
 import com.ject.module.expense.domain.ExpenseSettlementCounts
 import com.ject.module.expense.domain.ExpenseShareAmount
 import com.ject.module.expense.domain.ExpenseShareTotalResult
+import com.ject.module.expense.domain.ExpenseUnavailableReason
 import com.ject.module.expense.infra.persistence.jdsl.ExpenseJdslRepository
 import com.ject.module.expense.infra.persistence.jpa.ExpenseItemJpaRepository
 import com.ject.module.expense.infra.persistence.jpa.ExpenseItemMemberJpaRepository
@@ -217,11 +218,28 @@ class ExpenseRepositoryAdapter(
         now: Instant,
     ): Int = expenseJpaRepository.occupyForSettlement(expenseIds, tripId, settlementId, now)
 
-    override fun findEditLockedExpenseIds(
+    override fun findUnavailableReasons(
         expenseIds: Collection<Long>,
         tripId: Long,
+        settlementId: Long,
         now: Instant,
-    ): List<Long> = expenseJpaRepository.findEditLockedIds(expenseIds, tripId, now)
+    ): Map<Long, ExpenseUnavailableReason> {
+        val expenses = expenseJpaRepository.findAllByIdInAndTripId(expenseIds, tripId).associateBy { it.id }
+        return expenseIds
+            .distinct()
+            .mapNotNull { id ->
+                val expense = expenses[id]
+                val reason =
+                    when {
+                        expense == null || expense.isDeleted() -> ExpenseUnavailableReason.NOT_FOUND
+                        expense.settlementId == settlementId -> null
+                        expense.settlementId != null -> ExpenseUnavailableReason.IN_OTHER_SETTLEMENT
+                        expense.editLockExpiresAt?.isAfter(now) == true -> ExpenseUnavailableReason.EDIT_LOCKED
+                        else -> null
+                    }
+                reason?.let { id to it }
+            }.toMap()
+    }
 
     override fun releaseSettlementOccupation(
         settlementId: Long,
