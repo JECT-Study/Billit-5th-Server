@@ -4,6 +4,7 @@ import com.ject.module.settlement.domain.IncompleteTransferCountResult
 import com.ject.module.settlement.domain.SettlementSendTotalResult
 import com.ject.module.settlement.domain.SettlementStatus
 import com.ject.module.settlement.domain.Transfer
+import com.ject.module.trip.domain.TripMemberStatus
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
@@ -64,5 +65,43 @@ interface TransferJpaRepository : JpaRepository<Transfer, Long> {
     fun deleteByParticipants(
         @Param("settlementIds") settlementIds: Collection<Long>,
         @Param("tripMemberIds") tripMemberIds: Collection<Long>,
+    ): Int
+
+    /** [deleteBetweenWithdrawn]이 지울 송금 관계가 있는 정산 ID를 같은 조건으로 조회합니다. */
+    @Query(
+        """
+        SELECT DISTINCT t.settlementId FROM Transfer t
+        WHERE t.settlementId IN (SELECT s.id FROM Settlement s WHERE s.status = :inProgressStatus AND s.deletedAt IS NULL)
+          AND (
+              (t.senderTripMemberId IN :tripMemberIds
+                  AND t.receiverTripMemberId IN (SELECT tm.id FROM TripMember tm WHERE tm.status = :withdrawnStatus))
+              OR (t.receiverTripMemberId IN :tripMemberIds
+                  AND t.senderTripMemberId IN (SELECT tm.id FROM TripMember tm WHERE tm.status = :withdrawnStatus))
+          )
+        """,
+    )
+    fun findSettlementIdsBetweenWithdrawn(
+        @Param("tripMemberIds") tripMemberIds: Collection<Long>,
+        @Param("inProgressStatus") inProgressStatus: SettlementStatus,
+        @Param("withdrawnStatus") withdrawnStatus: TripMemberStatus,
+    ): List<Long>
+
+    @Modifying(clearAutomatically = true)
+    @Query(
+        """
+        DELETE FROM Transfer t
+        WHERE t.settlementId IN (SELECT s.id FROM Settlement s WHERE s.status = :inProgressStatus AND s.deletedAt IS NULL)
+          AND (
+              (t.senderTripMemberId IN :tripMemberIds
+                  AND t.receiverTripMemberId IN (SELECT tm.id FROM TripMember tm WHERE tm.status = :withdrawnStatus))
+              OR (t.receiverTripMemberId IN :tripMemberIds
+                  AND t.senderTripMemberId IN (SELECT tm.id FROM TripMember tm WHERE tm.status = :withdrawnStatus))
+          )
+        """,
+    )
+    fun deleteBetweenWithdrawn(
+        @Param("tripMemberIds") tripMemberIds: Collection<Long>,
+        @Param("inProgressStatus") inProgressStatus: SettlementStatus,
+        @Param("withdrawnStatus") withdrawnStatus: TripMemberStatus,
     ): Int
 }

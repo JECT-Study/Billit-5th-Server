@@ -292,6 +292,68 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
             }
         }
 
+        test("탈퇴하면 정산중 정산에서 상대방도 이미 탈퇴한 송금 관계만 지우고 그 정산에 기록 삭제 시각을 남기며 상대방이 참여 중인 송금 관계와 정산 상태는 그대로 둔다") {
+            // given
+            val memberId = createMember("GOOGLE")
+            val tripId = createTrip()
+            val me = addTripMember(tripId, memberId, "민지", "MEMBER", "MEMBER")
+            val earlier = addTripMember(tripId, createMember("GOOGLE"), "지훈", "MEMBER", "WITHDRAWN")
+            val active = addTripMember(tripId, createMember("GOOGLE"), "서연", "ADMIN", "MEMBER")
+
+            val inProgress = createSettlement(tripId, "IN_PROGRESS", active)
+            insertTransfer(tripId, inProgress, sender = earlier, receiver = me)
+            insertTransfer(tripId, inProgress, sender = me, receiver = earlier)
+            val keptToActive = insertTransfer(tripId, inProgress, sender = me, receiver = active)
+            val keptFromActive = insertTransfer(tripId, inProgress, sender = active, receiver = me)
+            val keptUnrelated = insertTransfer(tripId, inProgress, sender = earlier, receiver = active)
+
+            val completed = createSettlement(tripId, "COMPLETED", active)
+            insertTransfer(tripId, completed, sender = earlier, receiver = me)
+            val keptCompleted = insertTransfer(tripId, completed, sender = active, receiver = earlier)
+
+            val untouched = createSettlement(tripId, "IN_PROGRESS", active)
+            val keptUntouched = insertTransfer(tripId, untouched, sender = me, receiver = active)
+
+            // when
+            withdrawMemberUseCase.withdraw(memberId, emptySet(), null)
+
+            // then
+            assertSoftly {
+                findTransferIds(tripId) shouldContainExactlyInAnyOrder
+                    listOf(keptToActive, keptFromActive, keptUnrelated, keptCompleted, keptUntouched)
+                jdbc.queryForObject("SELECT status::text FROM settlement WHERE id = ?", String::class.java, inProgress) shouldBe
+                    "IN_PROGRESS"
+                findRecordsDeletedAt(inProgress) shouldNotBe null
+                findRecordsDeletedAt(untouched) shouldBe null
+                jdbc.queryForObject("SELECT status::text FROM settlement WHERE id = ?", String::class.java, completed) shouldBe "COMPLETED"
+            }
+        }
+
+        test("관리자가 탈퇴하면 정산중 정산에서 함께 탈퇴한 비로그인 참여자 사이와 관리자와의 송금 관계도 지우고 참여 중인 회원과의 송금 관계는 그대로 둔다") {
+            // given
+            val adminMemberId = createMember("GOOGLE")
+            val tripId = createTrip()
+            val admin = addTripMember(tripId, adminMemberId, "민지", "ADMIN", "MEMBER")
+            val active = addTripMember(tripId, createMember("GOOGLE"), "지훈", "MEMBER", "MEMBER")
+            val guest = addGuest(tripId, "서연")
+            val otherGuest = addGuest(tripId, "도윤")
+
+            val inProgress = createSettlement(tripId, "IN_PROGRESS", admin)
+            insertTransfer(tripId, inProgress, sender = guest, receiver = otherGuest)
+            insertTransfer(tripId, inProgress, sender = guest, receiver = admin)
+            val keptToActive = insertTransfer(tripId, inProgress, sender = otherGuest, receiver = active)
+
+            // when
+            withdrawMemberUseCase.withdraw(adminMemberId, emptySet(), null)
+
+            // then
+            assertSoftly {
+                findTransferIds(tripId) shouldContainExactlyInAnyOrder listOf(keptToActive)
+                jdbc.queryForObject("SELECT status::text FROM settlement WHERE id = ?", String::class.java, inProgress) shouldBe
+                    "IN_PROGRESS"
+            }
+        }
+
         test("탈퇴 회원의 기록을 이미 지운 정산이면 처음 기록한 삭제 시각을 바꾸지 않는다") {
             // given
             val memberId = createMember("GOOGLE")
