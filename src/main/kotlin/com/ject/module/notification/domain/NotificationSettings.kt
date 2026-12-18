@@ -21,6 +21,10 @@ data class NotificationSettings(
             NotificationType.MARKETING_AGREED -> marketingPushEnabled
         }
 
+    /** 네 설정이 모두 꺼져 있는지 반환합니다. */
+    val isAllPushDisabled: Boolean
+        get() = !settlementPushEnabled && !receivedPushEnabled && !expensePushEnabled && !marketingPushEnabled
+
     companion object {
         /** 설정을 바꾼 적이 없는 회원의 설정입니다. 서비스 알림 세 설정은 켜져 있고 마케팅 알림은 꺼져 있습니다. */
         val DEFAULT = NotificationSettings(settlementPushEnabled = true, receivedPushEnabled = true, expensePushEnabled = true)

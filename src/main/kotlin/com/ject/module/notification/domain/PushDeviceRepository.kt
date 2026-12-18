@@ -36,6 +36,15 @@ interface PushDeviceRepository {
      */
     fun deleteByMemberId(memberId: Long)
 
+    /**
+     * 회원의 모든 기기 토큰을 지웁니다. 알림 설정이 모두 꺼졌을 때 호출합니다. 영수증을 기다리는 티켓은 지우지 않아 발송 결과를 계속 확인합니다.
+     * 토큰이 없으면 아무것도 하지 않습니다. DB 오류는 그대로 던집니다.
+     *
+     * - 호출 전 검증: 회원 행을 먼저 잠가, 토큰 등록과 순서를 맞춥니다.
+     * - 트랜잭션: 호출하는 UseCase의 트랜잭션에 참여합니다. 설정 변경과 함께 커밋되거나 함께 롤백됩니다.
+     */
+    fun deleteDevicesByMemberId(memberId: Long)
+
     /** 회원들이 등록한 토큰을 모두 반환합니다. 세션이 종료됐거나 만료됐는지는 보지 않습니다. */
     fun findByMemberIds(memberIds: Collection<Long>): List<PushDeviceToken>
 
