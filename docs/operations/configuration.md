@@ -211,7 +211,7 @@ SELECT cron.alter_job(job_id := jobid, active := true) FROM cron.job WHERE jobna
 | `kakao.admin-key` | `KAKAO_ADMIN_KEY` | 빈 값 | 빈 값 | 선택, 카카오 어드민 키. 탈퇴한 회원의 카카오 연결 끊기에 씀 |
 
 - `kakao.admin-key`를 뺀 값이 비어 있으면 기동이 실패합니다. 환경마다 클라이언트 ID를 하나만 받습니다.
-- `kakao.admin-key`가 비어 있으면 기동 시 WARN 로그를 한 번 남기고 카카오 연결 끊기를 호출하지 않습니다. `kakao.unlink-uri`는 `https://kapi.kakao.com/v1/user/unlink`이며 `test`는 접속할 수 없는 주소를 둡니다.
+- `kakao.admin-key`가 비어 있으면 기동 시와 탈퇴로 연결 끊기를 건너뛸 때마다 WARN 로그를 남기고 카카오 연결 끊기를 호출하지 않습니다. `kakao.unlink-uri`는 `https://kapi.kakao.com/v1/user/unlink`이며 `test`는 접속할 수 없는 주소를 둡니다.
 - 카카오로 가입한 회원이 탈퇴하면 커밋 뒤 지우기 전 카카오 회원번호(ID 토큰의 `sub`)로 연결 끊기를 한 번 요청합니다. 연결 2초, 응답 3초로 제한하고, 실패해도 탈퇴는 유지하며 다시 시도하지 않습니다.
 - `google.jwk-set-uri`는 `https://www.googleapis.com/oauth2/v3/certs`, `kakao.jwk-set-uri`는 `https://kauth.kakao.com/.well-known/jwks.json`입니다. `test`는 접속할 수 없는 주소를 두고, 테스트에서 자체 서명 키를 제공하는 주소로 덮어씁니다.
 - ID 토큰은 RS256 서명, `iss`, `aud`, `exp`를 확인합니다. 허용 `iss`는 구글 `https://accounts.google.com`, `accounts.google.com`, 카카오 `https://kauth.kakao.com`이며 시계 차이는 60초까지 허용합니다.

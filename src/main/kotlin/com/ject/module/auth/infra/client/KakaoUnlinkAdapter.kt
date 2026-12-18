@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component
 /**
  * 카카오 연결 끊기를 [KakaoUnlinkClient]로 호출합니다.
  *
- * - 어드민 키가 비어 있으면 기동 시 WARN 로그를 한 번 남기고, 카카오 호출 없이 성공으로 끝냅니다.
+ * - 어드민 키가 비어 있으면 기동 시와 연결 끊기를 건너뛸 때마다 WARN 로그를 남기고, 카카오 호출 없이 성공으로 끝냅니다.
  * - 어드민 키와 카카오 회원번호는 로그에 남기지 않습니다.
  */
 @Component
@@ -31,7 +31,11 @@ class KakaoUnlinkAdapter(
     }
 
     override fun unlink(kakaoUserId: String) {
-        val client = client ?: return
+        val client =
+            client ?: run {
+                log.warn { "event=kakao_unlink_skipped reason=admin_key_missing" }
+                return
+            }
         try {
             client.unlink(kakaoUserId)
         } catch (exception: KakaoUnlinkException) {
