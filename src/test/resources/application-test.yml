@@ -132,7 +132,7 @@ app:
       provider: gemini
   gemini:
     api-key: ""
-    model: gemini-test-model
+    models: gemini-test-model
     base-url: http://invalid
     connect-timeout: 2s
     read-timeout: 20s

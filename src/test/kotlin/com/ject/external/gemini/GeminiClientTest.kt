@@ -20,10 +20,11 @@ class GeminiClientTest :
         fun client(
             baseUrl: String = server.baseUrl,
             readTimeout: Duration = Duration.ofSeconds(5),
+            models: List<String> = listOf("test-model"),
         ) = GeminiClient(
             GeminiProperties(
                 apiKey = "test-api-key",
-                model = "test-model",
+                models = models,
                 baseUrl = baseUrl,
                 connectTimeout = Duration.ofSeconds(2),
                 readTimeout = readTimeout,
@@ -76,6 +77,7 @@ class GeminiClientTest :
                             server.generatedResponse(listOf(mapOf("text" to "생각", "thought" to true))),
                             Duration.ZERO,
                         ),
+                    "JSON이 아닌 텍스트" to Triple(200, server.generatedResponse(listOf(mapOf("text" to """{"total":"""))), Duration.ZERO),
                     "응답 타임아웃" to Triple(200, server.generatedResponse(listOf(mapOf("text" to "{}"))), Duration.ofSeconds(2)),
                 )
 
@@ -98,8 +100,50 @@ class GeminiClientTest :
                     "차단된 요청" to (GeminiFailureReason.INVALID_RESPONSE to null),
                     "토큰 한도로 중단된 생성" to (GeminiFailureReason.INVALID_RESPONSE to null),
                     "사고 과정만 있는 응답" to (GeminiFailureReason.INVALID_RESPONSE to null),
+                    "JSON이 아닌 텍스트" to (GeminiFailureReason.INVALID_RESPONSE to null),
                     "응답 타임아웃" to (GeminiFailureReason.TIMEOUT to null),
                 )
+        }
+
+        test("앞 모델이 오류 응답, 타임아웃이나 JSON이 아닌 응답으로 실패하면 다음 모델로 한 번씩 호출하고 처음 성공한 모델의 텍스트를 반환한다") {
+            // given
+            server.respondFor("best-model", 503, """{"error":{"code":503}}""")
+            server.respondFor("second-model", 200, server.generatedResponse(listOf(mapOf("text" to "{}"))), Duration.ofSeconds(2))
+            server.respondFor("third-model", 200, server.generatedResponse(listOf(mapOf("text" to "{\"total\":"))))
+            server.respondFor("fourth-model", 200, server.generatedResponse(listOf(mapOf("text" to """{"total":3}"""))))
+            server.respondFor("unused-model", 200, server.generatedResponse(listOf(mapOf("text" to """{"total":4}"""))))
+
+            // when
+            val text =
+                client(
+                    readTimeout = Duration.ofMillis(500),
+                    models = listOf("best-model", "second-model", "third-model", "fourth-model", "unused-model"),
+                ).generateJson("prompt", image, "image/png", schema)
+
+            // then
+            assertSoftly {
+                text shouldBe """{"total":3}"""
+                server.requestPaths shouldBe
+                    listOf("best-model", "second-model", "third-model", "fourth-model").map { "/v1beta/models/$it:generateContent" }
+            }
+        }
+
+        test("모든 모델이 실패하면 마지막 모델의 실패 사유로 GeminiException을 던진다") {
+            // given
+            server.respondFor("best-model", 503, """{"error":{"code":503}}""")
+            server.respondFor("last-model", 429, """{"error":{"code":429}}""")
+
+            // when
+            val exception =
+                shouldThrow<GeminiException> {
+                    client(models = listOf("best-model", "last-model")).generateJson("prompt", image, "image/png", schema)
+                }
+
+            // then
+            assertSoftly {
+                (exception.reason to exception.statusCode) shouldBe (GeminiFailureReason.HTTP_ERROR to 429)
+                server.requestPaths.size shouldBe 2
+            }
         }
 
         test("연결할 수 없는 주소이면 CONNECTION 사유로 실패한다") {

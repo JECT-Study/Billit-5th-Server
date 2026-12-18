@@ -32,7 +32,13 @@ class GeminiReceiptRecognitionAdapterTest :
             adapter =
                 GeminiReceiptRecognitionAdapter(
                     GeminiClient(
-                        GeminiProperties("test-api-key", "test-model", server.baseUrl, Duration.ofSeconds(2), Duration.ofSeconds(5)),
+                        GeminiProperties(
+                            "test-api-key",
+                            listOf("test-model"),
+                            server.baseUrl,
+                            Duration.ofSeconds(2),
+                            Duration.ofSeconds(5),
+                        ),
                     ),
                     jsonMapper,
                 )
