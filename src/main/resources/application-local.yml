@@ -92,6 +92,8 @@ app:
       kakao:
         native-app-key: ${KAKAO_NATIVE_APP_KEY:local-kakao-native-app-key}
         jwk-set-uri: https://kauth.kakao.com/.well-known/jwks.json
+        admin-key: ${KAKAO_ADMIN_KEY:}
+        unlink-uri: https://kapi.kakao.com/v1/user/unlink
       apple:
         client-id: ${APPLE_CLIENT_ID:local-apple-client-id}
         team-id: ${APPLE_TEAM_ID:local-apple-team-id}

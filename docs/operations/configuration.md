@@ -208,8 +208,11 @@ SELECT cron.alter_job(job_id := jobid, active := true) FROM cron.job WHERE jobna
 | --- | --- | --- | --- | --- |
 | `google.client-id` | `GOOGLE_CLIENT_ID` | 가짜 기본값 | 테스트 전용 값 | 필수. dev는 개발용, prod는 출시용 웹 클라이언트 ID |
 | `kakao.native-app-key` | `KAKAO_NATIVE_APP_KEY` | 가짜 기본값 | 테스트 전용 값 | 필수, 카카오 네이티브 앱 키 |
+| `kakao.admin-key` | `KAKAO_ADMIN_KEY` | 빈 값 | 빈 값 | 선택, 카카오 어드민 키. 탈퇴한 회원의 카카오 연결 끊기에 씀 |
 
-- 값이 비어 있으면 기동이 실패합니다. 환경마다 클라이언트 ID를 하나만 받습니다.
+- `kakao.admin-key`를 뺀 값이 비어 있으면 기동이 실패합니다. 환경마다 클라이언트 ID를 하나만 받습니다.
+- `kakao.admin-key`가 비어 있으면 기동 시 WARN 로그를 한 번 남기고 카카오 연결 끊기를 호출하지 않습니다. `kakao.unlink-uri`는 `https://kapi.kakao.com/v1/user/unlink`이며 `test`는 접속할 수 없는 주소를 둡니다.
+- 카카오로 가입한 회원이 탈퇴하면 커밋 뒤 지우기 전 카카오 회원번호(ID 토큰의 `sub`)로 연결 끊기를 한 번 요청합니다. 연결 2초, 응답 3초로 제한하고, 실패해도 탈퇴는 유지하며 다시 시도하지 않습니다.
 - `google.jwk-set-uri`는 `https://www.googleapis.com/oauth2/v3/certs`, `kakao.jwk-set-uri`는 `https://kauth.kakao.com/.well-known/jwks.json`입니다. `test`는 접속할 수 없는 주소를 두고, 테스트에서 자체 서명 키를 제공하는 주소로 덮어씁니다.
 - ID 토큰은 RS256 서명, `iss`, `aud`, `exp`를 확인합니다. 허용 `iss`는 구글 `https://accounts.google.com`, `accounts.google.com`, 카카오 `https://kauth.kakao.com`이며 시계 차이는 60초까지 허용합니다.
 - JWKS 조회는 연결 2초, 응답 3초로 제한하고 결과를 10분간 캐시합니다. 캐시가 만료되거나 캐시에 없는 키의 토큰이 오면 다시 가져오되, 둘을 합쳐 30초에 두 번까지만 제공자에 요청합니다. 제공자 장애나 이 재조회 제한으로 가져오지 못하면 마지막으로 받은 키 목록을 마지막 조회 성공 후 최대 1시간까지 계속 사용합니다(장애 내성 50분과 캐시 10분). 모르는 키의 토큰이 재조회 한도를 채워도 마지막 키 목록에 있는 키의 토큰은 그 목록으로 검증합니다. 이 값들은 코드에 고정하고, 시각은 주입받은 `Clock`으로 판단합니다.
