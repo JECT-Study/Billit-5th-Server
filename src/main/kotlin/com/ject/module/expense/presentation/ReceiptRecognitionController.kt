@@ -53,6 +53,7 @@ class ReceiptRecognitionController(
                         receipt.items.map {
                             ReceiptRecognitionResponse.Item(
                                 name = it.name,
+                                originalName = it.originalName,
                                 amount = it.amount?.setScale(2, RoundingMode.UNNECESSARY)?.toPlainString(),
                                 discountAmount = it.discountAmount?.setScale(2, RoundingMode.UNNECESSARY)?.toPlainString(),
                             )

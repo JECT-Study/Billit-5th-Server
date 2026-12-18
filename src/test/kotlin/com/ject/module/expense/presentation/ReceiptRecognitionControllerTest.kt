@@ -78,15 +78,15 @@ class ReceiptRecognitionControllerTest : IntegrationTestSupport() {
                 received.add((invocation.getArgument<ByteArray>(0)).toList() to invocation.getArgument(1))
                 uploadFilesDuringRecognition.add(uploadTempFiles())
                 ReceiptRecognitionResult(
-                    name = "Sushi Bar",
+                    name = "STARBUCKS COFFEE 신주쿠미나미구치점",
                     paidDate = LocalDate.parse("2026-11-05"),
                     currency = ExpenseCurrency.USD,
                     amount = BigDecimal("12.3"),
                     discountAmount = null,
                     items =
                         listOf(
-                            ReceiptRecognitionResult.Item("Sushi", BigDecimal("10"), BigDecimal("1.5")),
-                            ReceiptRecognitionResult.Item(null, BigDecimal("2.345"), BigDecimal("-1")),
+                            ReceiptRecognitionResult.Item("가" + "😀".repeat(30), "寿司", BigDecimal("10"), BigDecimal("1.5")),
+                            ReceiptRecognitionResult.Item(null, null, BigDecimal("2.345"), BigDecimal("-1")),
                         ),
                 )
             }.`when`(receiptRecognitionPort).recognize(anyImage(), anyString())
@@ -101,15 +101,20 @@ class ReceiptRecognitionControllerTest : IntegrationTestSupport() {
                     mapOf(
                         "data" to
                             mapOf(
-                                "name" to "Sushi Bar",
+                                "name" to "STARBUCKS COFFEE 신주쿠",
                                 "paidDate" to "2026-11-05",
                                 "currency" to "USD",
                                 "amount" to "12.30",
                                 "discountAmount" to null,
                                 "items" to
                                     listOf(
-                                        mapOf("name" to "Sushi", "amount" to "10.00", "discountAmount" to "1.50"),
-                                        mapOf("name" to null, "amount" to null, "discountAmount" to null),
+                                        mapOf(
+                                            "name" to "가" + "😀".repeat(24),
+                                            "originalName" to "寿司",
+                                            "amount" to "10.00",
+                                            "discountAmount" to "1.50",
+                                        ),
+                                        mapOf("name" to null, "originalName" to null, "amount" to null, "discountAmount" to null),
                                     ),
                             ),
                     )
@@ -131,8 +136,8 @@ class ReceiptRecognitionControllerTest : IntegrationTestSupport() {
                     discountAmount = BigDecimal("200"),
                     items =
                         listOf(
-                            ReceiptRecognitionResult.Item("Coffee", BigDecimal("5000"), BigDecimal("50")),
-                            ReceiptRecognitionResult.Item("Cake", BigDecimal("6000"), BigDecimal("100")),
+                            ReceiptRecognitionResult.Item("커피", "Coffee", BigDecimal("5000"), BigDecimal("50")),
+                            ReceiptRecognitionResult.Item("케이크", "Cake", BigDecimal("6000"), BigDecimal("100")),
                         ),
                 ),
             ).`when`(receiptRecognitionPort).recognize(anyImage(), anyString())
@@ -163,8 +168,8 @@ class ReceiptRecognitionControllerTest : IntegrationTestSupport() {
                         "discountAmount" to "200.00",
                         "items" to
                             listOf(
-                                mapOf("name" to "Coffee", "amount" to "5000.00", "discountAmount" to "50.00"),
-                                mapOf("name" to "Cake", "amount" to "6000.00", "discountAmount" to "100.00"),
+                                mapOf("name" to "커피", "originalName" to "Coffee", "amount" to "5000.00", "discountAmount" to "50.00"),
+                                mapOf("name" to "케이크", "originalName" to "Cake", "amount" to "6000.00", "discountAmount" to "100.00"),
                             ),
                     )
             }

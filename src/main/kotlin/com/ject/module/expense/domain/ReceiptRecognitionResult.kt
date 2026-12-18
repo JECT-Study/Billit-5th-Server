@@ -18,9 +18,10 @@ data class ReceiptRecognitionResult(
     val discountAmount: BigDecimal?,
     val items: List<Item>,
 ) {
-    /** [amount]는 상품 할인 전 품목 금액, [discountAmount]는 그 품목의 상품 할인액입니다. */
+    /** [name]은 한국어로 옮긴 품목명, [originalName]은 영수증에 적힌 품목명입니다. [amount]는 상품 할인 전 품목 금액, [discountAmount]는 그 품목의 상품 할인액입니다. */
     data class Item(
         val name: String?,
+        val originalName: String?,
         val amount: BigDecimal?,
         val discountAmount: BigDecimal?,
     )

@@ -18,6 +18,7 @@ data class ReceiptRecognitionResponse(
     /** 명세의 `RecognizedItem`입니다. */
     data class Item(
         val name: String?,
+        val originalName: String?,
         val amount: String?,
         val discountAmount: String?,
     )
