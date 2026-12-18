@@ -42,7 +42,13 @@ class SocialIdTokenAdapterTest :
         ) = SocialIdTokenAdapter(
             SocialLoginProperties(
                 google = SocialLoginProperties.Google(clientId = GOOGLE_CLIENT_ID, jwkSetUri = googleJwkSetUri),
-                kakao = SocialLoginProperties.Kakao(nativeAppKey = KAKAO_APP_KEY, jwkSetUri = kakaoJwkSetUri),
+                kakao =
+                    SocialLoginProperties.Kakao(
+                        nativeAppKey = KAKAO_APP_KEY,
+                        jwkSetUri = kakaoJwkSetUri,
+                        adminKey = "",
+                        unlinkUri = "http://127.0.0.1/kakao/unlink",
+                    ),
                 apple =
                     SocialLoginProperties.Apple(
                         clientId = APPLE_CLIENT_ID,

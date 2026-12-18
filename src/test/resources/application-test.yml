@@ -92,6 +92,8 @@ app:
       kakao:
         native-app-key: test-kakao-native-app-key
         jwk-set-uri: http://invalid/kakao/jwks
+        admin-key: ""
+        unlink-uri: http://invalid/kakao/unlink
       apple:
         client-id: test-apple-client-id
         team-id: test-apple-team-id
