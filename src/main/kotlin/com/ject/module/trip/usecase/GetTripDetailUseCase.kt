@@ -70,7 +70,7 @@ class GetTripDetailUseCase(
             WithdrawnParticipantNamePolicy.names(
                 tripMembers
                     .filter { it.status == TripMemberStatus.WITHDRAWN }
-                    .associate { checkNotNull(it.id) to it.memberId?.let { memberId -> withdrawnAts[memberId] } },
+                    .associate { checkNotNull(it.id) to (it.memberId?.let { memberId -> withdrawnAts[memberId] } ?: it.guestWithdrawnAt) },
             )
 
         val participants = mutableListOf<TripDetailResult.Participant>()
@@ -132,6 +132,6 @@ class GetTripDetailUseCase(
             TripMemberStatus.MEMBER -> tripMember.joinedAt
             TripMemberStatus.GUEST -> tripMember.createdAt
             TripMemberStatus.LEFT -> tripMember.leftAt
-            TripMemberStatus.WITHDRAWN -> tripMember.memberId?.let { withdrawnAts[it] }
+            TripMemberStatus.WITHDRAWN -> tripMember.memberId?.let { withdrawnAts[it] } ?: tripMember.guestWithdrawnAt
         }
 }

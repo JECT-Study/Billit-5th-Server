@@ -54,6 +54,10 @@ class TripMember(
     var leftAt: Instant? = leftAt
         protected set
 
+    /** 비로그인 참여자의 탈퇴 시각입니다. 탈퇴 처리가 [updatedAt]에 탈퇴 시각을 기록하고 그 뒤로 행을 바꾸지 않아서 이 값을 씁니다. 회원이거나 탈퇴하지 않았으면 `null`입니다. */
+    val guestWithdrawnAt: Instant?
+        get() = if (memberId == null && status == TripMemberStatus.WITHDRAWN) updatedAt else null
+
     /** 여행을 나갑니다. 지출과 정산에서 계속 참조하도록 행은 지우지 않습니다. */
     fun leave(leftAt: Instant) {
         this.status = TripMemberStatus.LEFT

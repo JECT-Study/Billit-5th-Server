@@ -38,7 +38,7 @@ class ParticipantNameResolver(
         return withdrawnByTrip
             .flatMap { withdrawn ->
                 WithdrawnParticipantNamePolicy
-                    .names(withdrawn.associate { it.tripMemberId to it.memberId?.let { id -> withdrawnAts[id] } })
+                    .names(withdrawn.associate { it.tripMemberId to (it.memberId?.let { id -> withdrawnAts[id] } ?: it.guestWithdrawnAt) })
                     .entries
             }.associate { it.key to it.value }
     }

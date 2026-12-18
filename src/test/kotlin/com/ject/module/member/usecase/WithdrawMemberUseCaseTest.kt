@@ -12,6 +12,7 @@ import com.ject.module.expense.domain.SaveExpenseDraftCommand
 import com.ject.module.expense.domain.SplitType
 import com.ject.module.expense.usecase.CreateExpenseDraftUseCase
 import com.ject.module.member.domain.WithdrawalReasonType
+import com.ject.module.notification.implement.ParticipantNameResolver
 import com.ject.module.notification.usecase.RegisterPushTokenUseCase
 import com.ject.module.settlement.domain.SettlementStatus
 import com.ject.module.settlement.usecase.GetSettlementDetailUseCase
@@ -56,6 +57,9 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
 
     @Autowired
     private lateinit var getSettlementDetailUseCase: GetSettlementDetailUseCase
+
+    @Autowired
+    private lateinit var participantNameResolver: ParticipantNameResolver
 
     @Autowired
     private lateinit var getSettlementStatementUseCase: GetSettlementStatementUseCase
@@ -380,6 +384,83 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
             ) shouldBe listOf(adminDraftId)
         }
 
+        test("관리자가 탈퇴하면 그 여행의 비로그인 참여자도 탈퇴로 바꾸고 닉네임을 비우며, 관리자가 아닌 여행의 비로그인 참여자는 그대로 둔다") {
+            // given
+            val adminMemberId = createMember("GOOGLE")
+            val otherAdminMemberId = createMember("GOOGLE")
+            val administeredTripId = createTrip()
+            val joinedTripId = createTrip()
+            addTripMember(administeredTripId, adminMemberId, "민지", "ADMIN", "MEMBER")
+            val administeredGuestId = addGuest(administeredTripId, "서연")
+            addTripMember(joinedTripId, otherAdminMemberId, "하준", "ADMIN", "MEMBER")
+            addTripMember(joinedTripId, adminMemberId, "민지", "MEMBER", "MEMBER")
+            val joinedGuestId = addGuest(joinedTripId, "도윤")
+
+            // when
+            withdrawMemberUseCase.withdraw(adminMemberId, emptySet(), null)
+
+            // then
+            assertSoftly {
+                findTripMember(administeredGuestId) shouldBe mapOf("status" to "WITHDRAWN", "trip_nickname" to null)
+                findTripMember(joinedGuestId) shouldBe mapOf("status" to "GUEST", "trip_nickname" to "도윤")
+            }
+        }
+
+        test("관리자 탈퇴로 탈퇴한 비로그인 참여자는 뒤에 다른 회원이 탈퇴해도 탈퇴한 사용자 번호가 바뀌지 않는다") {
+            // given
+            val adminMemberId = createMember("GOOGLE")
+            val laterMemberId = createMember("GOOGLE")
+            val tripId = createTrip()
+            val adminTripMemberId = addTripMember(tripId, adminMemberId, "민지", "ADMIN", "MEMBER")
+            val guestId = addGuest(tripId, "서연")
+            val laterTripMemberId = addTripMember(tripId, laterMemberId, "하준", "MEMBER", "MEMBER")
+            withdrawMemberUseCase.withdraw(adminMemberId, emptySet(), null)
+            val namesAfterAdmin = participantNameResolver.displayNames(listOf(tripRepository.findParticipants(tripId)))
+
+            // when
+            withdrawMemberUseCase.withdraw(laterMemberId, emptySet(), null)
+
+            // then
+            val names = participantNameResolver.displayNames(listOf(tripRepository.findParticipants(tripId)))
+            assertSoftly {
+                namesAfterAdmin[guestId] shouldBe "탈퇴한 사용자 2"
+                names[adminTripMemberId] shouldBe "탈퇴한 사용자 1"
+                names[guestId] shouldBe "탈퇴한 사용자 2"
+                names[laterTripMemberId] shouldBe "탈퇴한 사용자 3"
+            }
+        }
+
+        test("관리자가 탈퇴하면 그 여행의 완료 정산에서 비로그인 참여자의 기록도 지우고 정산중 정산의 기록은 남긴다") {
+            // given
+            val adminMemberId = createMember("GOOGLE")
+            val tripId = createTrip()
+            val admin = addTripMember(tripId, adminMemberId, "민지", "ADMIN", "MEMBER")
+            val member = addTripMember(tripId, createMember("GOOGLE"), "하준", "MEMBER", "MEMBER")
+            val guest = addGuest(tripId, "서연")
+
+            val completed = createSettlement(tripId, "COMPLETED", admin)
+            val guestExpense = includeExpense(tripId, completed, payer = guest, shares = listOf(guest, member))
+            val memberExpense = includeExpense(tripId, completed, payer = member, shares = listOf(guest, member))
+            insertTransfer(tripId, completed, sender = guest, receiver = member)
+
+            val inProgress = createSettlement(tripId, "IN_PROGRESS", admin)
+            val inProgressExpense = includeExpense(tripId, inProgress, payer = guest, shares = listOf(guest, member))
+            val inProgressTransfer = insertTransfer(tripId, inProgress, sender = member, receiver = guest)
+
+            // when
+            withdrawMemberUseCase.withdraw(adminMemberId, emptySet(), null)
+
+            // then
+            assertSoftly {
+                findShares(tripId) shouldContainExactlyInAnyOrder
+                    listOf(memberExpense to member, inProgressExpense to guest, inProgressExpense to member)
+                findSnapshotExpenseIds(tripId) shouldNotContain guestExpense
+                findTransferIds(tripId) shouldContainExactlyInAnyOrder listOf(inProgressTransfer)
+                findRecordsDeletedAt(completed) shouldNotBe null
+                findRecordsDeletedAt(inProgress) shouldBe null
+            }
+        }
+
         test("관리자가 탈퇴하면 그 관리자의 여행에 다른 참여자가 저장한 지출 임시저장본도 지운다") {
             // given
             val adminMemberId = createMember("GOOGLE")
@@ -624,6 +705,23 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
                 status,
             ),
         )
+
+    private fun addGuest(
+        tripId: Long,
+        tripNickname: String,
+    ): Long =
+        checkNotNull(
+            jdbc.queryForObject(
+                "INSERT INTO trip_member (trip_id, member_id, trip_nickname, role, status, created_at, updated_at) " +
+                    "VALUES (?, NULL, ?, 'MEMBER', 'GUEST', now(), now()) RETURNING id",
+                Long::class.java,
+                tripId,
+                tripNickname,
+            ),
+        )
+
+    private fun findTripMember(tripMemberId: Long): Map<String, Any?> =
+        jdbc.queryForMap("SELECT status::text AS status, trip_nickname FROM trip_member WHERE id = ?", tripMemberId)
 
     private fun addManualRate(
         tripId: Long,

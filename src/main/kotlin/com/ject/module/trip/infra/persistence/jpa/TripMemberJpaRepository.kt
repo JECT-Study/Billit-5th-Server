@@ -75,4 +75,22 @@ interface TripMemberJpaRepository : JpaRepository<TripMember, Long> {
         @Param("withdrawnStatus") withdrawnStatus: TripMemberStatus,
         @Param("withdrawnAt") withdrawnAt: Instant,
     ): Int
+
+    @Modifying(clearAutomatically = true)
+    @Query(
+        """
+        UPDATE TripMember tm
+        SET tm.status = :withdrawnStatus,
+            tm.tripNickname = NULL,
+            tm.updatedAt = :withdrawnAt
+        WHERE tm.tripId IN :tripIds
+          AND tm.status = :guestStatus
+        """,
+    )
+    fun withdrawGuests(
+        @Param("tripIds") tripIds: Collection<Long>,
+        @Param("guestStatus") guestStatus: TripMemberStatus,
+        @Param("withdrawnStatus") withdrawnStatus: TripMemberStatus,
+        @Param("withdrawnAt") withdrawnAt: Instant,
+    ): Int
 }

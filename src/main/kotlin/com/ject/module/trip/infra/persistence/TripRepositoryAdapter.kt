@@ -149,6 +149,7 @@ class TripRepositoryAdapter(
                 tripNickname = it.tripNickname,
                 role = it.role,
                 status = it.status,
+                guestWithdrawnAt = it.guestWithdrawnAt,
             )
         }
 
@@ -170,6 +171,16 @@ class TripRepositoryAdapter(
             withdrawnStatus = TripMemberStatus.WITHDRAWN,
             withdrawnAt = withdrawnAt,
         )
+
+    override fun withdrawGuests(
+        tripIds: Collection<Long>,
+        withdrawnAt: Instant,
+    ): Int =
+        if (tripIds.isEmpty()) {
+            0
+        } else {
+            tripMemberJpaRepository.withdrawGuests(tripIds, TripMemberStatus.GUEST, TripMemberStatus.WITHDRAWN, withdrawnAt)
+        }
 
     override fun recordRecordsDeleted(
         tripId: Long,

@@ -161,6 +161,17 @@ interface TripRepository {
         withdrawnAt: Instant,
     ): Int
 
+    /**
+     * [tripIds] 여행의 비로그인 참여자(`GUEST`)를 탈퇴(`WITHDRAWN`)로 바꾸고 여행방 닉네임을 비운 뒤 바꾼 참여 정보 수를 반환합니다. 빈 목록이면 조회하지 않습니다.
+     *
+     * 관리자 탈퇴로 삭제한 여행에만 씁니다. 정산서와 알림은 이 참여자를 탈퇴 회원처럼 '탈퇴한 사용자 N'으로 부릅니다.
+     * 트랜잭션: 호출하는 UseCase의 트랜잭션에 참여합니다.
+     */
+    fun withdrawGuests(
+        tripIds: Collection<Long>,
+        withdrawnAt: Instant,
+    ): Int
+
     /** 지출 업무가 탈퇴 회원이 결제한 지출을 지운 여행에 처음 지운 시각을 [now]로 남깁니다. 이미 남긴 시각은 바꾸지 않습니다. 트랜잭션은 호출하는 쪽이 엽니다. */
     fun recordRecordsDeleted(
         tripId: Long,
