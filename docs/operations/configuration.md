@@ -252,6 +252,7 @@ SELECT cron.alter_job(job_id := jobid, active := true) FROM cron.job WHERE jobna
 - 값이 없거나 `http://`, `https://`로 시작하지 않으면 기동이 실패합니다.
 - 가입할 때 동의받는 약관은 이용약관(`TERMS`), 개인정보(`PRIVACY`), 마케팅 수신(`MARKETING`)이며, 종류별로 시행 시각이 지난 버전 중 가장 최근 버전을 사용합니다.
 - `app.member.consent.cleanup-cron`은 네 프로필 모두 `0 40 3 * * *`(한국 시각 매일 03:40, 운영 DB 백업 04:00 전)이며 탈퇴 시각이 한국 시간 기준 1년 이상 지난 회원의 `member_consent` 행을 모두 지웁니다.
+- `app.member.withdrawal-reason.cleanup-cron`은 네 프로필 모두 `0 10 3 * * *`(한국 시각 매일 03:10, 운영 DB 백업 04:00 전)이며 탈퇴 날짜가 한국 시간 기준 오늘의 90일 전 날짜보다 앞선 `withdrawal_reason` 행을 지웁니다. 사유 행에는 탈퇴 시각이 없어 날짜로 판단하므로, 탈퇴 날짜가 오늘의 90일 전 날짜와 같은 행은 다음 날 배치가 지웁니다.
 
 ## 여행 초대 링크
 

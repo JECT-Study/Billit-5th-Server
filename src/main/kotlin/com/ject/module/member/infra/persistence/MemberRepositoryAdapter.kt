@@ -19,6 +19,7 @@ import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.stereotype.Repository
 import java.time.Clock
 import java.time.Instant
+import java.time.LocalDate
 
 @Repository
 class MemberRepositoryAdapter(
@@ -151,6 +152,9 @@ class MemberRepositoryAdapter(
     override fun saveWithdrawalReasons(reasons: List<WithdrawalReason>) {
         withdrawalReasonJpaRepository.saveAll(reasons)
     }
+
+    override fun deleteWithdrawalReasonsWithdrawnBefore(cutoff: LocalDate): Int =
+        withdrawalReasonJpaRepository.deleteByWithdrawnOnBefore(cutoff)
 
     private fun isUniqueViolation(
         exception: DataIntegrityViolationException,

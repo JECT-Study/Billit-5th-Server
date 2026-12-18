@@ -1,6 +1,7 @@
 package com.ject.module.member.domain
 
 import java.time.Instant
+import java.time.LocalDate
 
 interface MemberRepository {
     /** 제공자와 외부 사용자 ID(`sub`)로 회원을 찾습니다. 탈퇴로 외부 사용자 ID를 지운 회원은 찾지 않습니다. */
@@ -136,4 +137,7 @@ interface MemberRepository {
 
     /** 탈퇴 사유를 회원 ID 없이 저장합니다. 트랜잭션은 호출하는 UseCase가 엽니다. */
     fun saveWithdrawalReasons(reasons: List<WithdrawalReason>)
+
+    /** 탈퇴 날짜가 [cutoff]보다 앞선 탈퇴 사유를 지우고 지운 건수를 반환합니다. 트랜잭션은 호출하는 UseCase가 엽니다. */
+    fun deleteWithdrawalReasonsWithdrawnBefore(cutoff: LocalDate): Int
 }
