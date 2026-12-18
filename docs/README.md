@@ -10,6 +10,7 @@
 | OpenAPI 계약과 Scalar | [API 문서](contributing/api-documentation.md) |
 | 문서 구성과 표현 | [문서 컨벤션](contributing/documentation.md) |
 | 결정의 이유 기록 | [ADR 작성](contributing/adr.md) |
+| 설계서 작성 | [설계서 작성](contributing/design-documentation.md) |
 | 업무 영역별 동작과 데이터 모델 | [설계서](design/README.md) |
 | 업무 영역 여러 개에 걸친 시간 순서 흐름 | [시나리오](scenarios/README.md) |
 | Kotlin 표현, 타입 계약과 포맷 | [코드 스타일](contributing/code-style.md) |
