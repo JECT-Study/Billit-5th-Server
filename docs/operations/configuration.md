@@ -385,6 +385,7 @@ SELECT cron.alter_job(job_id := jobid, active := true) FROM cron.job WHERE jobna
 | `spring.lifecycle.timeout-per-shutdown-phase` | `20s` | 배포 환경의 컨테이너 종료 대기(30초)보다 짧게 둡니다. |
 | `server.forward-headers-strategy` | `native` | 배포 환경에서는 Nginx가 전달한 `X-Forwarded-*` 헤더로 요청 주소를 판단합니다. |
 | `spring.datasource.hikari.connection-timeout` | `5000`(밀리초) | DB에 연결할 수 없을 때 요청과 상태 확인의 대기 시간을 제한합니다. |
+| `spring.datasource.hikari.data-source-properties.logServerErrorDetail` | `false` | PostgreSQL 오류의 상세 문구에 담긴 입력값을 로그와 예외 메시지에서 제외합니다. 위반한 제약 이름은 남습니다. |
 
 ## 상태 확인과 지표
 

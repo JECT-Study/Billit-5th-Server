@@ -33,6 +33,8 @@ private val log = KotlinLogging.logger {}
 
 외부 응답과 예외 메시지에도 민감정보가 포함될 수 있습니다. 객체 전체를 넘기지 않고 필요한 필드를 선택합니다.
 
+PostgreSQL은 제약 위반 오류의 상세 문구에 입력값을 담습니다. JDBC 설정 `logServerErrorDetail=false`로 상세 문구를 제외하고, 원인은 남아 있는 제약 이름으로 확인합니다.
+
 ### 업무 로그 예시
 
 ```kotlin
