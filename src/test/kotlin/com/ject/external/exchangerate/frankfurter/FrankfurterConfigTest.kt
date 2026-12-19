@@ -106,7 +106,7 @@ class FrankfurterConfigTest :
             }
         }
 
-        test("응답이 설정한 응답 대기 시간을 넘기면 TIMEOUT으로 실패한다") {
+        test("응답이 설정한 응답 대기 시간을 넘기면 READ_TIMEOUT으로 실패한다") {
             // given
             val baseUrl = startServer(delay = Duration.ofSeconds(2))
             val properties = FrankfurterProperties("ECB", baseUrl, configuredTimeout("connect-timeout"), Duration.ofMillis(300))
@@ -116,10 +116,10 @@ class FrankfurterConfigTest :
             val failure = shouldThrow<ExchangeRateException> { client.fetch("JPY", setOf("KRW"), date) }
 
             // then
-            failure.reason shouldBe ExchangeRateFailureReason.TIMEOUT
+            failure.reason shouldBe ExchangeRateFailureReason.READ_TIMEOUT
         }
 
-        test("연결 준비가 설정한 연결 대기 시간 안에 끝나지 않으면 응답 대기 시간을 기다리지 않고 TIMEOUT으로 실패한다") {
+        test("연결 준비가 설정한 연결 대기 시간 안에 끝나지 않으면 응답 대기 시간을 기다리지 않고 CONNECT_TIMEOUT으로 실패한다") {
             // given
             val baseUrl = startSilentHttpsServer()
             val properties = FrankfurterProperties("ECB", baseUrl, Duration.ofMillis(300), configuredTimeout("read-timeout"))
@@ -132,12 +132,12 @@ class FrankfurterConfigTest :
 
             // then
             assertSoftly {
-                failure.reason shouldBe ExchangeRateFailureReason.TIMEOUT
+                failure.reason shouldBe ExchangeRateFailureReason.CONNECT_TIMEOUT
                 elapsed shouldBeLessThan Duration.ofSeconds(5)
             }
         }
 
-        test("연결 준비 시간도 응답 대기 시간에 포함해 세므로 연결 대기 시간 전에 응답 대기 시간이 지나면 TIMEOUT으로 실패한다") {
+        test("연결 준비 시간도 응답 대기 시간에 포함해 세므로 연결 대기 시간 전에 응답 대기 시간이 지나면 READ_TIMEOUT으로 실패한다") {
             // given
             val baseUrl = startSilentHttpsServer()
             val properties = FrankfurterProperties("ECB", baseUrl, configuredTimeout("connect-timeout"), Duration.ofMillis(300))
@@ -150,7 +150,7 @@ class FrankfurterConfigTest :
 
             // then
             assertSoftly {
-                failure.reason shouldBe ExchangeRateFailureReason.TIMEOUT
+                failure.reason shouldBe ExchangeRateFailureReason.READ_TIMEOUT
                 elapsed shouldBeLessThan Duration.ofSeconds(3)
             }
         }
