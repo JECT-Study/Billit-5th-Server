@@ -65,10 +65,13 @@ class NotificationPushSender(
         val memberByToken = devices.associate { it.pushToken to it.memberId }
         tickets
             .filter { it.error != null && !it.isDeviceNotRegistered }
-            .groupBy { it.error }
-            .forEach { (error, failed) ->
+            .groupBy { it.error to it.message }
+            .forEach { (failure, failed) ->
                 val notificationIds = failed.map { notificationByMember.getValue(memberByToken.getValue(it.pushToken)).id }
-                log.error { "event=push_ticket_failed error=$error count=${failed.size} notificationIds=$notificationIds" }
+                log.error {
+                    "event=push_ticket_failed error=${failure.first} count=${failed.size} " +
+                        "notificationIds=$notificationIds message=${failure.second}"
+                }
             }
     }
 

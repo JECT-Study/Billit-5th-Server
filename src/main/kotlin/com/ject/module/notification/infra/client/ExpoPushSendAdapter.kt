@@ -35,6 +35,7 @@ class ExpoPushSendAdapter(
                     ticketId = ticket.id,
                     error = ticket.error,
                     isDeviceNotRegistered = ticket.error == DEVICE_NOT_REGISTERED,
+                    message = ticket.message,
                 )
             }
         }
@@ -60,7 +61,7 @@ class ExpoPushSendAdapter(
                 if (!exception.isRetryable || delay == null) {
                     log.error {
                         "event=expo_push_failed operation=$operation reason=${exception.reason} status=${exception.statusCode} " +
-                            "count=$count attempts=${attempt + 1}"
+                            "code=${exception.errorCode} count=$count attempts=${attempt + 1}"
                     }
                     return null
                 }

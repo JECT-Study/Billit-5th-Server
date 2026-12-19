@@ -1,6 +1,7 @@
 package com.ject.external.expo
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties
+import io.micrometer.observation.ObservationRegistry
 import org.springframework.http.MediaType
 import org.springframework.http.client.JdkClientHttpRequestFactory
 import org.springframework.web.client.ResourceAccessException
@@ -18,10 +19,11 @@ data class ExpoPushMessage(
     val data: Map<String, String>,
 )
 
-/** 메시지 하나의 발송 접수 결과입니다. 접수되면 [id]가 있고, 아니면 [error]에 Expo의 오류 코드가 있습니다. */
+/** 메시지 하나의 발송 접수 결과입니다. 접수되면 [id]가 있고, 아니면 [error]에 Expo의 오류 코드가, [message]에 푸시 토큰을 가린 실패 설명이 있습니다. */
 data class ExpoPushTicket(
     val id: String?,
     val error: String?,
+    val message: String? = null,
 )
 
 /** 접수한 메시지의 전달 결과입니다. 실패하면 [error]에 Expo의 오류 코드가, [message]에 푸시 토큰을 가린 실패 설명이 있습니다. */
@@ -39,10 +41,12 @@ data class ExpoPushReceipt(
  */
 class ExpoPushClient(
     private val properties: ExpoPushProperties,
+    observationRegistry: ObservationRegistry = ObservationRegistry.NOOP,
 ) {
     private val restClient =
         RestClient
             .builder()
+            .observationRegistry(observationRegistry)
             .baseUrl(properties.baseUrl)
             .requestFactory(
                 JdkClientHttpRequestFactory(HttpClient.newBuilder().connectTimeout(properties.connectTimeout).build()).apply {
@@ -57,7 +61,13 @@ class ExpoPushClient(
         if (tickets == null || tickets.size != messages.size) {
             throw ExpoPushException(ExpoPushFailureReason.INVALID_RESPONSE)
         }
-        return tickets.map { ExpoPushTicket(id = if (it.status == STATUS_OK) it.id else null, error = it.details?.error ?: it.errorCode()) }
+        return tickets.map {
+            ExpoPushTicket(
+                id = if (it.status == STATUS_OK) it.id else null,
+                error = it.details?.error ?: it.errorCode(),
+                message = it.maskedMessage(),
+            )
+        }
     }
 
     /** [ticketIds]의 영수증을 조회합니다. 아직 결과가 없거나 보관 기간이 지난 티켓은 결과에서 빠집니다. */
@@ -92,10 +102,31 @@ class ExpoPushClient(
                 }
             throw ExpoPushException(if (timeout) ExpoPushFailureReason.TIMEOUT else ExpoPushFailureReason.CONNECTION, cause = exception)
         } catch (exception: RestClientResponseException) {
-            throw ExpoPushException(ExpoPushFailureReason.HTTP_ERROR, exception.statusCode.value(), exception)
+            throw ExpoPushException(ExpoPushFailureReason.HTTP_ERROR, exception.statusCode.value(), exception, requestErrorCode(exception))
         } catch (exception: RestClientException) {
             throw ExpoPushException(ExpoPushFailureReason.INVALID_RESPONSE, cause = exception)
         }
+
+    private fun requestErrorCode(exception: RestClientResponseException): String? =
+        try {
+            exception
+                .getResponseBodyAs(ErrorsResponse::class.java)
+                ?.errors
+                ?.firstOrNull()
+                ?.code
+        } catch (_: RuntimeException) {
+            null
+        }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private data class ErrorsResponse(
+        val errors: List<RequestError>?,
+    )
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private data class RequestError(
+        val code: String?,
+    )
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     private data class SendResponse(
