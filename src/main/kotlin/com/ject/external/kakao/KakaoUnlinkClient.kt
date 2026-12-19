@@ -2,6 +2,7 @@ package com.ject.external.kakao
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties
 import com.fasterxml.jackson.annotation.JsonProperty
+import io.micrometer.observation.ObservationRegistry
 import org.springframework.http.MediaType
 import org.springframework.http.client.JdkClientHttpRequestFactory
 import org.springframework.util.LinkedMultiValueMap
@@ -21,10 +22,12 @@ import java.time.Duration
 class KakaoUnlinkClient(
     private val adminKey: String,
     private val unlinkUri: String,
+    observationRegistry: ObservationRegistry = ObservationRegistry.NOOP,
 ) {
     private val restClient =
         RestClient
             .builder()
+            .observationRegistry(observationRegistry)
             .requestFactory(
                 JdkClientHttpRequestFactory(HttpClient.newBuilder().connectTimeout(CONNECT_TIMEOUT).build()).apply {
                     setReadTimeout(READ_TIMEOUT)
@@ -49,8 +52,9 @@ class KakaoUnlinkClient(
                 .retrieve()
                 .toBodilessEntity()
         } catch (exception: HttpClientErrorException) {
-            if (errorCode(exception) == NOT_REGISTERED_USER) return
-            throw KakaoUnlinkException(exception.statusCode.value(), exception)
+            val errorCode = errorCode(exception)
+            if (errorCode == NOT_REGISTERED_USER) return
+            throw KakaoUnlinkException(exception.statusCode.value(), exception, errorCode)
         } catch (exception: RestClientException) {
             throw KakaoUnlinkException(null, exception)
         }
@@ -80,4 +84,6 @@ class KakaoUnlinkClient(
 class KakaoUnlinkException(
     val statusCode: Int?,
     cause: Throwable,
+    /** 카카오 오류 응답의 `code` 값입니다. 읽을 수 없으면 `null`입니다. */
+    val errorCode: Int? = null,
 ) : RuntimeException("카카오 연결 끊기 API 호출에 실패했습니다: status=$statusCode", cause)

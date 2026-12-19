@@ -7,6 +7,7 @@ import com.ject.module.auth.domain.AuthErrorCode
 import com.ject.module.auth.infra.SocialLoginProperties
 import com.ject.module.auth.usecase.port.KakaoUnlinkPort
 import io.github.oshai.kotlinlogging.KotlinLogging
+import io.micrometer.observation.ObservationRegistry
 import org.springframework.stereotype.Component
 
 /**
@@ -18,11 +19,12 @@ import org.springframework.stereotype.Component
 @Component
 class KakaoUnlinkAdapter(
     properties: SocialLoginProperties,
+    observationRegistry: ObservationRegistry = ObservationRegistry.NOOP,
 ) : KakaoUnlinkPort {
     private val client =
         properties.kakao.adminKey
             .takeIf { it.isNotBlank() }
-            ?.let { KakaoUnlinkClient(adminKey = it, unlinkUri = properties.kakao.unlinkUri) }
+            ?.let { KakaoUnlinkClient(adminKey = it, unlinkUri = properties.kakao.unlinkUri, observationRegistry = observationRegistry) }
 
     init {
         if (client == null) {
@@ -39,7 +41,9 @@ class KakaoUnlinkAdapter(
         try {
             client.unlink(kakaoUserId)
         } catch (exception: KakaoUnlinkException) {
-            log.error { "event=kakao_unlink_failed status=${exception.statusCode} cause=${exception.cause?.javaClass?.simpleName}" }
+            log.error {
+                "event=kakao_unlink_failed status=${exception.statusCode} code=${exception.errorCode} cause=${exception.cause?.javaClass?.simpleName}"
+            }
             throw BusinessException(AuthErrorCode.SOCIAL_PROVIDER_UNAVAILABLE)
         }
     }
