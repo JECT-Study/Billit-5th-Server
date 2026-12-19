@@ -6,6 +6,7 @@ import com.sun.net.httpserver.HttpServer
 import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
+import io.kotest.matchers.comparables.shouldBeLessThan
 import io.kotest.matchers.shouldBe
 import io.micrometer.observation.ObservationRegistry
 import org.springframework.boot.context.properties.bind.Binder
@@ -13,13 +14,20 @@ import org.springframework.boot.context.properties.source.ConfigurationPropertyS
 import org.springframework.boot.env.YamlPropertySourceLoader
 import org.springframework.core.io.ClassPathResource
 import java.math.BigDecimal
+import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.net.SocketException
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
+import kotlin.concurrent.thread
 
 class FrankfurterConfigTest :
     FunSpec({
@@ -27,11 +35,11 @@ class FrankfurterConfigTest :
         val clock = Clock.fixed(Instant.parse("2026-12-19T00:00:00Z"), ZoneOffset.UTC)
         val date = LocalDate.parse("2026-12-19")
         val body = """[{"date":"2026-12-18","base":"JPY","quote":"KRW","rate":9.0909}]"""
-        lateinit var server: HttpServer
+        val cleanups = mutableListOf<() -> Unit>()
 
         // 응답을 늦추는 요청이 다음 요청을 막지 않도록 요청마다 스레드를 씁니다.
         fun startServer(delay: Duration): String {
-            server =
+            val server =
                 HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
                     createContext("/") { exchange ->
                         Thread.sleep(delay.toMillis())
@@ -43,7 +51,28 @@ class FrankfurterConfigTest :
                     executor = Executors.newCachedThreadPool()
                     start()
                 }
+            cleanups += { server.stop(0) }
             return "http://127.0.0.1:${server.address.port}"
+        }
+
+        // TCP 연결은 받지만 TLS 응답을 보내지 않아 HTTPS 연결 준비가 끝나지 않는 서버입니다. 연결을 계속 붙잡습니다.
+        fun startSilentHttpsServer(): String {
+            val server = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
+            val accepted = CopyOnWriteArrayList<Socket>()
+            thread(isDaemon = true) {
+                try {
+                    while (true) {
+                        accepted += server.accept()
+                    }
+                } catch (_: SocketException) {
+                    // 서버를 닫으면 accept가 끝납니다.
+                }
+            }
+            cleanups += {
+                server.close()
+                accepted.forEach { runCatching { it.close() } }
+            }
+            return "https://127.0.0.1:${server.localPort}"
         }
 
         // application-test.yml의 app.exchange-rate.frankfurter 값을 읽습니다.
@@ -54,7 +83,10 @@ class FrankfurterConfigTest :
                 .get()
         }
 
-        afterTest { server.stop(0) }
+        afterTest {
+            cleanups.forEach { it() }
+            cleanups.clear()
+        }
 
         test("응답이 2초를 넘어도 설정 파일의 응답 대기 시간 안에 오면 환율을 받는다") {
             // given
@@ -85,5 +117,57 @@ class FrankfurterConfigTest :
 
             // then
             failure.reason shouldBe ExchangeRateFailureReason.TIMEOUT
+        }
+
+        test("연결 준비가 설정한 연결 대기 시간 안에 끝나지 않으면 응답 대기 시간을 기다리지 않고 TIMEOUT으로 실패한다") {
+            // given
+            val baseUrl = startSilentHttpsServer()
+            val properties = FrankfurterProperties("ECB", baseUrl, Duration.ofMillis(300), configuredTimeout("read-timeout"))
+            val client = FrankfurterConfig().exchangeRateClient(properties, clock, ObservationRegistry.NOOP)
+
+            // when
+            val startedAt = System.nanoTime()
+            val failure = shouldThrow<ExchangeRateException> { client.fetch("JPY", setOf("KRW"), date) }
+            val elapsed = Duration.ofNanos(System.nanoTime() - startedAt)
+
+            // then
+            assertSoftly {
+                failure.reason shouldBe ExchangeRateFailureReason.TIMEOUT
+                elapsed shouldBeLessThan Duration.ofSeconds(5)
+            }
+        }
+
+        test("연결 준비 시간도 응답 대기 시간에 포함해 세므로 연결 대기 시간 전에 응답 대기 시간이 지나면 TIMEOUT으로 실패한다") {
+            // given
+            val baseUrl = startSilentHttpsServer()
+            val properties = FrankfurterProperties("ECB", baseUrl, configuredTimeout("connect-timeout"), Duration.ofMillis(300))
+            val client = FrankfurterConfig().exchangeRateClient(properties, clock, ObservationRegistry.NOOP)
+
+            // when
+            val startedAt = System.nanoTime()
+            val failure = shouldThrow<ExchangeRateException> { client.fetch("JPY", setOf("KRW"), date) }
+            val elapsed = Duration.ofNanos(System.nanoTime() - startedAt)
+
+            // then
+            assertSoftly {
+                failure.reason shouldBe ExchangeRateFailureReason.TIMEOUT
+                elapsed shouldBeLessThan Duration.ofSeconds(3)
+            }
+        }
+
+        test("HTTPS 연결 준비가 1초를 넘게 걸려도 설정 파일의 연결 대기 시간 안이면 요청을 끊지 않고 기다린다") {
+            // given
+            val baseUrl = startSilentHttpsServer()
+            val properties =
+                FrankfurterProperties("ECB", baseUrl, configuredTimeout("connect-timeout"), configuredTimeout("read-timeout"))
+            val client = FrankfurterConfig().exchangeRateClient(properties, clock, ObservationRegistry.NOOP)
+
+            // when
+            // 서버를 닫으면 끝나는 호출입니다. 결과는 확인하지 않고 1.5초 뒤에도 끝나지 않았는지만 봅니다.
+            val call = CompletableFuture.runAsync { runCatching { client.fetch("JPY", setOf("KRW"), date) } }
+            Thread.sleep(1_500)
+
+            // then
+            call.isDone shouldBe false
         }
     })
