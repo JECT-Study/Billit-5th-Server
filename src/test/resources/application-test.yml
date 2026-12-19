@@ -26,6 +26,9 @@ spring:
     password: invalid
     hikari:
       connection-timeout: 5000
+      data-source-properties:
+        # 제약 위반 오류의 상세 문구에는 사용자가 입력한 값이 들어 있어 로그와 예외 메시지에서 뺍니다.
+        logServerErrorDetail: false
   data:
     redis:
       host: invalid
