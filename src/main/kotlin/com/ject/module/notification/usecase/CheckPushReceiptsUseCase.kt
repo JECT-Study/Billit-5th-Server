@@ -43,6 +43,11 @@ class CheckPushReceiptsUseCase(
                 }
                 pushTicketRepository.deleteByIds(receipts.keys)
             }
+            log.info {
+                "event=push_receipts_checked tickets=${tickets.size} receipts=${receipts.size} " +
+                    "delivered=${receipts.values.count { it.error == null }} " +
+                    "deviceNotRegistered=${receipts.values.count { it.isDeviceNotRegistered }}"
+            }
             receipts.values
                 .filter { it.error != null && !it.isDeviceNotRegistered }
                 .groupingBy { it.error to it.message }
