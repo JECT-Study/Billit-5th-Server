@@ -57,7 +57,7 @@ app:
       source: ECB
       base-url: https://api.frankfurter.dev
       connect-timeout: 1s
-      read-timeout: 2s
+      read-timeout: 10s
     collection:
       cron: "0 0 * * * *"
   storage:
