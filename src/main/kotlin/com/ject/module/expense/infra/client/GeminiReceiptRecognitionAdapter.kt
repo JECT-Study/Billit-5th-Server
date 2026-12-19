@@ -134,11 +134,15 @@ class GeminiReceiptRecognitionAdapter(
                 "properties" to
                     mapOf(
                         "isReceipt" to mapOf("type" to "boolean", "description" to "결제 영수증이나 계산서 사진이면 true, 그 밖의 이미지면 false입니다."),
+                        // 원문을 적을 칸이 없으면 흐린 사진에서 name에 원문을 그대로 적을 때가 있어, name보다 먼저 받습니다. 응답에는 쓰지 않습니다.
+                        "originalName" to
+                            mapOf("type" to NULLABLE_STRING, "description" to "영수증에 적힌 그대로의 가맹점이나 상호 이름입니다. 옮기지 않습니다."),
                         "name" to
                             mapOf(
                                 "type" to NULLABLE_STRING,
                                 "description" to
-                                    "가맹점이나 상호 이름입니다. 알파벳으로 적힌 이름은 원문 그대로 둡니다(예: Café de Flore). " +
+                                    "가맹점이나 상호 이름입니다. 한국어로 적힌 이름은 지점명까지 그대로 적습니다(예: 빌릿마트 강남점). " +
+                                    "알파벳으로 적힌 이름은 원문 그대로 둡니다(예: Café de Flore). " +
                                     "한국에 알려진 브랜드는 한국에서 쓰는 이름으로 적습니다(예: マクドナルド → 맥도날드). " +
                                     "그 밖의 한자, 일본어 등은 뜻을 풀지 않고 현지 발음을 한글로 적습니다(예: 鳥貴族 難波店 → 토리키조쿠 난바점). " +
                                     "알파벳과 다른 글자가 섞이면 알파벳은 두고 나머지만 한글로 적습니다(예: BILLIT CAFE 難波店 → BILLIT CAFE 난바점). " +
@@ -186,7 +190,7 @@ class GeminiReceiptRecognitionAdapter(
                                     ),
                             ),
                     ),
-                "required" to listOf("isReceipt", "name", "paidDate", "currency", "paidAmount", "discountAmount", "items"),
+                "required" to listOf("isReceipt", "originalName", "name", "paidDate", "currency", "paidAmount", "discountAmount", "items"),
             )
     }
 }
