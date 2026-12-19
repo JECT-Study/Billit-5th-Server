@@ -51,6 +51,8 @@ class HttpLoggingFilter : OncePerRequestFilter() {
                                 "status" to status,
                                 "duration_ms" to durationMillis,
                                 "error_code" to request.getAttribute(ERROR_CODE_ATTRIBUTE),
+                                "error_fields" to request.getAttribute(ERROR_FIELDS_ATTRIBUTE),
+                                "auth_failure" to request.getAttribute(AUTH_FAILURE_ATTRIBUTE),
                                 "member_id" to memberId(request),
                             ).filterValues { it != null }
                     }
@@ -67,6 +69,8 @@ class HttpLoggingFilter : OncePerRequestFilter() {
 
     companion object {
         const val ERROR_CODE_ATTRIBUTE = "com.ject.errorCode"
+        const val ERROR_FIELDS_ATTRIBUTE = "com.ject.errorFields"
+        const val AUTH_FAILURE_ATTRIBUTE = "com.ject.authFailure"
         const val REQUEST_ID_HEADER = "X-Request-Id"
         const val REQUEST_ID_MDC_KEY = "requestId"
         private val log = KotlinLogging.logger {}
