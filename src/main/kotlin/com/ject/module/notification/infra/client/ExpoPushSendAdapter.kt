@@ -43,7 +43,7 @@ class ExpoPushSendAdapter(
         ticketIds
             .chunked(RECEIPT_CHUNK_SIZE)
             .flatMap { chunk -> withRetry("get_receipts", chunk.size, emptyList()) { expoPushClient.getReceipts(chunk) }.orEmpty().entries }
-            .associate { (id, receipt) -> id to PushReceiptResult(receipt.error, receipt.error == DEVICE_NOT_REGISTERED) }
+            .associate { (id, receipt) -> id to PushReceiptResult(receipt.error, receipt.error == DEVICE_NOT_REGISTERED, receipt.message) }
 
     private fun <T> withRetry(
         operation: String,
