@@ -108,6 +108,21 @@ class ExpoPushClientTest :
             }
         }
 
+        test("실패한 영수증의 설명은 푸시 토큰을 가리고 한 줄로 반환한다") {
+            // given
+            val deviceToken = "a1".repeat(32)
+            server.respond(
+                200,
+                """{"data":{"ticket-1":{"status":"error","message":"BadDeviceToken\nExponentPushToken[a] $deviceToken","details":{"error":"DeveloperError"}}}}""",
+            )
+
+            // when
+            val receipts = client().getReceipts(listOf("ticket-1"))
+
+            // then
+            receipts shouldBe mapOf("ticket-1" to ExpoPushReceipt("DeveloperError", "BadDeviceToken <token> <token>"))
+        }
+
         context("요청 전체가 실패하면 HTTP 상태와 다시 보낼 수 있는지를 담아 던진다") {
             listOf(429 to true, 503 to true, 400 to false, 401 to false).forEach { (status, isRetryable) ->
                 test("$status 응답은 다시 보낼 수 있는지가 $isRetryable 이다") {

@@ -29,8 +29,9 @@ data class PushTicketResult(
     val isDeviceNotRegistered: Boolean,
 )
 
-/** 전달 결과입니다. 실패하면 [error]에 푸시 서비스의 오류 코드가 있습니다. */
+/** 전달 결과입니다. 실패하면 [error]에 푸시 서비스의 오류 코드가, [message]에 푸시 토큰을 가린 실패 설명이 있습니다. */
 data class PushReceiptResult(
     val error: String?,
     val isDeviceNotRegistered: Boolean,
+    val message: String? = null,
 )
