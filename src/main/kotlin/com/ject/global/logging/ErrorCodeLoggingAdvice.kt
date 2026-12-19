@@ -10,7 +10,7 @@ import org.springframework.http.server.ServletServerHttpRequest
 import org.springframework.web.bind.annotation.RestControllerAdvice
 import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyAdvice
 
-/** 응답한 오류 코드를 [HttpLoggingFilter]가 요청 완료 로그에 남기도록 전달합니다. */
+/** 응답한 오류 코드와 입력 오류가 난 필드 이름을 [HttpLoggingFilter]가 요청 완료 로그에 남기도록 전달합니다. */
 @RestControllerAdvice
 class ErrorCodeLoggingAdvice : ResponseBodyAdvice<Any> {
     override fun supports(
@@ -28,6 +28,7 @@ class ErrorCodeLoggingAdvice : ResponseBodyAdvice<Any> {
     ): Any? {
         if (body is ErrorResponse && request is ServletServerHttpRequest) {
             request.servletRequest.setAttribute(HttpLoggingFilter.ERROR_CODE_ATTRIBUTE, body.code)
+            request.servletRequest.setAttribute(HttpLoggingFilter.ERROR_FIELDS_ATTRIBUTE, body.errors?.joinToString { it.field })
         }
         return body
     }

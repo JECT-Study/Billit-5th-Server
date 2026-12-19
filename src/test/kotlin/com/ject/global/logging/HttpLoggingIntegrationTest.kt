@@ -8,6 +8,7 @@ import com.ject.support.IntegrationTestSupport
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldNotContain
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
@@ -74,6 +75,7 @@ class HttpLoggingIntegrationTest : IntegrationTestSupport() {
             assertSoftly {
                 status shouldBe 400
                 fields["error_code"] shouldBe "COMMON_INVALID_REQUEST"
+                fields["error_fields"] shouldBe "code"
                 fields["member_id"] shouldBe memberId.toString()
             }
         }
@@ -95,7 +97,7 @@ class HttpLoggingIntegrationTest : IntegrationTestSupport() {
             }
         }
 
-        test("인증하지 않은 요청에는 회원 ID 필드가 없다") {
+        test("인증하지 않은 요청에는 오류 코드와 인증 실패 이유를 남기고 회원 ID 필드가 없다") {
             // when
             val status = get("/api/v1/trips", null).statusCode()
 
@@ -103,8 +105,30 @@ class HttpLoggingIntegrationTest : IntegrationTestSupport() {
             val fields = completedRequestFields()
             assertSoftly {
                 status shouldBe 401
+                fields["error_code"] shouldBe "COMMON_UNAUTHORIZED"
+                fields["auth_failure"] shouldBe "NO_TOKEN"
                 fields.containsKey("member_id") shouldBe false
             }
+        }
+
+        test("종료된 세션의 토큰이면 인증 실패 이유에 검증기의 설명을 남긴다") {
+            // given
+            val accessToken = authTokenCreator.createMemberTokens(memberId).accessToken
+            jdbc.update("UPDATE auth_session SET revoked_at = now() WHERE member_id = ?", memberId)
+
+            // when
+            get("/api/v1/trips", accessToken)
+
+            // then
+            completedRequestFields()["auth_failure"] shouldBe "The session is not active"
+        }
+
+        test("형식이 잘못된 토큰이면 인증 실패 이유에 토큰 내용을 남기지 않는다") {
+            // when
+            get("/api/v1/trips", "secret-header.secret-payload.secret-signature")
+
+            // then
+            completedRequestFields()["auth_failure"].toString() shouldNotContain "secret"
         }
     }
 
