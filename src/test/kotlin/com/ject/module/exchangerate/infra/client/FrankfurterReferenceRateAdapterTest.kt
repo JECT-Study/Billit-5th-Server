@@ -1,5 +1,8 @@
 package com.ject.module.exchangerate.infra.client
 
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
 import com.ject.external.exchangerate.ExchangeRateClient
 import com.ject.external.exchangerate.ExchangeRateData
 import com.ject.external.exchangerate.ExchangeRateException
@@ -11,7 +14,9 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldStartWith
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
+import org.slf4j.LoggerFactory
 import java.math.BigDecimal
 import java.time.Duration
 import java.time.LocalDate
@@ -136,30 +141,41 @@ class FrankfurterReferenceRateAdapterTest :
             timer.count() shouldBe 1
         }
 
-        test("외부 조회가 TIMEOUT으로 실패하면 호출 시간을 TIMEOUT 결과로 기록한다") {
-            // given
-            val meterRegistry = SimpleMeterRegistry()
-            val client =
-                object : ExchangeRateClient {
-                    override fun fetch(
-                        base: String,
-                        quotes: Set<String>,
-                        date: LocalDate,
-                    ): List<ExchangeRateData> = throw ExchangeRateException(ExchangeRateFailureReason.TIMEOUT)
+        listOf(ExchangeRateFailureReason.CONNECT_TIMEOUT, ExchangeRateFailureReason.READ_TIMEOUT).forEach { reason ->
+            test("외부 조회가 $reason 로 실패하면 로그의 reason과 지표의 result에 같은 이름을 남긴다") {
+                // given
+                val meterRegistry = SimpleMeterRegistry()
+                val client =
+                    object : ExchangeRateClient {
+                        override fun fetch(
+                            base: String,
+                            quotes: Set<String>,
+                            date: LocalDate,
+                        ): List<ExchangeRateData> = throw ExchangeRateException(reason)
+                    }
+                val logger = LoggerFactory.getLogger(FrankfurterReferenceRateAdapter::class.java) as Logger
+                val appender = ListAppender<ILoggingEvent>().apply { start() }
+                logger.addAppender(appender)
+
+                // when
+                try {
+                    shouldThrow<ReferenceRateProviderUnavailableException> { adapter(client, meterRegistry).fetch("JPY", date) }
+                } finally {
+                    logger.detachAppender(appender)
                 }
 
-            // when
-            shouldThrow<ReferenceRateProviderUnavailableException> { adapter(client, meterRegistry).fetch("JPY", date) }
-
-            // then
-            val timer = meterRegistry.get("exchange.rate.provider.fetch").tags("result", "TIMEOUT").timer()
-            assertSoftly {
-                timer.count() shouldBe 1
-                meterRegistry
-                    .find("exchange.rate.provider.fetch")
-                    .tags("result", "SUCCESS")
-                    .timer()
-                    .shouldBeNull()
+                // then
+                val timer = meterRegistry.get("exchange.rate.provider.fetch").tags("result", reason.name).timer()
+                assertSoftly {
+                    timer.count() shouldBe 1
+                    appender.list.single().formattedMessage shouldStartWith
+                        "event=exchange_rate_unavailable provider=ECB reason=${reason.name} "
+                    meterRegistry
+                        .find("exchange.rate.provider.fetch")
+                        .tags("result", "SUCCESS")
+                        .timer()
+                        .shouldBeNull()
+                }
             }
         }
     })
