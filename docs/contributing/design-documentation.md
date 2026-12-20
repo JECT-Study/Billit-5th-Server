@@ -1,6 +1,6 @@
 # 설계서 작성
 
-`docs/design/`에 설계서를 쓰는 기준입니다. 문장은 문서 저장소의 [한국어 표현 가이드](https://github.com/JECT-Study/Billit-5th-Docs/blob/main/guide/한국어%20표현%20가이드.md)와 [요구사항 문장 가이드](https://github.com/JECT-Study/Billit-5th-Docs/blob/main/guide/요구사항%20문장%20가이드.md)를, 미결정 사항은 [공통 문서 작성 가이드](https://github.com/JECT-Study/Billit-5th-Docs/blob/main/guide/공통%20문서%20작성%20가이드.md#미결정-사항)를 따릅니다.
+`docs/design/`에 설계서를 쓰는 기준입니다. 문장은 문서 저장소의 [한국어 표현 가이드](https://github.com/JECT-Study/Billit-5th-Docs/blob/main/guide/한국어%20표현%20가이드.md)와 [요구사항 문장 가이드](https://github.com/JECT-Study/Billit-5th-Docs/blob/main/guide/요구사항%20문장%20가이드.md)를, 미결정 사항은 [공통 문서 작성 가이드](https://github.com/JECT-Study/Billit-5th-Docs/blob/main/guide/공통%20문서%20작성%20가이드.md#미결정-사항)를 따릅니다. 본문은 요구사항 문장 틀에 맞춰 한다체로 쓰며, 존댓말을 쓰는 [문서 컨벤션](documentation.md)의 예외입니다.
 
 설계서는 정책서의 업무 규칙을 구현하는 데이터, 쿼리, 트랜잭션과 처리 흐름을 정합니다. 설계서는 머지 시점에 팀이 확정한 구조를 씁니다. 구현을 바꾸는 PR은 같은 PR에서 설계서를 고칩니다. 설계서만 먼저 올리는 PR은 아직 구현하지 않은 구조를 담을 수 있으며, 그 절의 첫 문장에 `구현 이슈: #번호`를 쓰고 구현 PR에서 지웁니다. 구현 진행 상황은 Issue와 PR에서 관리합니다.
 
@@ -33,7 +33,7 @@
 
 ## 설계서 단위
 
-- 설계서는 정책서와 같은 업무 영역마다 하나씩 두고, 파일 이름을 정책서와 같게 씁니다.
+- 설계서는 정책서와 같은 업무 영역마다 하나씩 두고, 파일 이름을 정책서와 같게 씁니다. 서버 패키지 이름과 다른 경우는 `authentication.md`가 `module/auth`, `user.md`가 `module/member`, `exchange-rate.md`가 `module/exchangerate`입니다. 나머지는 파일 이름과 패키지 이름이 같습니다.
 - 제목은 `[업무 영역] 설계서`로 씁니다.
 - 업무 영역 안의 하위 시스템은 설계서 안의 `##` 절로 나눕니다.
 - 하위 시스템 절에 `####`가 필요하면 그 하위 시스템을 `<업무 영역>-<하위 시스템>.md`로 나누고, 업무 영역 설계서에는 개요와 링크를 남깁니다.
@@ -125,7 +125,7 @@
 
 ## 결정의 이유
 
-결정의 이유는 설계서에 쓰지 않습니다. 결정이 적용되는 위치에 결과 한 문장과 ADR 링크만 둡니다. 링크 글자는 `ADR <slug>`로 씁니다. ADR에는 결정을 기록한 논의 Issue를 근거로 링크합니다. 회의 날짜, 참석자와 논의 경과는 쓰지 않습니다. 다음은 가상 예시입니다.
+결정의 이유는 설계서에 쓰지 않습니다. 결정이 적용되는 위치에 결과 한 문장과 ADR 링크만 둡니다. 링크 글자는 `ADR <slug>`로 씁니다. ADR의 작성 규칙은 [ADR 작성](adr.md)을 따릅니다. 다음은 가상 예시입니다.
 
 ```markdown
 지출 수정 잠금은 DB 행 잠금을 쓴다. 이유: [ADR expense-edit-lock](../adr/2026-12-01-expense-edit-lock.md)
