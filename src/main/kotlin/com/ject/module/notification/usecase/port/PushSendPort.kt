@@ -21,16 +21,18 @@ data class PushMessage(
     val data: Map<String, String>,
 )
 
-/** [pushToken]으로 보낸 푸시의 접수 결과입니다. 접수되면 [ticketId]가 있고, 아니면 [error]에 푸시 서비스의 오류 코드가 있습니다. */
+/** [pushToken]으로 보낸 푸시의 접수 결과입니다. 접수되면 [ticketId]가 있고, 아니면 [error]에 푸시 서비스의 오류 코드가, [message]에 푸시 토큰을 가린 실패 설명이 있습니다. */
 data class PushTicketResult(
     val pushToken: String,
     val ticketId: String?,
     val error: String?,
     val isDeviceNotRegistered: Boolean,
+    val message: String? = null,
 )
 
-/** 전달 결과입니다. 실패하면 [error]에 푸시 서비스의 오류 코드가 있습니다. */
+/** 전달 결과입니다. 실패하면 [error]에 푸시 서비스의 오류 코드가, [message]에 푸시 토큰을 가린 실패 설명이 있습니다. */
 data class PushReceiptResult(
     val error: String?,
     val isDeviceNotRegistered: Boolean,
+    val message: String? = null,
 )

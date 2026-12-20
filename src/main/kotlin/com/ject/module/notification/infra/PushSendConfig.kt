@@ -7,6 +7,7 @@ import com.ject.module.notification.infra.client.DisabledPushSendAdapter
 import com.ject.module.notification.infra.client.ExpoPushSendAdapter
 import com.ject.module.notification.usecase.port.PushSendPort
 import io.github.oshai.kotlinlogging.KotlinLogging
+import io.micrometer.observation.ObservationRegistry
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -21,9 +22,12 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor
 @EnableConfigurationProperties(ExpoPushProperties::class)
 class PushSendConfig {
     @Bean
-    fun pushSendPort(properties: ExpoPushProperties): PushSendPort {
+    fun pushSendPort(
+        properties: ExpoPushProperties,
+        observationRegistry: ObservationRegistry,
+    ): PushSendPort {
         if (properties.enabled) {
-            return ExpoPushSendAdapter(ExpoPushClient(properties), properties.retryDelays)
+            return ExpoPushSendAdapter(ExpoPushClient(properties, observationRegistry), properties.retryDelays)
         }
         log.warn { "event=push_send_disabled impact=notification_inbox_only" }
         return DisabledPushSendAdapter()
