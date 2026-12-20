@@ -127,7 +127,7 @@ sequenceDiagram
 | `apple_refresh_token.encrypted_refresh_token` | `VARCHAR(1024)` | NOT NULL | AES-256-GCM으로 암호화한 Apple Refresh Token |
 
 - 서버는 Apple Refresh Token을 회원 탈퇴 때 Apple 연결을 해제하는 데 쓴다.
-- 서버는 소셜 표시 이름(Apple `fullName`, Google `name`, Kakao `nickname`)을 저장하지 않는다. 가입할 때 임의 닉네임을 부여하므로 소셜 표시 이름을 쓰는 곳이 없다([가입 정보 조회](../../src/main/resources/api-docs/domains/member.yml)).
+- 서버는 소셜 표시 이름(Apple `fullName`, Google `name`, Kakao `nickname`)을 저장하지 않는다. 가입할 때 임의 닉네임을 부여하므로 소셜 표시 이름을 쓰는 곳이 없다([가입 정보 조회(`getRegistration`)](../../src/main/resources/api-docs/domains/member.yml)).
 
 ### 처리 흐름
 
@@ -276,7 +276,7 @@ sequenceDiagram
 - 이미 가입을 완료한 회원의 가입 전용 토큰으로 가입 정보를 조회하면 서버는 `403 COMMON_FORBIDDEN`으로 거절한다.
 - 가입 전용 토큰의 회원이 탈퇴(`WITHDRAWN`)했으면 서버는 가입 정보 조회와 가입 완료를 `401 COMMON_UNAUTHORIZED`로 거절하고 로그인 세션을 만들지 않는다.
 - 가입 전용 토큰의 회원 행이 없으면 서버는 가입 정보 조회와 가입 완료를 `401 COMMON_UNAUTHORIZED`로 거절한다.
-- 가입 완료 검증이나 트랜잭션이 실패하면 서버는 회원용 토큰을 반환하지 않는다. 오류 코드는 [가입 완료](../../src/main/resources/api-docs/domains/member.yml)의 오류 응답을 따른다.
+- 가입 완료 검증이나 트랜잭션이 실패하면 서버는 회원용 토큰을 반환하지 않는다. 오류 코드는 [가입 완료(`completeRegistration`)](../../src/main/resources/api-docs/domains/member.yml)의 오류 응답을 따른다.
 - 가입 완료 응답을 받지 못하면 앱은 같은 가입 전용 토큰과 같은 가입 내용으로 가입 완료를 다시 요청한다.
 - 가입 완료를 커밋한 뒤 회원용 토큰 발급에 실패해도 앱은 같은 가입 전용 토큰으로 가입 완료를 다시 요청한다.
 - 소셜 로그인 응답을 받지 못하면 앱은 소셜 인증부터 다시 시작한다.

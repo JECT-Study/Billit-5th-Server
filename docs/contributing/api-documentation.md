@@ -461,7 +461,7 @@ curl 'https://example.com/api/v1/example-files/sample/content' \
 - 구현하지 않은 API는 [`x-implemented: false`](#구현-전-api)를 붙여 도메인 YAML에 먼저 작성합니다. 구현하는 변경에서 Controller, 요청과 응답 DTO와 검증을 구현하고 HTTP 테스트로 계약 일치 여부를 확인한 뒤 표식을 지웁니다.
 - 클래스 분리나 이름 변경처럼 HTTP API 계약에 영향이 없는 내부 변경은 명세 수정 대상에서 제외합니다.
 - [ApiDocsConsistencyTest](../../src/test/kotlin/com/ject/global/config/ApiDocsConsistencyTest.kt)가 Controller와 도메인 YAML의 경로와 HTTP 메서드, 오류 예제와 오류 코드 정의의 코드와 메시지, 루트 명세의 경로 참조가 일치하는지 검사합니다. 파라미터, 요청과 응답 스키마, 상태 코드는 검사하지 않으므로 HTTP 테스트로 확인합니다.
-- `x-implemented: false`가 있는 operation은 Controller 일치 검사와 오류 코드 검사에서 뺍니다. 표식이 남은 operation에 Controller가 있거나 표식 값이 `false`가 아니면 테스트가 실패합니다.
+- `x-implemented: false`가 있는 operation은 Controller 일치 검사와 오류 코드 검사에서 뺍니다. 표식이 남은 operation에 Controller가 있거나, 표식 값이 `false`가 아니거나, 표식이 operation이 아닌 Path Item에 있으면 테스트가 실패합니다.
 
 ## 구현 전 API
 

@@ -567,8 +567,8 @@ WHERE se.settlement_id = :settlement_id;
 
 | 요청 | 검증 | 같은 트랜잭션의 변경 |
 | --- | --- | --- |
-| [수령 확인](../../src/main/resources/api-docs/domains/settlement.yml) | `IN_PROGRESS`, 로그인한 실제 수령인, 확인하지 않은 송금 | `received_at` 기록, 확인할 수 있는 나머지 관계가 모두 끝나면 `COMPLETED` 전환 |
-| [정산 취소](../../src/main/resources/api-docs/domains/settlement.yml) | 관리자, `IN_PROGRESS`, 수령 확인 0건 | `CANCELED` 전환과 `canceled_at` 기록, 정산을 가리키는 지출의 `settlement_id` 해제 |
+| [수령 확인(`confirmTransferReceipt`)](../../src/main/resources/api-docs/domains/settlement.yml) | `IN_PROGRESS`, 로그인한 실제 수령인, 확인하지 않은 송금 | `received_at` 기록, 확인할 수 있는 나머지 관계가 모두 끝나면 `COMPLETED` 전환 |
+| [정산 취소(`cancelSettlement`)](../../src/main/resources/api-docs/domains/settlement.yml) | 관리자, `IN_PROGRESS`, 수령 확인 0건 | `CANCELED` 전환과 `canceled_at` 기록, 정산을 가리키는 지출의 `settlement_id` 해제 |
 
 다음은 발행 정산 취소의 호출 순서다.
 
@@ -712,7 +712,7 @@ RETURNING id;
 ## 정산서 조회
 
 서버는 개인 정산서를 저장하지 않고, 조회할 때마다 포함 지출 스냅샷, 부담액 스냅샷과 송금 관계로 만든다([유저 설계서](user.md#처리-흐름)).
-이 절은 [정산서 조회 API](../../src/main/resources/api-docs/domains/settlement.yml)를 다룬다.
+이 절은 [정산서 조회 API](../../src/main/resources/api-docs/domains/settlement.yml)(`listTripSettlements`, `getSettlement`, `getSettlementStatement`, `listMySettlementStatements`, `getMySettlementStatement`)를 다룬다.
 조회 조건과 표시 기준은 [정산서 조회와 공유](https://github.com/JECT-Study/Billit-5th-Docs/blob/main/policy/settlement.md#정산서-조회와-공유)를 따른다.
 
 ### 저장 데이터
