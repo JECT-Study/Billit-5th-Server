@@ -1654,7 +1654,7 @@ components:
         inviteCode:
           type: string
           pattern: "^[A-Z0-9]{6}$"
-          description: 초대 코드. 영문 대문자와 숫자를 조합한 6자리입니다. 확정 전까지 시간 제한 없이 유효하고, 1차 MVP에서는 재발급하지 않습니다.
+          description: 초대 코드. 영문 대문자와 숫자를 조합한 6자리입니다. 새로 만드는 코드에는 헷갈리기 쉬운 0, O, 1, I, L을 쓰지 않습니다. 확정 전까지 시간 제한 없이 유효하고, 1차 MVP에서는 재발급하지 않습니다.
           example: A7K2PQ
         inviteUrl:
           type: string
