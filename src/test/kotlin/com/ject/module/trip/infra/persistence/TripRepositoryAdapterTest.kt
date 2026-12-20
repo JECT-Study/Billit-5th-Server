@@ -1,5 +1,8 @@
 package com.ject.module.trip.infra.persistence
 
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
 import com.ject.module.trip.domain.Trip
 import com.ject.module.trip.domain.TripCountryCode
 import com.ject.module.trip.domain.TripCurrency
@@ -12,6 +15,9 @@ import com.ject.support.IntegrationTestSupport
 import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
+import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.dao.DataIntegrityViolationException
 import java.time.LocalDate
@@ -89,6 +95,34 @@ class TripRepositoryAdapterTest : IntegrationTestSupport() {
                 violatedConstraint(failure) shouldBe "uq_trip_member_trip_id_admin"
                 jdbc.queryForList("SELECT trip_nickname FROM trip_member WHERE trip_id = ?", String::class.java, tripId) shouldBe
                     listOf("민지")
+            }
+        }
+
+        test("유니크 제약 위반의 로그와 예외에 제약 이름은 남고 입력값은 남지 않는다") {
+            // given
+            val tripId = tripRepository.saveTrip(trip())
+            tripRepository.saveTripMember(tripMember(tripId, tripNickname = "로그시험닉네임"))
+            val logger = LoggerFactory.getLogger("org.hibernate") as Logger
+            val appender = ListAppender<ILoggingEvent>().apply { start() }
+            logger.addAppender(appender)
+
+            // when
+            val exception =
+                try {
+                    shouldThrow<DataIntegrityViolationException> {
+                        tripRepository.saveTripMember(tripMember(tripId, tripNickname = "로그시험닉네임"))
+                    }
+                } finally {
+                    logger.detachAppender(appender)
+                    appender.stop()
+                }
+
+            // then
+            val logs = appender.list.joinToString("\n") { it.formattedMessage }
+            assertSoftly {
+                logs shouldContain "uq_trip_member_trip_id_trip_nickname"
+                logs shouldNotContain "로그시험닉네임"
+                exception.stackTraceToString() shouldNotContain "로그시험닉네임"
             }
         }
     }

@@ -4,6 +4,7 @@ import com.ject.global.error.BusinessException
 import com.ject.global.error.CommonErrorCode
 import com.ject.module.auth.domain.AuthSessionRepository
 import com.ject.module.auth.implement.AppleAuthorizationRevoker
+import com.ject.module.auth.usecase.port.KakaoUnlinkPort
 import com.ject.module.exchangerate.domain.ManualExchangeRateRepository
 import com.ject.module.expense.domain.ExpenseDraftRepository
 import com.ject.module.expense.domain.ExpenseRepository
@@ -32,7 +33,7 @@ import java.util.UUID
  * 실패하면 모두 롤백하고 외부 정리도 하지 않습니다.
  * 관련 정산 행은 여행과 여행 참여 정보를 바꾸기 전에 정산 ID 오름차순으로 잠그고, 잠근 뒤의 정산 상태로 지울 기록을 정합니다.
  * 관련 정산 행에는 회원이 관리자인 여행의 `DRAFT`도 들어가므로, 확정이 그 잠금을 기다렸다면 탈퇴가 커밋된 뒤 논리 삭제된 준비를 보고 409로 거절합니다.
- * 애플 연결 해제와 프로필 이미지 삭제는 외부 호출이 DB 트랜잭션을 붙잡지 않도록 커밋 뒤에 하며, 실패해도 탈퇴는 유지합니다.
+ * 애플 연결 해제, 카카오 연결 끊기와 프로필 이미지 삭제는 외부 호출이 DB 트랜잭션을 붙잡지 않도록 커밋 뒤에 하며, 실패해도 탈퇴는 유지합니다.
  * `IN_PROGRESS` 정산의 탈퇴 회원 기록은 남기되, 송금인과 수령인이 모두 탈퇴한 송금 관계는 지웁니다. 삭제한 여행의 발행 정산도 남겨 다른 참여자의 내 정산 목록에 그대로 보입니다.
  */
 @Service
@@ -48,6 +49,7 @@ class WithdrawMemberUseCase(
     private val expenseRepository: ExpenseRepository,
     private val expenseDraftRepository: ExpenseDraftRepository,
     private val appleAuthorizationRevoker: AppleAuthorizationRevoker,
+    private val kakaoUnlinkPort: KakaoUnlinkPort,
     private val profileImageStoragePort: ProfileImageStoragePort,
     private val transactionTemplate: TransactionTemplate,
     private val clock: Clock,
@@ -67,7 +69,7 @@ class WithdrawMemberUseCase(
      *    삭제한 여행의 비로그인 참여자도 탈퇴로 바꾸고 여행방 닉네임을 비웁니다.
      *    그 뒤 `IN_PROGRESS` 정산에서 회원이나 함께 탈퇴한 비로그인 참여자가 송금인이나 수령인이고 상대방도 이미 탈퇴한 송금 관계를 지웁니다. 상대방이 탈퇴하지 않은 송금 관계와 정산 상태는 그대로입니다.
      * 6. 탈퇴 사유를 회원 ID 없이 탈퇴 날짜와 함께 저장합니다. [otherReasonText]는 기타(`ETC`) 사유에만 남깁니다.
-     * 7. 커밋 뒤 애플 연결을 해제하고 프로필 이미지를 지웁니다.
+     * 7. 커밋 뒤 애플 연결을 해제하고, 카카오로 가입한 회원이면 카카오 연결을 끊고, 프로필 이미지를 지웁니다.
      */
     fun withdraw(
         memberId: Long,
@@ -78,6 +80,7 @@ class WithdrawMemberUseCase(
         log.info { "event=member_withdrawn memberId=$memberId" }
 
         revokeAppleAuthorization(memberId)
+        withdrawal.kakaoUserId?.let { unlinkKakao(memberId, it) }
         withdrawal.profileImageKey?.let { profileImageStoragePort.delete(it) }
     }
 
@@ -130,6 +133,20 @@ class WithdrawMemberUseCase(
             appleAuthorizationRevoker.revoke(memberId)
         } catch (exception: Exception) {
             log.warn(exception) { "event=apple_authorization_revoke_failed memberId=$memberId" }
+        }
+    }
+
+    /** 카카오가 거절하거나 장애이면 다시 시도하지 않고 탈퇴는 유지합니다. 회원번호는 탈퇴로 지워 다시 시도할 수 없습니다. */
+    private fun unlinkKakao(
+        memberId: Long,
+        kakaoUserId: String,
+    ) {
+        try {
+            kakaoUnlinkPort.unlink(kakaoUserId)
+        } catch (_: BusinessException) {
+            // 어댑터가 실패 원인을 이미 로그로 남겨 다시 남기지 않습니다.
+        } catch (exception: Exception) {
+            log.warn(exception) { "event=kakao_unlink_failed memberId=$memberId" }
         }
     }
 

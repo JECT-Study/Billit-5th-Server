@@ -1,5 +1,8 @@
 package com.ject.module.notification.usecase
 
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
 import com.ject.module.auth.domain.AuthSessionRepository
 import com.ject.module.auth.implement.AuthTokenCreator
 import com.ject.module.member.domain.MemberRepository
@@ -20,6 +23,10 @@ import com.nimbusds.jwt.SignedJWT
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldEndWith
+import io.kotest.matchers.string.shouldNotContain
+import io.kotest.matchers.string.shouldStartWith
+import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
@@ -115,10 +122,25 @@ class NotificationPushTest : IntegrationTestSupport() {
                     jun.memberId,
                 )
 
+                val logger = LoggerFactory.getLogger(NotificationPushSender::class.java) as Logger
+                val appender = ListAppender<ILoggingEvent>().apply { start() }
+                logger.addAppender(appender)
+
                 // when
-                createNotificationsUseCase().settlementRequested(tripId, settlementId, setOf(minji.tripMemberId, jun.tripMemberId))
+                try {
+                    createNotificationsUseCase().settlementRequested(tripId, settlementId, setOf(minji.tripMemberId, jun.tripMemberId))
+                } finally {
+                    logger.detachAppender(appender)
+                    appender.stop()
+                }
 
                 // then
+                val logs = appender.list.map { it.formattedMessage }
+                logs.size shouldBe 1
+                logs.single() shouldStartWith "event=push_sent type=SETTLEMENT_REQUESTED notificationIds=["
+                logs.single() shouldEndWith "recipients=2 pushEnabled=1 devices=3 activeDevices=1 accepted=1"
+                logs.single() shouldNotContain "ExponentPushToken"
+                logs.single() shouldNotContain "정산"
                 val notificationId =
                     jdbc.queryForObject("SELECT id FROM notification WHERE member_id = ?", Long::class.java, minji.memberId)
                 assertSoftly {
