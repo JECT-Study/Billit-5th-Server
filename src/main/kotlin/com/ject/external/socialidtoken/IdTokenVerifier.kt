@@ -17,6 +17,7 @@ import com.nimbusds.jose.proc.JWSVerificationKeySelector
 import com.nimbusds.jose.proc.SecurityContext
 import com.nimbusds.jose.util.DefaultResourceRetriever
 import com.nimbusds.jwt.proc.DefaultJWTProcessor
+import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator
 import org.springframework.security.oauth2.jwt.BadJwtException
 import org.springframework.security.oauth2.jwt.JwtAudienceValidator
@@ -79,6 +80,7 @@ class IdTokenVerifier(
                         JWK_SET_SIZE_LIMIT_BYTES,
                     ),
                 ),
+                URI.create(jwkSetUri).host,
             )
         // JWKSourceBuilder는 재조회 제한을 장애 내성 층보다 위에 두어, 제한에 걸리면 마지막 키 목록을 쓰지 못합니다.
         // 제한을 장애 내성 층 아래에 두고 제한을 장애처럼 처리해 마지막 키 목록으로 검증하게 합니다.
@@ -163,6 +165,7 @@ class IdTokenVerifier(
     /** 제공자 JWKS 조회의 마지막 결과를 기록합니다. 조회한 적이 없으면 실패로 봅니다. */
     private class JwkSetFetchTracker(
         private val delegate: JWKSetSource<SecurityContext>,
+        private val host: String,
     ) : JWKSetSource<SecurityContext> {
         @Volatile
         var lastFetchFailed: Boolean = true
@@ -177,6 +180,10 @@ class IdTokenVerifier(
                 delegate.getJWKSet(refreshEvaluator, currentTime, context).also { lastFetchFailed = false }
             } catch (exception: KeySourceException) {
                 lastFetchFailed = true
+                // 받아 둔 키로 검증하는 동안에는 요청이 실패하지 않으므로 여기서 남깁니다.
+                log.warn {
+                    "event=jwk_set_fetch_failed host=$host exceptionType=${exception.cause?.javaClass?.name ?: exception.javaClass.name}"
+                }
                 throw exception
             }
 
@@ -186,6 +193,7 @@ class IdTokenVerifier(
     }
 
     companion object {
+        private val log = KotlinLogging.logger {}
         private val CONNECT_TIMEOUT: Duration = Duration.ofSeconds(2)
         private val READ_TIMEOUT: Duration = Duration.ofSeconds(3)
         private const val JWK_SET_SIZE_LIMIT_BYTES = 50 * 1024

@@ -5,6 +5,8 @@ class GeminiException(
     val reason: GeminiFailureReason,
     val statusCode: Int? = null,
     cause: Throwable? = null,
+    /** 응답을 쓸 수 없을 때 Gemini가 준 차단 사유(`blockReason`)나 생성 종료 사유(`finishReason`)입니다. */
+    val detail: String? = null,
 ) : RuntimeException("Gemini API 호출에 실패했습니다: $reason", cause)
 
 enum class GeminiFailureReason {

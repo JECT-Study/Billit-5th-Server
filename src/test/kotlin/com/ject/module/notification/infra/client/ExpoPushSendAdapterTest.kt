@@ -107,7 +107,10 @@ class ExpoPushSendAdapterTest :
         test("영수증은 1,000건씩 나눠 조회하고 DeviceNotRegistered 영수증을 표시한다") {
             // given
             server.respond(200, """{"data":{"ticket-1":{"status":"error","details":{"error":"DeviceNotRegistered"}}}}""")
-            server.respond(200, """{"data":{"ticket-1001":{"status":"ok"}}}""")
+            server.respond(
+                200,
+                """{"data":{"ticket-1001":{"status":"error","message":"BadDeviceToken","details":{"error":"DeveloperError"}}}}""",
+            )
             val ticketIds = (1..1_001).map { "ticket-$it" }
 
             // when
@@ -119,7 +122,7 @@ class ExpoPushSendAdapterTest :
                 receipts shouldBe
                     mapOf(
                         "ticket-1" to PushReceiptResult("DeviceNotRegistered", isDeviceNotRegistered = true),
-                        "ticket-1001" to PushReceiptResult(null, isDeviceNotRegistered = false),
+                        "ticket-1001" to PushReceiptResult("DeveloperError", isDeviceNotRegistered = false, message = "BadDeviceToken"),
                     )
             }
         }

@@ -128,6 +128,25 @@ class GeminiClientTest :
             }
         }
 
+        test("차단되거나 끝까지 마치지 못한 생성이면 Gemini가 준 사유를 예외에 담는다") {
+            // given
+            val responses =
+                listOf(
+                    """{"promptFeedback":{"blockReason":"SAFETY"}}""",
+                    server.generatedResponse(listOf(mapOf("text" to "{")), "MAX_TOKENS"),
+                )
+
+            // when
+            val details =
+                responses.map {
+                    server.respond(200, it)
+                    shouldThrow<GeminiException> { client().generateJson("prompt", image, "image/png", schema) }.detail
+                }
+
+            // then
+            details shouldBe listOf("SAFETY", "MAX_TOKENS")
+        }
+
         test("모든 모델이 실패하면 마지막 모델의 실패 사유로 GeminiException을 던진다") {
             // given
             server.respondFor("best-model", 503, """{"error":{"code":503}}""")
