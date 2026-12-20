@@ -366,7 +366,7 @@ RETURNING id;
 - `settlement_expense_share`는 `(settlement_expense_id, trip_member_id)` 조합을 한 행만 둔다.
 - `settlement_expense_share`에는 내 정산 조회가 부담자로 정산을 찾도록 `trip_member_id` 인덱스를 둔다.
 - 서버는 스냅샷 컬럼을 확정할 때 한 번 저장하고, 지출을 수정하거나 삭제해도 스냅샷을 바꾸지 않는다.
-- 탈퇴 회원이 결제한 포함 지출은 서버가 `settlement_expense` 행과 그 행의 `settlement_expense_share` 행을 함께 삭제한다. 삭제 시점은 [유저 설계서](user.md#처리-흐름)를 따른다. 이유: [ADR 0014](../adr/0014-user-delete-expense-lines-of-withdrawn-payer.md)
+- 탈퇴 회원이 결제한 포함 지출은 서버가 `settlement_expense` 행과 그 행의 `settlement_expense_share` 행을 함께 삭제한다. 삭제 시점은 [유저 설계서](user.md#처리-흐름)를 따른다. 이유: [ADR user-delete-expense-lines-of-withdrawn-payer](../adr/2026-12-10-user-delete-expense-lines-of-withdrawn-payer.md)
 - 스냅샷에는 정산서에 보여 주지 않는 지출 품목, 수정 잠금과 생성 멱등 키를 복사하지 않는다.
 - 스냅샷에는 참여자 닉네임을 복사하지 않는다. 정산서는 조회할 때의 여행방 닉네임을 보여 준다.
 - 여행 삭제, 나가기와 회원 탈퇴는 `trip_member` 행을 지우지 않는다.
