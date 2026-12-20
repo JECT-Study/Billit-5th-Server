@@ -63,16 +63,16 @@ sequenceDiagram
 - 개별 선택의 ID 목록에 중복이 있으면 서버는 중복을 제거한 ID 집합으로 검증, 잠금과 계산을 실행한다.
 - 전체 선택이면 서버는 같은 여행에서 필터에 맞는 정산 가능 지출 중 제외 ID를 뺀 지출을 대상으로 정한다.
 - 서버는 전체 선택의 조회 범위를 앱이 불러온 페이지로 제한하지 않는다.
-- 서버는 전체 선택의 대상을 정산 준비 요청을 받은 시점에 필터를 실행해 구한다. 이유: [ADR 0023](../adr/0023-settlement-select-all-at-request-time.md)
+- 서버는 전체 선택의 대상을 정산 준비 요청을 받은 시점에 필터를 실행해 구한다. 이유: [ADR settlement-select-all-at-request-time](../adr/2026-12-09-settlement-select-all-at-request-time.md)
 - 앱에서 전체 선택을 누른 뒤 요청 전에 새로 만들어지거나 필터에 새로 맞게 된 지출도 대상에 들어간다.
 - 실제로 점유한 대상은 정산 준비 응답의 `expenseIds`로 확인한다.
 - 서버는 제외 ID 중 전체 선택의 대상에 없는 ID를 무시한다.
 - 서버는 전체 선택의 대상에서 만료되지 않은 수정 잠금이 있는 지출(수정 중)을 뺀다. 지출 목록에서 선택할 수 없는 지출이기 때문이다.
-- 한 번의 정산 준비에는 중복을 제거한 지출을 512건까지 넣는다. 이유: [ADR 0024](../adr/0024-settlement-max-512-expenses.md)
+- 한 번의 정산 준비에는 중복을 제거한 지출을 512건까지 넣는다. 이유: [ADR settlement-max-512-expenses](../adr/2026-12-02-settlement-max-512-expenses.md)
 - 서버는 선택한 지출의 금액과 품목으로 정산 준비 시점의 최신 저장값을 쓴다. 대상 ID를 유지하는 것은 과거 금액과 품목을 쓰는 스냅샷이 아니다.
 - 선택한 뒤 지출 내용이 바뀌어도 서버는 회원에게 재확인을 요구하지 않는다.
 - 서버는 `DRAFT`를 만들 때 `created_at`을 NULL로 둔다.
-- 서버는 `DRAFT`를 만들 때 준비 만료 시각을 시작 시각에서 10분 뒤로 기록하고 초 단위로 내린다. 이유: [ADR 0025](../adr/0025-settlement-preparation-10min-expiry.md)
+- 서버는 `DRAFT`를 만들 때 준비 만료 시각을 시작 시각에서 10분 뒤로 기록하고 초 단위로 내린다. 이유: [ADR settlement-preparation-10min-expiry](../adr/2026-12-09-settlement-preparation-10min-expiry.md)
 - 정상 이탈의 처리 순서는 [만료된 정산 준비 정리](#만료된-정산-준비-정리)와 같다.
 - 정상 이탈에서 서버는 만료 조건 대신 요청자의 준비 소유권과 토큰을 검증한다.
 - 서버는 발행한 정산을 정상 이탈 경로로 논리 삭제하지 않는다.
@@ -108,7 +108,7 @@ WHERE id IN (
 
 이 쿼리는 만료된 수정 잠금의 값을 정산 점유와 함께 비운다.
 서버는 갱신한 행 수가 선택한 지출 수보다 적으면 트랜잭션을 롤백한다.
-하위 쿼리는 지출 ID 오름차순으로 행 잠금을 얻어, 겹치는 지출을 점유하는 두 요청이 교착 상태에 빠지지 않게 한다. 이유: [ADR 0026](../adr/0026-settlement-lock-order.md)
+하위 쿼리는 지출 ID 오름차순으로 행 잠금을 얻어, 겹치는 지출을 점유하는 두 요청이 교착 상태에 빠지지 않게 한다. 이유: [ADR settlement-lock-order](../adr/2026-12-09-settlement-lock-order.md)
 행 잠금을 기다린 뒤에는 PostgreSQL이 갱신된 행으로 바깥 조건을 다시 판단한다.
 
 서버는 관리자 권한과 준비 소유권을 검증한 뒤 아래 쿼리를 단독 트랜잭션에서 실행한다.
@@ -135,7 +135,7 @@ RETURNING id, preparation_lock_expires_at;
 - 정산 준비 시작은 점유 UPDATE 직전에 서버 시각을 한 번 구하고, 행 잠금을 기다린 뒤에는 바뀐 행으로 조건만 다시 판단한다.
 - 서버가 정산 행을 `FOR NO KEY UPDATE`로 잠그면 같은 정산 행을 잠그려는 다른 요청은 앞선 트랜잭션이 끝날 때까지 기다린다.
 - `FOR NO KEY UPDATE`는 정산을 가리키는 외래 키 확인(`FOR KEY SHARE`)을 막지 않는다.
-- 준비 연장, 준비 취소와 만료 정리는 정산 행을 잠근 뒤의 서버 시각으로 판단한다. 이유: [ADR 0027](../adr/0027-settlement-time-after-lock.md)
+- 준비 연장, 준비 취소와 만료 정리는 정산 행을 잠근 뒤의 서버 시각으로 판단한다. 이유: [ADR settlement-time-after-lock](../adr/2026-12-09-settlement-time-after-lock.md)
 - 서버는 활성 정산의 조회, 이어받기, 연장과 발행에 `deleted_at IS NULL` 조건을 직접 쓴다. 전역 필터가 자동으로 제외한다고 가정하지 않는다.
 
 ### 실패 처리
@@ -209,7 +209,7 @@ RETURNING id, preparation_lock_expires_at;
 
 지출 획득이나 지출 삭제가 만료된 준비 정산의 점유 때문에 실패하면 서버는 그 정산의 행을 잠근다.
 서버는 지출 점유 해제와 정산 논리 삭제를 원래 요청과 같은 트랜잭션에서 실행한다.
-서버는 요청이 들어올 때만 정리하고 주기적으로 정리하는 스케줄러는 두지 않는다. 이유: [ADR 0028](../adr/0028-settlement-no-expiry-scheduler.md)
+서버는 요청이 들어올 때만 정리하고 주기적으로 정리하는 스케줄러는 두지 않는다. 이유: [ADR settlement-no-expiry-scheduler](../adr/2026-12-02-settlement-no-expiry-scheduler.md)
 
 ### 처리 흐름
 
@@ -237,9 +237,9 @@ sequenceDiagram
 
 - 서버는 `settlement_id`가 남았다는 이유만으로 지출을 계속 차단하지 않고, 가리키는 정산이 만료된 준비 정산인지 확인한다.
 - 서버는 정산 행을 잠근 뒤에 현재 시각을 다시 확인한다.
-- 지출 삭제는 만료된 준비를 정리한 뒤 같은 삭제 조건으로 한 번만 다시 시도한다. 이유: [ADR 0029](../adr/0029-settlement-cleanup-before-expense-delete.md)
+- 지출 삭제는 만료된 준비를 정리한 뒤 같은 삭제 조건으로 한 번만 다시 시도한다. 이유: [ADR settlement-cleanup-before-expense-delete](../adr/2026-12-08-settlement-cleanup-before-expense-delete.md)
 - 수정 잠금 획득은 정리 결과와 관계없이 한 번 더 시도한다. 같은 준비에 묶인 다른 지출의 요청이 먼저 정리했을 수 있기 때문이다.
-- 정산 준비 시작은 점유하기 전에 그 여행의 만료된 준비를 먼저 정리하고 같은 트랜잭션에서 이어간다. 시작이 실패하면 정리도 롤백되며, 다음 요청이 다시 정리한다. 이유: [ADR 0030](../adr/0030-settlement-cleanup-in-same-transaction.md)
+- 정산 준비 시작은 점유하기 전에 그 여행의 만료된 준비를 먼저 정리하고 같은 트랜잭션에서 이어간다. 시작이 실패하면 정리도 롤백되며, 다음 요청이 다시 정리한다. 이유: [ADR settlement-cleanup-in-same-transaction](../adr/2026-12-02-settlement-cleanup-in-same-transaction.md)
 - 정리 대상은 삭제되지 않았고 `status = DRAFT`이며 `preparation_lock_expires_at`이 현재 시각 이하인 정산이다.
 - 서버는 정리한 정산 행을 지우지 않고 `deleted_at`을 기록한다.
 - 서버는 논리 삭제를 이유로 FK를 끊거나 `expense.settlement_id`를 자동으로 비우지 않는다.
@@ -361,7 +361,7 @@ RETURNING id;
 
 - 서버는 발행 시각을 `settlement.created_at`에 기록한다.
 - `settlement`에는 `issued_at`을 두지 않는다.
-- 정산 Entity는 저장할 때 생성 시각을 기록하는 공통 `BaseEntity`를 상속하지 않고, 준비를 시작한 시각은 따로 보존하지 않는다. 이유: [ADR 0031](../adr/0031-settlement-created-at-on-issue.md)
+- 정산 Entity는 저장할 때 생성 시각을 기록하는 공통 `BaseEntity`를 상속하지 않고, 준비를 시작한 시각은 따로 보존하지 않는다. 이유: [ADR settlement-created-at-on-issue](../adr/2026-12-02-settlement-created-at-on-issue.md)
 - `settlement_expense`는 `(settlement_id, expense_id)` 조합을 한 행만 두고, `expense_id` 단독 UNIQUE는 두지 않는다.
 - `settlement_expense_share`는 `(settlement_expense_id, trip_member_id)` 조합을 한 행만 둔다.
 - `settlement_expense_share`에는 내 정산 조회가 부담자로 정산을 찾도록 `trip_member_id` 인덱스를 둔다.
@@ -446,7 +446,7 @@ sequenceDiagram
 - 서버는 미리보기와 확정에 같은 지출 입력, 저장된 금액과 정렬 기준을 적용한다.
 - 서버는 계산에 쓴 지출 조회 결과로 미리보기의 참여자별 지출 내역을 만든다. 지출은 결제 날짜 오름차순, 같으면 지출 ID 오름차순으로 담는다.
 - 확정할 때 서버는 요청한 정산 방식이 저장한 방식과 같은지 검증한다.
-- 저장할 송금 관계가 0건이면 서버는 `IN_PROGRESS`를 거치지 않고 `COMPLETED`로 전환한다. 이유: [ADR 0032](../adr/0032-settlement-zero-transfer-completes.md)
+- 저장할 송금 관계가 0건이면 서버는 `IN_PROGRESS`를 거치지 않고 `COMPLETED`로 전환한다. 이유: [ADR settlement-zero-transfer-completes](../adr/2026-11-27-settlement-zero-transfer-completes.md)
 - 확정하면 서버는 준비 만료 시각을 비운다.
 - 확정해도 서버는 지출의 `settlement_id`를 유지한다.
 - 서버는 잔액 계산에 쓴 지출과 같은 지출을 스냅샷으로 저장한다. 정산 행을 잠근 동안 점유한 지출은 수정하거나 삭제할 수 없어, 계산과 저장 사이에 지출 값이 바뀌지 않는다.
