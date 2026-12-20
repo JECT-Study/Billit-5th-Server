@@ -1,4 +1,4 @@
-# 0005. 여행 확정과 인원 변경은 `trip` 행을 잠가 직렬화한다
+# 여행 확정과 인원 변경은 `trip` 행을 잠가 직렬화한다
 
 2026-11-22, Juvvonk, ghdtjdwn
 
@@ -18,4 +18,4 @@
 
 ## 감수하는 점
 
-같은 여행의 동시 요청이 잠금을 기다린다. 대기 상한은 [0006](0006-trip-confirm-lock-timeout.md)에서 정한다.
+같은 여행의 동시 요청이 잠금을 기다린다. 대기 상한은 [trip-confirm-lock-timeout](2026-12-11-trip-confirm-lock-timeout.md)에서 정한다.
