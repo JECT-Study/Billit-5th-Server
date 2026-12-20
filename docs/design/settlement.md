@@ -60,9 +60,9 @@ sequenceDiagram
 
 - 앱은 선택한 지출의 ID 목록을 보낸다. 전체 선택도 선택한 지출의 ID를 모두 보낸다.
 - 서버는 ID 목록에 중복이 있으면 중복을 제거한 ID 집합으로 검증과 잠금을 실행한다.
-- 서버는 요청에 담긴 ID만 대상으로 삼는다.
+- 서버는 요청에 담긴 ID만 대상으로 삼는다. 이유: [ADR settlement-select-by-expense-ids](../adr/2026-12-20-settlement-select-by-expense-ids.md)
 - 실제로 점유한 대상은 정산 준비 응답의 `expenseIds`로 확인한다.
-- 서버는 선택한 지출 중 한 건이라도 수정 중이면 정산 준비 전체를 거절한다.
+- 서버는 선택한 지출 중 한 건이라도 수정 중이면 정산 준비 전체를 거절한다. 이유: [ADR settlement-select-by-expense-ids](../adr/2026-12-20-settlement-select-by-expense-ids.md)
 - 서버는 정산 준비에 포함하지 못한 지출의 요청 내 위치와 이유를 응답의 `errors`에 담는다.
 - 한 번의 정산 준비에는 중복을 제거한 지출을 512건까지 넣는다. 이유: [ADR settlement-max-512-expenses](../adr/2026-12-02-settlement-max-512-expenses.md)
 - 서버는 선택한 지출의 금액과 품목으로 정산 준비 시점의 최신 저장값을 쓴다. 대상 ID를 유지하는 것은 과거 금액과 품목을 쓰는 스냅샷이 아니다.
