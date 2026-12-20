@@ -143,7 +143,10 @@ class MemberRepositoryAdapter(
     ): MemberWithdrawalResult? {
         val member = memberJpaRepository.findByIdAndStatusForUpdate(memberId, MemberStatus.ACTIVE) ?: return null
         memberJpaRepository.withdraw(memberId, MemberStatus.WITHDRAWN, withdrawnAt)
-        return MemberWithdrawalResult(profileImageKey = member.profileImageKey)
+        return MemberWithdrawalResult(
+            profileImageKey = member.profileImageKey,
+            kakaoUserId = member.socialProviderUserId.takeIf { member.socialProvider == AuthProvider.KAKAO },
+        )
     }
 
     override fun lockIfNotWithdrawn(memberId: Long): Boolean =

@@ -7,6 +7,7 @@ import com.ject.module.auth.domain.AuthSessionRepository
 import com.ject.module.auth.domain.AuthTokenResult
 import com.ject.module.auth.domain.LoginHistoryType
 import com.ject.module.auth.domain.RefreshTokenRetryPolicy
+import com.ject.module.auth.domain.RefreshTokenSession
 import com.ject.module.auth.implement.AuthTokenCreator
 import com.ject.module.auth.implement.LoginHistoryCreator
 import com.ject.module.auth.implement.RefreshTokenHasher
@@ -46,6 +47,13 @@ class RefreshTokensUseCase(
         val tokenSession = refreshTokenReader.read(refreshToken) ?: throw invalidRefreshToken()
         val session = authSessionRepository.findById(tokenSession.sessionId)
         if (session == null || session.revokedAt != null || session.memberId != tokenSession.memberId) {
+            val reason =
+                when {
+                    session == null -> "SESSION_NOT_FOUND"
+                    session.revokedAt != null -> "SESSION_REVOKED"
+                    else -> "MEMBER_MISMATCH"
+                }
+            logRejected(tokenSession, reason)
             throw invalidRefreshToken()
         }
 
@@ -53,6 +61,7 @@ class RefreshTokensUseCase(
         val tokenHash = refreshTokenHasher.hash(refreshToken)
         val isCurrentToken = refreshTokenHasher.matches(tokenHash, session.refreshTokenHash)
         if (isCurrentToken && !now.isBefore(session.refreshTokenExpiresAt)) {
+            logRejected(tokenSession, "EXPIRED")
             throw invalidRefreshToken()
         }
         if (!isCurrentToken && !isRetryWithPreviousToken(session, tokenHash, now)) {
@@ -82,6 +91,7 @@ class RefreshTokensUseCase(
             )
         if (!rotated) {
             // 조회 후 다른 갱신이나 로그아웃이 먼저 반영됐습니다. 재사용 공격으로 단정할 수 없어 세션은 그대로 둡니다.
+            logRejected(tokenSession, "CONCURRENT_UPDATE")
             throw invalidRefreshToken()
         }
         return tokens
@@ -98,6 +108,13 @@ class RefreshTokensUseCase(
             return false
         }
         return refreshTokenHasher.matches(tokenHash, previousHash) && refreshTokenRetryPolicy.isWithinGracePeriod(rotatedAt, now)
+    }
+
+    private fun logRejected(
+        session: RefreshTokenSession,
+        reason: String,
+    ) {
+        log.info { "event=refresh_token_rejected reason=$reason sessionId=${session.sessionId} memberId=${session.memberId}" }
     }
 
     private fun invalidRefreshToken() = BusinessException(AuthErrorCode.REFRESH_TOKEN_INVALID)

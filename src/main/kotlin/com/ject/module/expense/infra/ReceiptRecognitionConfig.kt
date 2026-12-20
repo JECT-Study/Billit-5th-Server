@@ -6,6 +6,7 @@ import com.ject.module.expense.infra.client.GeminiReceiptRecognitionAdapter
 import com.ject.module.expense.infra.client.UnavailableReceiptRecognitionAdapter
 import com.ject.module.expense.usecase.port.ReceiptRecognitionPort
 import io.github.oshai.kotlinlogging.KotlinLogging
+import io.micrometer.observation.ObservationRegistry
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -20,9 +21,10 @@ class ReceiptRecognitionConfig {
         properties: ReceiptRecognitionProperties,
         geminiProperties: GeminiProperties,
         jsonMapper: JsonMapper,
+        observationRegistry: ObservationRegistry,
     ): ReceiptRecognitionPort {
         if (properties.provider == ReceiptRecognitionProperties.Provider.GEMINI && geminiProperties.apiKey.isNotBlank()) {
-            return GeminiReceiptRecognitionAdapter(GeminiClient(geminiProperties), jsonMapper)
+            return GeminiReceiptRecognitionAdapter(GeminiClient(geminiProperties, observationRegistry), jsonMapper)
         }
         log.warn { "event=receipt_recognition_unavailable provider=${properties.provider} impact=recognition_returns_503" }
         return UnavailableReceiptRecognitionAdapter()

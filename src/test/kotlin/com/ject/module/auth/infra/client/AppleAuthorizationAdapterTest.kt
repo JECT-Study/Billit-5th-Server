@@ -33,7 +33,13 @@ class AppleAuthorizationAdapterTest :
         ) = AppleAuthorizationAdapter(
             SocialLoginProperties(
                 google = SocialLoginProperties.Google(clientId = "google", jwkSetUri = "http://127.0.0.1/google"),
-                kakao = SocialLoginProperties.Kakao(nativeAppKey = "kakao", jwkSetUri = "http://127.0.0.1/kakao"),
+                kakao =
+                    SocialLoginProperties.Kakao(
+                        nativeAppKey = "kakao",
+                        jwkSetUri = "http://127.0.0.1/kakao",
+                        adminKey = "",
+                        unlinkUri = "http://127.0.0.1/kakao/unlink",
+                    ),
                 apple =
                     SocialLoginProperties.Apple(
                         clientId = CLIENT_ID,
