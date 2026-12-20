@@ -24,7 +24,7 @@
 | `auth_session.version` | `BIGINT` | NOT NULL | 같은 세션의 동시 갱신과 종료를 감지하는 낙관적 잠금 버전 |
 
 - 서버는 Refresh Token 원문과 기기 식별자를 저장하지 않는다.
-- 서버는 인증 데이터를 Redis에 저장하지 않는다. Redis는 메모리가 가득 차면 오래 쓰지 않은 키부터 지우는 `allkeys-lru` 설정이므로, 세션을 두면 회원이 의도하지 않게 로그아웃된다.
+- 서버는 인증 데이터를 Redis에 저장하지 않는다. 이유: [ADR auth-jwt-and-db-session](../adr/2026-11-14-auth-jwt-and-db-session.md)
 
 ### 처리 흐름
 
