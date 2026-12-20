@@ -1,10 +1,10 @@
-# 0006. 여행 확정의 잠금 대기 상한을 두고 넘으면 503으로 응답한다
+# 여행 확정의 잠금 대기 상한을 두고 넘으면 503으로 응답한다
 
 2026-12-11, Juvvonk, ghdtjdwn
 
 ## 배경
 
-[0005](0005-trip-lock-row-for-headcount-changes.md)의 `trip` 행 잠금에 대기 상한이 없으면 요청이 오래 기다릴 수 있다. 상한 값과 초과 때의 응답을 정해야 했다.
+[trip-lock-row-for-headcount-changes](2026-11-22-trip-lock-row-for-headcount-changes.md)의 `trip` 행 잠금에 대기 상한이 없으면 요청이 오래 기다릴 수 있다. 상한 값과 초과 때의 응답을 정해야 했다.
 
 ## 결정
 
