@@ -1220,6 +1220,111 @@ paths:
                     code: COMMON_SERVICE_UNAVAILABLE
                     message: 일시적으로 요청을 처리할 수 없습니다.
                     errors: null
+  "/api/v1/trips/{tripId}/members/me":
+    parameters:
+    - "$ref": "./trip.yml#/components/parameters/TripId"
+    patch:
+      x-implemented: false
+      tags:
+      - Trip
+      operationId: updateMyTripNickname
+      summary: 내 여행방 닉네임 수정
+      description: |
+        > 아직 구현하지 않은 API입니다.
+
+        요청한 회원의 여행방 닉네임을 수정합니다.
+
+        ### 요청 권한
+        해당 여행에 참여 중인 회원만 요청할 수 있습니다. 요청한 회원은 Access Token으로 식별하므로 경로에 `tripMemberId`를 받지 않습니다.
+
+        ### 처리 조건
+        여행 확정 전과 후 모두 수정할 수 있습니다. 바꿀 닉네임은 같은 여행의 다른 로그인 참여자나 비로그인 참여자의 여행방 닉네임과 겹칠 수 없습니다.
+        기존 지출과 정산 내역은 같은 참여자의 기록으로 유지하며, 계정 닉네임은 바뀌지 않습니다.
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "./trip.yml#/components/schemas/GuestInput"
+            examples:
+              request:
+                summary: 내 여행방 닉네임 수정
+                value:
+                  tripNickname: 민지
+      responses:
+        '200':
+          description: 수정 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                additionalProperties: false
+                properties:
+                  data:
+                    "$ref": "./trip.yml#/components/schemas/Participant"
+              examples:
+                success:
+                  summary: 수정 성공
+                  value:
+                    data:
+                      tripMemberId: '457'
+                      memberId: '12'
+                      tripNickname: 민지
+                      profileImageUrl: https://storage.example.com/profile-images/example.jpg?X-Amz-Signature=example
+                      role: ADMIN
+                      participantStatus: MEMBER
+                      shareAmountKrw: '0.00'
+        '400':
+          description: |
+            tripNickname이 없거나 필드 형식을 벗어났습니다.
+
+            **오류 코드:** `COMMON_INVALID_REQUEST`
+          content:
+            application/json:
+              schema:
+                "$ref": "../common/components.yml#/schemas/ErrorResponse"
+              examples:
+                COMMON_INVALID_REQUEST:
+                  summary: 닉네임 형식이 올바르지 않음
+                  value:
+                    code: COMMON_INVALID_REQUEST
+                    message: 요청이 올바르지 않습니다.
+                    errors:
+                    - field: tripNickname
+                      reason: 한글, 영문, 숫자로 1~10자여야 합니다.
+        '401':
+          "$ref": "../common/components.yml#/responses/Unauthorized"
+        '403':
+          "$ref": "../common/components.yml#/responses/Forbidden"
+        '404':
+          description: |
+            여행이 없거나 삭제됐습니다.
+
+            **오류 코드:** `COMMON_NOT_FOUND`
+          content:
+            application/json:
+              schema:
+                "$ref": "../common/components.yml#/schemas/ErrorResponse"
+        '409':
+          description: |
+            입력한 닉네임을 같은 여행의 다른 참여자가 사용 중입니다.
+
+            **오류 코드:** `TRIP_NICKNAME_DUPLICATED`
+          content:
+            application/json:
+              schema:
+                "$ref": "../common/components.yml#/schemas/ErrorResponse"
+              examples:
+                TRIP_NICKNAME_DUPLICATED:
+                  summary: 닉네임이 다른 참여자와 겹침
+                  value:
+                    code: TRIP_NICKNAME_DUPLICATED
+                    message: 이 여행에서 이미 사용 중인 닉네임입니다.
+                    errors: null
 components:
   parameters:
     TripId:
