@@ -27,7 +27,7 @@
 - `trip`에는 `CHECK ((country_code = 'ETC') = (custom_country_name IS NOT NULL))` 제약을 둔다.
 - `trip_member`에는 `UNIQUE (trip_id, trip_nickname)` 제약과 `UNIQUE (trip_id, member_id)` 제약을 둔다.
 - `trip`에는 관리자를 가리키는 컬럼을 두지 않는다.
-- 서버는 `role = ADMIN`인 `trip_member` 행으로 관리자를 판단한다. 근거: [Issue #27](https://github.com/JECT-Study/Billit-5th-Docs/issues/27)
+- 서버는 `role = ADMIN`인 `trip_member` 행으로 관리자를 판단한다. 이유: [ADR 0003](../adr/0003-trip-admin-by-member-role.md)
 - 다른 업무 영역은 참여자를 `member.id`가 아닌 `trip_member.id`로 참조한다.
 
 ### 처리 흐름
@@ -58,7 +58,7 @@ sequenceDiagram
 - 인원이 바뀌는 요청은 여행 참여, 여행 나가기, 비로그인 참여자 등록과 삭제, 총인원 변경이다.
 - 로그인 참여자가 참여하거나 관리자가 비로그인 참여자를 등록하면 서버는 `trip_member` 행을 만든다.
 - 등록 인원은 참여자 행을 직접 센다.
-- 조회 병목이 측정되고 인덱스 조정으로 해결되지 않을 때만 별도 인원 컬럼을 검토한다. 근거: [Issue #115 논의 결과](https://github.com/JECT-Study/Billit-5th-Docs/issues/115)
+- 조회 병목이 측정되고 인덱스 조정으로 해결되지 않을 때만 별도 인원 컬럼을 검토한다. 이유: [ADR 0004](../adr/0004-trip-count-participants-by-rows.md)
 - 서버는 빈자리 행을 미리 만들지 않는다. 빈자리 수는 `trip.member_capacity`에서 등록된 참여자 수를 뺀 값이다([총인원과 빈자리](https://github.com/JECT-Study/Billit-5th-Docs/blob/main/policy/trip.md#총인원과-빈자리)).
 - 총인원을 바꾸면 서버는 `trip_member` 행을 만들거나 지우지 않는다.
 - 빈자리가 남아 여행 확정 조건을 충족하지 못하면 서버는 여행을 바꾸지 않고 `200 OK`와 `UNCONFIRMED`를 반환한다([TRIP-11 여행 확정](https://github.com/JECT-Study/Billit-5th-Docs/blob/main/api-spec/trip.md#trip-11-여행-확정)).
@@ -89,11 +89,11 @@ sequenceDiagram
 
 ### 트랜잭션과 동시성
 
-- 여행 확정이나 인원이 바뀌는 요청이 오면 서버는 같은 트랜잭션에서 `trip` 행을 `SELECT ... FOR NO KEY UPDATE`로 먼저 잠근다. 근거: [Issue #25](https://github.com/JECT-Study/Billit-5th-Docs/issues/25)
+- 여행 확정이나 인원이 바뀌는 요청이 오면 서버는 같은 트랜잭션에서 `trip` 행을 `SELECT ... FOR NO KEY UPDATE`로 먼저 잠근다. 이유: [ADR 0005](../adr/0005-trip-lock-row-for-headcount-changes.md)
 - 서버는 `trip` 행을 잠근 뒤에 확정 상태와 등록된 참여자 수를 확인한다.
 - 여행 나가기는 `trip` 행을 잠근 뒤에 지출 임시저장본을 삭제하고 나가는 회원의 참여 정보를 `FOR NO KEY UPDATE`로 읽는다. 여행 삭제는 `trip.deleted_at`을 기록한 뒤에 지출 임시저장본을 삭제한다([지출 임시저장본](expense.md#지출-임시저장본)).
 - 서버는 `trip` 행 잠금을 기다리는 시간에 `lock_timeout` 상한을 둔다.
-- 개발 환경에서 여행 확정의 잠금 대기 상한 2초를 시험하고 정상 요청이 중단되는지 확인한 뒤 운영 상한을 정한다. 근거: [Issue #111 논의 결과](https://github.com/JECT-Study/Billit-5th-Docs/issues/111)
+- 개발 환경에서 여행 확정의 잠금 대기 상한 2초를 시험하고 정상 요청이 중단되는지 확인한 뒤 운영 상한을 정한다. 이유: [ADR 0006](../adr/0006-trip-confirm-lock-timeout.md)
 - 같은 여행방 닉네임의 저장 요청이 동시에 오면 서버는 `UNIQUE (trip_id, trip_nickname)` 제약으로 한 건만 저장한다.
 
 ### 실패 처리
@@ -128,7 +128,7 @@ sequenceDiagram
 - 서버는 고유키를 여행 생성에만 쓴다.
 - 서버는 키 하나로 여행 하나만 만든다.
 - 서버는 고유키를 만료 없이 여행과 함께 보관한다.
-- 서버는 키를 사용한 회원을 그 키로 만든 여행의 `role = ADMIN`인 `trip_member.member_id`로 확인한다. 근거: [Issue #27](https://github.com/JECT-Study/Billit-5th-Docs/issues/27)
+- 서버는 키를 사용한 회원을 그 키로 만든 여행의 `role = ADMIN`인 `trip_member.member_id`로 확인한다. 이유: [ADR 0003](../adr/0003-trip-admin-by-member-role.md)
 
 ### 처리 흐름
 
@@ -169,7 +169,7 @@ sequenceDiagram
 - 서버는 여행, 관리자 참여 정보와 고유키의 저장을 한 트랜잭션으로 묶는다.
 - 서버는 여행 생성 처리 전체를 한 트랜잭션으로 묶지 않는다. PostgreSQL은 오류가 난 트랜잭션에서 조회를 실행할 수 없기 때문이다.
 - 고유키 중복으로 저장에 실패하면 서버는 그 트랜잭션을 롤백한다.
-- 롤백한 뒤 서버는 새 트랜잭션에서 고유키로 여행을 다시 조회한다. 근거: [Issue #26](https://github.com/JECT-Study/Billit-5th-Docs/issues/26)
+- 롤백한 뒤 서버는 새 트랜잭션에서 고유키로 여행을 다시 조회한다. 이유: [ADR 0007](../adr/0007-trip-idempotency-requery.md)
 - 같은 키의 요청이 동시에 오면 서버는 여행을 하나만 만든다.
 - 같은 키의 동시 요청 중 늦게 처리한 요청에 서버는 재요청과 같은 응답을 보낸다.
 
