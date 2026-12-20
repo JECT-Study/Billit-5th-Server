@@ -202,7 +202,7 @@ class DeleteTripUseCaseTest : IntegrationTestSupport() {
                             startSettlementPreparationUseCase.start(
                                 trip.adminMemberId,
                                 trip.tripId,
-                                StartSettlementPreparationCommand.Explicit(listOf(expenseId)),
+                                StartSettlementPreparationCommand(listOf(expenseId)),
                             )
                         }.exceptionOrNull()
                     }
@@ -239,7 +239,7 @@ class DeleteTripUseCaseTest : IntegrationTestSupport() {
                     startSettlementPreparationUseCase.start(
                         trip.adminMemberId,
                         trip.tripId,
-                        StartSettlementPreparationCommand.Explicit(listOf(expenseId)),
+                        StartSettlementPreparationCommand(listOf(expenseId)),
                     )
                 }
 

@@ -8,6 +8,7 @@ import com.nimbusds.jose.crypto.ECDSASigner
 import com.nimbusds.jwt.JWTClaimsSet
 import com.nimbusds.jwt.JWTParser
 import com.nimbusds.jwt.SignedJWT
+import io.micrometer.observation.ObservationRegistry
 import org.springframework.http.MediaType
 import org.springframework.http.client.JdkClientHttpRequestFactory
 import org.springframework.util.LinkedMultiValueMap
@@ -36,10 +37,12 @@ class AppleTokenClient(
     private val tokenUri: String,
     private val revokeUri: String,
     private val clock: Clock,
+    observationRegistry: ObservationRegistry = ObservationRegistry.NOOP,
 ) {
     private val restClient =
         RestClient
             .builder()
+            .observationRegistry(observationRegistry)
             .requestFactory(
                 JdkClientHttpRequestFactory(HttpClient.newBuilder().connectTimeout(CONNECT_TIMEOUT).build()).apply {
                     setReadTimeout(READ_TIMEOUT)
