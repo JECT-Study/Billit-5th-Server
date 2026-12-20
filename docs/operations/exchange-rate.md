@@ -24,7 +24,8 @@
 | reason | 의미 |
 | --- | --- |
 | `CONNECTION` | 연결 실패 등 네트워크 오류 |
-| `TIMEOUT` | 연결 또는 응답 시간 초과 |
+| `CONNECT_TIMEOUT` | 연결 대기 시간 초과. TCP 연결과 HTTPS 연결 준비를 포함합니다. |
+| `READ_TIMEOUT` | 응답 대기 시간 초과. 응답 대기는 연결 시간을 포함해 세므로 연결 중에 응답 대기가 먼저 끝나도 이 이유입니다. |
 | `HTTP_ERROR` | 외부 API의 HTTP 오류. 404도 빈 목록으로 바꾸지 않습니다. |
 | `INVALID_RESPONSE` | 본문 없음, 파싱 실패, 필수값 누락, 양수가 아닌 환율, 요청과 다른 통화, 요청일 이후 데이터, 중복 대상 통화 또는 같은 통화의 환율이 1이 아닌 응답 |
 
@@ -38,7 +39,7 @@ Micrometer 지표를 Prometheus로 노출합니다. 외부 호출 시간과 결�
 | `exchange.rate.reference.lookup` | Counter | `provider`, `result` | 결제일 기준 환율 조회에서 저장한 행을 찾으면 `hit`, 못 찾으면 `miss`를 기록합니다. 조회는 고시 기관을 호출하지 않습니다. |
 
 - Timer에는 매시간 수집의 호출만 기록됩니다. 수집은 한 번에 통화 4개를 조회하며 실패는 [수집 로그](#수집-로그)로 확인합니다.
-- `result`는 `SUCCESS`와 [실패 계약](#실패-계약)의 reason(`CONNECTION`, `TIMEOUT`, `HTTP_ERROR`, `INVALID_RESPONSE`)입니다. 제공처가 빈 목록을 반환해도 호출은 `SUCCESS`입니다.
+- `result`는 `SUCCESS`와 [실패 계약](#실패-계약)의 reason(`CONNECTION`, `CONNECT_TIMEOUT`, `READ_TIMEOUT`, `HTTP_ERROR`, `INVALID_RESPONSE`)입니다. 호출 실패 로그(`exchange_rate_unavailable`)의 `reason`에도 같은 이름이 남습니다. 제공처가 빈 목록을 반환해도 호출은 `SUCCESS`입니다.
 - Timer는 백분위 히스토그램(10ms~10s)을 노출하므로 Prometheus에서 `exchange_rate_provider_fetch_seconds_bucket`으로 p95, p99를 계산합니다.
 - `miss`는 저장한 행이 없어 `404`로 응답한 조회입니다. `miss`가 늘면 수집이 멈췄거나 적재 기간보다 이른 결제일을 조회한 것입니다.
 

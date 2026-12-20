@@ -62,7 +62,7 @@ class SettlementControllerTest : IntegrationTestSupport() {
                 val trip = createTrip()
                 val first = insertExpense(trip)
                 val second = insertExpense(trip)
-                val requestBody = """{"selectionMode": "EXPLICIT", "expenseIds": ["$second", "$first", "$second"]}"""
+                val requestBody = """{"expenseIds": ["$second", "$first", "$second"]}"""
 
                 // when
                 val response = post(trip.tripId, requestBody, accessToken(trip.adminMemberId))
@@ -93,50 +93,20 @@ class SettlementControllerTest : IntegrationTestSupport() {
                 }
             }
 
-            test("전체 선택은 필터 조건과 제외 ID를 받아 기간 안의 지출 중 제외 ID를 뺀 지출로 201을 받는다") {
-                // given
-                val trip = createTrip()
-                val included = insertExpense(trip)
-                val excluded = insertExpense(trip)
-                val requestBody =
-                    """
-                    {"selectionMode": "FILTER", "filter": {"fromDate": "2026-11-05", "toDate": "2026-11-05"}, "excludedExpenseIds": ["$excluded"]}
-                    """.trimIndent()
-
-                // when
-                val response = post(trip.tripId, requestBody, accessToken(trip.adminMemberId))
-
-                // then
-                assertSoftly {
-                    response.statusCode() shouldBe 201
-                    (body(response)["data"] as Map<*, *>)["expenseIds"] shouldBe listOf(included.toString())
-                }
-            }
-
-            test("선택 방식과 맞지 않거나 형식이 틀린 요청 본문은 400 COMMON_INVALID_REQUEST로 거절하고 정산을 만들지 않는다") {
+            test("지출 ID 목록이 없거나 비어 있거나 형식이 틀리거나 정의하지 않은 필드가 있는 요청 본문은 400 COMMON_INVALID_REQUEST로 거절하고 정산을 만들지 않는다") {
                 // given
                 val trip = createTrip()
                 val expenseId = insertExpense(trip)
                 val requestBodies =
                     mapOf(
-                        "선택 방식 없음" to """{"expenseIds": ["$expenseId"]}""",
-                        "모르는 선택 방식" to """{"selectionMode": "ALL", "expenseIds": ["$expenseId"]}""",
-                        "지출 ID 없음" to """{"selectionMode": "EXPLICIT"}""",
-                        "null인 지출 ID 목록" to """{"selectionMode": "EXPLICIT", "expenseIds": null}""",
-                        "빈 지출 ID 목록" to """{"selectionMode": "EXPLICIT", "expenseIds": []}""",
-                        "목록 안의 null" to """{"selectionMode": "EXPLICIT", "expenseIds": [null]}""",
-                        "숫자가 아닌 지출 ID" to """{"selectionMode": "EXPLICIT", "expenseIds": ["expense-a"]}""",
-                        "정의하지 않은 필드" to """{"selectionMode": "EXPLICIT", "expenseIds": ["$expenseId"], "memo": "a"}""",
-                        "개별 선택에 필터" to """{"selectionMode": "EXPLICIT", "expenseIds": ["$expenseId"], "filter": {}}""",
-                        "개별 선택에 제외 ID" to """{"selectionMode": "EXPLICIT", "expenseIds": ["$expenseId"], "excludedExpenseIds": []}""",
-                        "전체 선택에 지출 ID" to
-                            """{"selectionMode": "FILTER", "filter": {}, "excludedExpenseIds": [], "expenseIds": ["$expenseId"]}""",
-                        "전체 선택에 필터 없음" to """{"selectionMode": "FILTER", "excludedExpenseIds": []}""",
-                        "전체 선택에 제외 ID 없음" to """{"selectionMode": "FILTER", "filter": {}}""",
-                        "null인 결제 날짜" to """{"selectionMode": "FILTER", "filter": {"fromDate": null}, "excludedExpenseIds": []}""",
-                        "형식이 틀린 결제 날짜" to """{"selectionMode": "FILTER", "filter": {"fromDate": "2026-11-5"}, "excludedExpenseIds": []}""",
-                        "필터의 페이지 조건" to """{"selectionMode": "FILTER", "filter": {"page": 0}, "excludedExpenseIds": []}""",
-                        "숫자가 아닌 제외 ID" to """{"selectionMode": "FILTER", "filter": {}, "excludedExpenseIds": ["expense-a"]}""",
+                        "지출 ID 없음" to """{}""",
+                        "null인 지출 ID 목록" to """{"expenseIds": null}""",
+                        "빈 지출 ID 목록" to """{"expenseIds": []}""",
+                        "목록 안의 null" to """{"expenseIds": [null]}""",
+                        "숫자가 아닌 지출 ID" to """{"expenseIds": ["expense-a"]}""",
+                        "정의하지 않은 필드" to """{"expenseIds": ["$expenseId"], "memo": "a"}""",
+                        "없앤 선택 방식" to """{"selectionMode": "EXPLICIT", "expenseIds": ["$expenseId"]}""",
+                        "없앤 전체 선택" to """{"selectionMode": "FILTER", "filter": {}, "excludedExpenseIds": []}""",
                     )
 
                 // when
@@ -159,7 +129,7 @@ class SettlementControllerTest : IntegrationTestSupport() {
                 val memberId = createMember()
                 val memberTripMemberId = addTripMember(trip.tripId, memberId, "지훈", "MEMBER", "MEMBER")
                 val lockedExpenseId = insertExpense(trip, editLockOwnerTripMemberId = memberTripMemberId)
-                val requestBody = """{"selectionMode": "EXPLICIT", "expenseIds": ["$lockedExpenseId"]}"""
+                val requestBody = """{"expenseIds": ["$lockedExpenseId"]}"""
 
                 // when
                 val withoutAccessToken = post(trip.tripId, requestBody, token = null)
@@ -174,7 +144,11 @@ class SettlementControllerTest : IntegrationTestSupport() {
                     body(forbidden) shouldBe errorBody("COMMON_FORBIDDEN", "요청을 수행할 권한이 없습니다.")
                     unavailable.statusCode() shouldBe 409
                     body(unavailable) shouldBe
-                        errorBody("SETTLEMENT_EXPENSE_UNAVAILABLE", "수정 중이거나 다른 정산에 포함된 지출이 있습니다. 지출을 다시 선택해주세요.")
+                        mapOf(
+                            "code" to "SETTLEMENT_EXPENSE_UNAVAILABLE",
+                            "message" to "수정 중이거나 다른 정산에 포함된 지출이 있습니다. 지출을 다시 선택해주세요.",
+                            "errors" to listOf(mapOf("field" to "expenseIds[0]", "reason" to "수정 중인 지출입니다.")),
+                        )
                 }
             }
         }
@@ -185,7 +159,7 @@ class SettlementControllerTest : IntegrationTestSupport() {
                 val trip = createTrip()
                 val expenseId = insertExpense(trip)
                 val accessToken = accessToken(trip.adminMemberId)
-                val started = post(trip.tripId, """{"selectionMode": "EXPLICIT", "expenseIds": ["$expenseId"]}""", accessToken)
+                val started = post(trip.tripId, """{"expenseIds": ["$expenseId"]}""", accessToken)
                 val startedData = body(started)["data"] as Map<*, *>
 
                 // when
@@ -214,7 +188,7 @@ class SettlementControllerTest : IntegrationTestSupport() {
                 val trip = createTrip()
                 val expenseId = insertExpenseWithShares(trip, "KRW", 12000, 12000, trip.adminId, listOf(Share(trip.adminId, 12000, 12000)))
                 val accessToken = accessToken(trip.adminMemberId)
-                val started = post(trip.tripId, """{"selectionMode": "EXPLICIT", "expenseIds": ["$expenseId"]}""", accessToken)
+                val started = post(trip.tripId, """{"expenseIds": ["$expenseId"]}""", accessToken)
                 val lockToken = (body(started)["data"] as Map<*, *>)["lockToken"] as String
                 val path = started.headers().firstValue("Location").get()
                 val previewPath = path.removeSuffix("/preparation") + "/previews"
@@ -240,7 +214,7 @@ class SettlementControllerTest : IntegrationTestSupport() {
                 val expenseId = insertExpense(trip)
                 val accessToken = accessToken(trip.adminMemberId)
                 val path =
-                    post(trip.tripId, """{"selectionMode": "EXPLICIT", "expenseIds": ["$expenseId"]}""", accessToken)
+                    post(trip.tripId, """{"expenseIds": ["$expenseId"]}""", accessToken)
                         .headers()
                         .firstValue("Location")
                         .get()
@@ -270,7 +244,7 @@ class SettlementControllerTest : IntegrationTestSupport() {
                 val accessToken = accessToken(trip.adminMemberId)
                 val startedData =
                     body(
-                        post(trip.tripId, """{"selectionMode": "EXPLICIT", "expenseIds": ["$expenseId"]}""", accessToken),
+                        post(trip.tripId, """{"expenseIds": ["$expenseId"]}""", accessToken),
                     )["data"] as Map<*, *>
                 val path = "/api/v1/trips/${trip.tripId}/settlements/${startedData["settlementId"]}/preparation-lock"
                 jdbc.update(
@@ -302,7 +276,7 @@ class SettlementControllerTest : IntegrationTestSupport() {
                 val settlementId =
                     (
                         body(
-                            post(trip.tripId, """{"selectionMode": "EXPLICIT", "expenseIds": ["$expenseId"]}""", accessToken),
+                            post(trip.tripId, """{"expenseIds": ["$expenseId"]}""", accessToken),
                         )["data"] as Map<*, *>
                     )[
                         "settlementId",
@@ -335,7 +309,7 @@ class SettlementControllerTest : IntegrationTestSupport() {
                 val trip = createTrip()
                 val expenseId = insertExpense(trip)
                 val accessToken = accessToken(trip.adminMemberId)
-                val started = post(trip.tripId, """{"selectionMode": "EXPLICIT", "expenseIds": ["$expenseId"]}""", accessToken)
+                val started = post(trip.tripId, """{"expenseIds": ["$expenseId"]}""", accessToken)
                 val lockToken = (body(started)["data"] as Map<*, *>)["lockToken"] as String
                 val path = started.headers().firstValue("Location").get()
 
@@ -358,7 +332,7 @@ class SettlementControllerTest : IntegrationTestSupport() {
                 val expenseId = insertExpense(trip)
                 val accessToken = accessToken(trip.adminMemberId)
                 val path =
-                    post(trip.tripId, """{"selectionMode": "EXPLICIT", "expenseIds": ["$expenseId"]}""", accessToken)
+                    post(trip.tripId, """{"expenseIds": ["$expenseId"]}""", accessToken)
                         .headers()
                         .firstValue("Location")
                         .get()
@@ -415,7 +389,7 @@ class SettlementControllerTest : IntegrationTestSupport() {
                     )
                 val accessToken = accessToken(trip.adminMemberId)
                 val started =
-                    post(trip.tripId, """{"selectionMode": "EXPLICIT", "expenseIds": ["$krwExpenseId", "$usdExpenseId"]}""", accessToken)
+                    post(trip.tripId, """{"expenseIds": ["$krwExpenseId", "$usdExpenseId"]}""", accessToken)
                 val startedData = body(started)["data"] as Map<*, *>
                 val previewPath =
                     started
@@ -557,7 +531,7 @@ class SettlementControllerTest : IntegrationTestSupport() {
                     )
                 val accessToken = accessToken(trip.adminMemberId)
                 val started =
-                    post(trip.tripId, """{"selectionMode": "EXPLICIT", "expenseIds": ["$krwExpenseId", "$usdExpenseId"]}""", accessToken)
+                    post(trip.tripId, """{"expenseIds": ["$krwExpenseId", "$usdExpenseId"]}""", accessToken)
                 val startedData = body(started)["data"] as Map<*, *>
                 val previewPath =
                     started
@@ -669,7 +643,7 @@ class SettlementControllerTest : IntegrationTestSupport() {
                 val trip = createTrip()
                 val expenseId = insertExpenseWithShares(trip, "KRW", 12000, 12000, trip.adminId, listOf(Share(trip.adminId, 12000, 12000)))
                 val accessToken = accessToken(trip.adminMemberId)
-                val started = post(trip.tripId, """{"selectionMode": "EXPLICIT", "expenseIds": ["$expenseId"]}""", accessToken)
+                val started = post(trip.tripId, """{"expenseIds": ["$expenseId"]}""", accessToken)
                 val lockToken = (body(started)["data"] as Map<*, *>)["lockToken"] as String
                 val previewPath =
                     started
@@ -710,7 +684,7 @@ class SettlementControllerTest : IntegrationTestSupport() {
                 val expenseId = insertExpenseWithShares(trip, "KRW", 12000, 12000, trip.adminId, listOf(Share(trip.adminId, 12000, 12000)))
                 val accessToken = accessToken(trip.adminMemberId)
                 val previewPath =
-                    post(trip.tripId, """{"selectionMode": "EXPLICIT", "expenseIds": ["$expenseId"]}""", accessToken)
+                    post(trip.tripId, """{"expenseIds": ["$expenseId"]}""", accessToken)
                         .headers()
                         .firstValue("Location")
                         .get()
@@ -770,7 +744,7 @@ class SettlementControllerTest : IntegrationTestSupport() {
                     )
                 val accessToken = accessToken(trip.adminMemberId)
                 val started =
-                    post(trip.tripId, """{"selectionMode": "EXPLICIT", "expenseIds": ["$krwExpenseId", "$usdExpenseId"]}""", accessToken)
+                    post(trip.tripId, """{"expenseIds": ["$krwExpenseId", "$usdExpenseId"]}""", accessToken)
                 val startedData = body(started)["data"] as Map<*, *>
                 val lockToken = startedData["lockToken"] as String
                 val settlementPath =
@@ -854,7 +828,7 @@ class SettlementControllerTest : IntegrationTestSupport() {
                     )
                 val accessToken = accessToken(trip.adminMemberId)
                 val started =
-                    post(trip.tripId, """{"selectionMode": "EXPLICIT", "expenseIds": ["$krwExpenseId", "$usdExpenseId"]}""", accessToken)
+                    post(trip.tripId, """{"expenseIds": ["$krwExpenseId", "$usdExpenseId"]}""", accessToken)
                 val startedData = body(started)["data"] as Map<*, *>
                 val lockToken = startedData["lockToken"] as String
                 val settlementPath =
@@ -932,7 +906,7 @@ class SettlementControllerTest : IntegrationTestSupport() {
                 // 원화 12,000원: 관리자가 결제하고 혼자 부담
                 val expenseId = insertExpenseWithShares(trip, "KRW", 12000, 12000, trip.adminId, listOf(Share(trip.adminId, 12000, 12000)))
                 val accessToken = accessToken(trip.adminMemberId)
-                val started = post(trip.tripId, """{"selectionMode": "EXPLICIT", "expenseIds": ["$expenseId"]}""", accessToken)
+                val started = post(trip.tripId, """{"expenseIds": ["$expenseId"]}""", accessToken)
                 val startedData = body(started)["data"] as Map<*, *>
                 val lockToken = startedData["lockToken"] as String
                 val settlementPath =
@@ -976,7 +950,7 @@ class SettlementControllerTest : IntegrationTestSupport() {
                 val friendId = addTripMember(trip.tripId, createMember(), "지훈", "MEMBER", "MEMBER")
                 val expenseId = insertExpenseWithShares(trip, "KRW", 12000, 12000, trip.adminId, listOf(Share(friendId, 12000, 12000)))
                 val accessToken = accessToken(trip.adminMemberId)
-                val started = post(trip.tripId, """{"selectionMode": "EXPLICIT", "expenseIds": ["$expenseId"]}""", accessToken)
+                val started = post(trip.tripId, """{"expenseIds": ["$expenseId"]}""", accessToken)
                 val lockToken = (body(started)["data"] as Map<*, *>)["lockToken"] as String
                 val settlementPath =
                     started
@@ -1018,7 +992,7 @@ class SettlementControllerTest : IntegrationTestSupport() {
                 val trip = createTrip()
                 val expenseId = insertExpenseWithShares(trip, "KRW", 12000, 12000, trip.adminId, listOf(Share(trip.adminId, 12000, 12000)))
                 val accessToken = accessToken(trip.adminMemberId)
-                val started = post(trip.tripId, """{"selectionMode": "EXPLICIT", "expenseIds": ["$expenseId"]}""", accessToken)
+                val started = post(trip.tripId, """{"expenseIds": ["$expenseId"]}""", accessToken)
                 val lockToken = (body(started)["data"] as Map<*, *>)["lockToken"] as String
                 val settlementPath =
                     started
@@ -1057,7 +1031,7 @@ class SettlementControllerTest : IntegrationTestSupport() {
                 val trip = createTrip()
                 val expenseId = insertExpenseWithShares(trip, "KRW", 12000, 12000, trip.adminId, listOf(Share(trip.adminId, 12000, 12000)))
                 val accessToken = accessToken(trip.adminMemberId)
-                val started = post(trip.tripId, """{"selectionMode": "EXPLICIT", "expenseIds": ["$expenseId"]}""", accessToken)
+                val started = post(trip.tripId, """{"expenseIds": ["$expenseId"]}""", accessToken)
                 val lockToken = (body(started)["data"] as Map<*, *>)["lockToken"] as String
                 val settlementPath =
                     started
@@ -1099,7 +1073,7 @@ class SettlementControllerTest : IntegrationTestSupport() {
                 addTripMember(trip.tripId, memberId, "지훈", "MEMBER", "MEMBER")
                 val expenseId = insertExpenseWithShares(trip, "KRW", 12000, 12000, trip.adminId, listOf(Share(trip.adminId, 12000, 12000)))
                 val accessToken = accessToken(trip.adminMemberId)
-                val started = post(trip.tripId, """{"selectionMode": "EXPLICIT", "expenseIds": ["$expenseId"]}""", accessToken)
+                val started = post(trip.tripId, """{"expenseIds": ["$expenseId"]}""", accessToken)
                 val lockToken = (body(started)["data"] as Map<*, *>)["lockToken"] as String
                 val settlementPath =
                     started
