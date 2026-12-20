@@ -15,6 +15,7 @@
 - 구현한 방식을 11/14 BE 회의에서 검토해 그대로 진행하기로 했다. 검토한 대안과 비교 수치는 남아 있지 않다.
 - Redis 메모리 정리 정책과 세션 저장 위치는 이 회의에서 결론이 나지 않았다.
 - 출처: [PR #2](https://github.com/JECT-Study/Billit-5th-Docs/pull/2)
+- 세션 저장 위치의 후속 논의: [Issue #110](https://github.com/JECT-Study/Billit-5th-Docs/issues/110)
 
 ## 감수하는 점
 
