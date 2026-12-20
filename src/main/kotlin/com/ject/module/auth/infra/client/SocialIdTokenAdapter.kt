@@ -6,6 +6,7 @@ import com.ject.external.socialidtoken.IdTokenVerifier
 import com.ject.global.error.BusinessException
 import com.ject.module.auth.domain.AuthErrorCode
 import com.ject.module.auth.domain.SocialIdentity
+import com.ject.module.auth.implement.tokenRejectionReason
 import com.ject.module.auth.infra.SocialLoginProperties
 import com.ject.module.auth.usecase.port.SocialIdTokenPort
 import com.ject.module.member.domain.AuthProvider
@@ -43,6 +44,7 @@ class SocialIdTokenAdapter(
             } catch (exception: IdTokenVerificationException) {
                 when (exception.reason) {
                     IdTokenFailureReason.INVALID_TOKEN -> {
+                        log.info { "event=social_id_token_rejected provider=$provider reason=${exception.tokenRejectionReason()}" }
                         throw BusinessException(AuthErrorCode.SOCIAL_AUTHENTICATION_FAILED, exception)
                     }
 

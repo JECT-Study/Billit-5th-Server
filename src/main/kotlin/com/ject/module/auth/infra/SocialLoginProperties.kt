@@ -8,7 +8,7 @@ import java.security.spec.InvalidKeySpecException
 import java.security.spec.PKCS8EncodedKeySpec
 import java.util.Base64
 
-/** 소셜 ID 토큰 검증과 애플 인가 코드 교환에 쓰는 제공자별 설정입니다. 제공자 주소는 테스트에서 바꿀 수 있도록 설정으로 둡니다. */
+/** 소셜 ID 토큰 검증, 애플 인가 코드 교환과 카카오 연결 끊기에 쓰는 제공자별 설정입니다. 제공자 주소는 테스트에서 바꿀 수 있도록 설정으로 둡니다. */
 @ConfigurationProperties("app.auth.social")
 class SocialLoginProperties(
     val google: Google,
@@ -25,10 +25,16 @@ class SocialLoginProperties(
         }
     }
 
-    /** [nativeAppKey]는 ID 토큰의 `aud`로 받아들일 카카오 네이티브 앱 키입니다. */
+    /**
+     * [nativeAppKey]는 ID 토큰의 `aud`로 받아들일 카카오 네이티브 앱 키입니다.
+     *
+     * [adminKey]는 탈퇴한 회원의 연결 끊기에 쓰는 어드민 키입니다. 비어 있으면 연결 끊기를 호출하지 않습니다. [unlinkUri]는 연결 끊기 API 주소입니다.
+     */
     class Kakao(
         val nativeAppKey: String,
         val jwkSetUri: String,
+        val adminKey: String,
+        val unlinkUri: String,
     ) {
         init {
             require(nativeAppKey.isNotBlank()) { "카카오 네이티브 앱 키가 비어 있습니다." }

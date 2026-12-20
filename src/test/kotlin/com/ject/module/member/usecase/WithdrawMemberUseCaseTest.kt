@@ -7,6 +7,7 @@ import com.ject.module.auth.domain.AppleRefreshTokenRepository
 import com.ject.module.auth.domain.AuthErrorCode
 import com.ject.module.auth.implement.AuthTokenCreator
 import com.ject.module.auth.usecase.port.AppleAuthorizationPort
+import com.ject.module.auth.usecase.port.KakaoUnlinkPort
 import com.ject.module.expense.domain.ExpenseDraftRepository
 import com.ject.module.expense.domain.SaveExpenseDraftCommand
 import com.ject.module.expense.domain.SplitType
@@ -81,6 +82,9 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
 
     @MockitoBean
     private lateinit var appleAuthorizationPort: AppleAuthorizationPort
+
+    @MockitoBean
+    private lateinit var kakaoUnlinkPort: KakaoUnlinkPort
 
     @MockitoSpyBean
     private lateinit var tripRepository: TripRepository
@@ -661,6 +665,53 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
             }
         }
 
+        test("카카오로 가입한 회원이 탈퇴하면 커밋한 뒤 지우기 전 카카오 회원번호로 연결을 끊는다") {
+            // given
+            val memberId = createMember("KAKAO")
+            val kakaoUserId = checkNotNull(findSocialProviderUserId(memberId))
+            var statusWhenUnlinked: String? = null
+            doAnswer {
+                statusWhenUnlinked = findStatus(memberId)
+                null
+            }.`when`(kakaoUnlinkPort).unlink(kakaoUserId)
+
+            // when
+            withdrawMemberUseCase.withdraw(memberId, emptySet(), null)
+
+            // then
+            assertSoftly {
+                statusWhenUnlinked shouldBe "WITHDRAWN"
+                findSocialProviderUserId(memberId) shouldBe null
+            }
+        }
+
+        test("카카오가 연결 끊기를 거절해도 탈퇴는 유지한다") {
+            // given
+            val memberId = createMember("KAKAO")
+            val kakaoUserId = checkNotNull(findSocialProviderUserId(memberId))
+            doThrow(BusinessException(AuthErrorCode.SOCIAL_PROVIDER_UNAVAILABLE)).`when`(kakaoUnlinkPort).unlink(kakaoUserId)
+
+            // when
+            withdrawMemberUseCase.withdraw(memberId, emptySet(), null)
+
+            // then
+            assertSoftly {
+                findStatus(memberId) shouldBe "WITHDRAWN"
+                verify(kakaoUnlinkPort).unlink(kakaoUserId)
+            }
+        }
+
+        test("카카오가 아닌 소셜 제공자로 가입한 회원이 탈퇴하면 카카오 연결 끊기를 호출하지 않는다") {
+            // given
+            val memberId = createMember("GOOGLE")
+
+            // when
+            withdrawMemberUseCase.withdraw(memberId, emptySet(), null)
+
+            // then
+            verifyNoInteractions(kakaoUnlinkPort)
+        }
+
         test("탈퇴 처리 중 실패하면 모든 변경을 롤백하고 애플 연결 해제와 프로필 이미지 삭제를 하지 않는다") {
             // given
             val memberId = createMember("APPLE")
@@ -679,7 +730,7 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
                 findStatus(memberId) shouldBe "ACTIVE"
                 count("SELECT count(*) FROM auth_session WHERE member_id = ?", memberId) shouldBe 1
                 newWithdrawalReasons() shouldBe emptyList()
-                verifyNoInteractions(appleAuthorizationPort)
+                verifyNoInteractions(appleAuthorizationPort, kakaoUnlinkPort)
                 objectExists(imageKey) shouldBe true
             }
         }
@@ -704,6 +755,9 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
     }
 
     private fun anyInstant(): Instant = org.mockito.ArgumentMatchers.any(Instant::class.java) ?: Instant.EPOCH
+
+    private fun findSocialProviderUserId(memberId: Long): String? =
+        jdbc.queryForObject("SELECT social_provider_user_id FROM member WHERE id = ?", String::class.java, memberId)
 
     private fun createMember(socialProvider: String): Long {
         val id =
