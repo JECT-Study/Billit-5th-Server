@@ -24,7 +24,7 @@
 
 - 서버는 환전 시각, 시간대, 현재 위치와 국가코드를 저장하지 않는다.
 - `manual_exchange_rate`에는 `uq_manual_exchange_rate_record` 제약 `UNIQUE (trip_id, created_by_trip_member_id, currency, exchange_date, exchange_method, rate)`를 둔다.
-- 서버는 `manual_exchange_rate`의 행을 저장한 뒤 수정하지 않고 삭제만 한다. 삭제한 행은 복구하지 않는다. 근거: [Issue #78 논의 결과](https://github.com/JECT-Study/Billit-5th-Docs/issues/78)
+- 서버는 `manual_exchange_rate`의 행을 저장한 뒤 수정하지 않고 삭제만 한다. 삭제한 행은 복구하지 않는다. 이유: [ADR 0016](../adr/0016-exchange-rate-delete-only.md)
 - 지출은 적용 환율을 값으로 복사하므로 `manual_exchange_rate`를 참조하지 않는다.
 - `reference_exchange_rate`에는 `uq_reference_exchange_rate_provider_currency_base_date` 제약 `UNIQUE (provider, currency, base_date)`를 둔다.
 - `reference_exchange_rate`는 고시 기관이 환율을 고시한 날짜마다 한 행을 둔다. 주말과 휴일처럼 고시가 없는 날짜의 행은 없다.
@@ -35,7 +35,7 @@
 ### 개인 환율 등록
 
 - 서버는 요청자의 여행 참여 정보에서 `created_by_trip_member_id`를 정한다.
-- 같은 기록의 중복 등록은 `uq_manual_exchange_rate_record` 제약으로 막는다. 근거: [Issue #74](https://github.com/JECT-Study/Billit-5th-Docs/issues/74)
+- 같은 기록의 중복 등록은 `uq_manual_exchange_rate_record` 제약으로 막는다. 이유: [ADR 0017](../adr/0017-exchange-rate-duplicate-409.md)
 
 ### 개인 환율 삭제
 
@@ -66,8 +66,8 @@ sequenceDiagram
 
 - 서버는 고시 기관 API를 호출하지 않고 `reference_exchange_rate`의 `ECB` 행만 조회한다.
 - 서버는 회원이 입력한 현지 결제 날짜 `paidDate`를 조회 날짜로 쓴다.
-- 서버는 UTC+14의 현재 날짜보다 뒤인 `paidDate`를 `400 COMMON_INVALID_REQUEST`로 거절한다. 근거: [Issue #148 논의 결과](https://github.com/JECT-Study/Billit-5th-Docs/issues/148)
-- 서버는 `base_date`가 `paidDate`보다 늦지 않고 `paidDate`의 7일 전보다 이르지 않은 행 중 `base_date`의 역순으로 첫 행을 결제일의 환율로 쓴다. 근거: [Issue #75](https://github.com/JECT-Study/Billit-5th-Docs/issues/75)
+- 서버는 UTC+14의 현재 날짜보다 뒤인 `paidDate`를 `400 COMMON_INVALID_REQUEST`로 거절한다. 이유: [ADR 0018](../adr/0018-exchange-rate-future-date-utc14.md)
+- 서버는 `base_date`가 `paidDate`보다 늦지 않고 `paidDate`의 7일 전보다 이르지 않은 행 중 `base_date`의 역순으로 첫 행을 결제일의 환율로 쓴다. 이유: [ADR 0019](../adr/0019-exchange-rate-lookback-7days.md)
 - 서버는 응답의 `baseDate`에 행의 `base_date`를 담는다. `paidDate`가 고시가 없는 날짜면 `baseDate`는 `paidDate`보다 이르다.
 - 서버는 응답의 `rate`를 저장한 환율의 소수점 셋째 자리에서 `HALF_UP`으로 반올림한다.
 - 최종 부담액을 계산하는 환율의 통화는 지출의 결제 통화와 같다.
@@ -95,7 +95,7 @@ sequenceDiagram
     end
 ```
 
-- 서버는 매시 정각(`Asia/Seoul`)에 수집을 시작한다. 근거: [ECB 기준 환율 안내](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html)는 영업일 16:00 CET 무렵에 환율을 고시한다고 밝힌다.
+- 서버는 매시 정각(`Asia/Seoul`)에 수집을 시작한다. [ECB 기준 환율 안내](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html)는 영업일 16:00 CET 무렵에 환율을 고시한다고 밝힌다.
 - 서버는 Frankfurter API로 `ECB` 고시 환율을 조회한다. 서버는 `JPY`, `USD`, `EUR`, `CNY`를 기준 통화로, `KRW`를 대상 통화로 요청한다.
 - 서버는 서버 날짜(`Asia/Seoul`)를 조회 날짜로 요청한다. 고시 기관은 조회 날짜에 고시가 없으면 그 이전에 고시한 가장 최근 환율과 그 기준일을 반환한다.
 - 서버는 고시 기관이 반환한 기준일을 `base_date`로 저장한다. 서버는 조회 날짜를 저장하지 않는다.
@@ -118,9 +118,9 @@ sequenceDiagram
   - 결제 통화가 `KRW`가 아니다.
   - `exchangeRateSource`가 `MANUAL`이다.
 - 서버는 지출을 수정할 때 요청의 `exchangeRate`가 수정 전 `expense.exchange_rate`와 같으면 자동 저장하지 않는다.
-- 서버는 `created_by_trip_member_id`를 요청자의 여행 참여 정보에서 정하고, `exchange_date`에 `paidDate`를, `exchange_method`에 `expense.payment_method`를 저장한다. 근거: [Issue #77 논의 결과](https://github.com/JECT-Study/Billit-5th-Docs/issues/77)
+- 서버는 `created_by_trip_member_id`를 요청자의 여행 참여 정보에서 정하고, `exchange_date`에 `paidDate`를, `exchange_method`에 `expense.payment_method`를 저장한다. 이유: [ADR 0020](../adr/0020-exchange-rate-autosave-from-expense.md)
 - 서버는 같은 여행에서 요청자가 결제 통화로 등록한 개인 환율 기록 중 `exchange_date`가 `paidDate`와 같은 기록이 있으면 그 기록 중 등록 시각이 가장 늦은 기록의 `rate`를, 없으면 전체 기록 중 등록 시각이 가장 늦은 기록의 `rate`를 지출의 환율과 비교한다.
-- 비교한 `rate`가 지출의 환율과 같으면 서버는 자동 저장하지 않는다. 근거: [Issue #157 논의 결과](https://github.com/JECT-Study/Billit-5th-Docs/issues/157)
+- 비교한 `rate`가 지출의 환율과 같으면 서버는 자동 저장하지 않는다. 이유: [ADR 0021](../adr/0021-exchange-rate-autosave-compare-default.md)
 - 서버는 `exchangeRateSource`가 `MANUAL`이면 개인 기록을 그대로 쓴 환율과 회원이 직접 입력한 환율을 구분하지 않고 같은 기준을 적용한다.
 - 서버는 자동 저장을 지출 저장과 같은 트랜잭션에서 실행하고 커밋에 성공한 뒤에 성공 응답을 보낸다.
 - 서버는 자동 저장 여부를 지출 저장 응답에 담지 않는다.
@@ -133,7 +133,7 @@ sequenceDiagram
 기본 환율을 고르는 쿼리는 등록 시각인 `created_at`을 정렬 기준으로 쓰고, 같으면 `id`로 정렬한다.
 이 쿼리에서 `exchange_date`는 `:paid_date`와 같은 기록을 앞에 두는 데만 쓰고, 그 밖의 순서에는 영향을 주지 않는다.
 [FX-01 내 환율 목록](https://github.com/JECT-Study/Billit-5th-Docs/blob/main/api-spec/exchange-rate.md#fx-01-내-환율-목록)은 `exchange_date`, `created_at`, `id`의 역순으로 정렬해 기록을 페이지 단위로 반환하고, `exchangeDate`를 받으면 `exchange_date`가 같은 기록만 반환한다.
-[FX-01 내 환율 목록](https://github.com/JECT-Study/Billit-5th-Docs/blob/main/api-spec/exchange-rate.md#fx-01-내-환율-목록)의 처리 규칙에 따라 앱이 고르는 기록은 다음 쿼리의 결과와 같다. 근거: [Issue #156 논의 결과](https://github.com/JECT-Study/Billit-5th-Docs/issues/156)
+[FX-01 내 환율 목록](https://github.com/JECT-Study/Billit-5th-Docs/blob/main/api-spec/exchange-rate.md#fx-01-내-환율-목록)의 처리 규칙에 따라 앱이 고르는 기록은 다음 쿼리의 결과와 같다. 이유: [ADR 0022](../adr/0022-exchange-rate-default-by-paid-date.md)
 
 다음 쿼리는 요청자가 같은 여행에서 결제 통화로 등록한 개인 환율 기록 중 기본 환율이 되는 기록 하나를 조회한다.
 `exchange_date`가 `:paid_date`와 같은 기록이 있으면 그 기록 중 등록 시각이 가장 늦은 기록을, 없으면 전체 기록 중 등록 시각이 가장 늦은 기록을 반환한다.
@@ -175,7 +175,7 @@ LIMIT 1;
 다음 쿼리는 지출의 환율을 개인 환율 기록으로 자동 저장한다.
 `:currency`, `:rate`, `:paid_date`와 `:payment_method`는 지출의 결제 통화, 적용 환율, 결제일과 결제 수단이다.
 요청자가 같은 여행에서 결제 통화로 등록한 기록 중 `exchange_date`가 `:paid_date`와 같은 기록이 있으면 그 기록 중, 없으면 전체 기록 중 등록 시각이 가장 늦은 기록의 `rate`가 `:rate`와 같으면 쿼리는 행을 저장하지 않는다.
-같은 기록이 이미 있어도 쿼리는 행을 저장하지 않는다. 근거: [Issue #156 논의 결과](https://github.com/JECT-Study/Billit-5th-Docs/issues/156), [Issue #157 논의 결과](https://github.com/JECT-Study/Billit-5th-Docs/issues/157)
+같은 기록이 이미 있어도 쿼리는 행을 저장하지 않는다. 이유: [ADR 0021](../adr/0021-exchange-rate-autosave-compare-default.md), [ADR 0022](../adr/0022-exchange-rate-default-by-paid-date.md)
 쿼리는 지출을 저장하는 트랜잭션 안에서 실행한다.
 
 ```sql
