@@ -539,7 +539,7 @@ RETURNING id;
 
 ### 실패 처리
 
-- 만료된 준비 정산의 점유로 삭제하지 못하면 서버는 [만료된 정산 준비 정리](settlement.md#만료된-정산-준비-정리)를 거친 뒤 같은 조건으로 삭제를 한 번 다시 시도한다. 근거: [Issue #146 논의 결과](https://github.com/JECT-Study/Billit-5th-Docs/issues/146)
+- 만료된 준비 정산의 점유로 삭제하지 못하면 서버는 [만료된 정산 준비 정리](settlement.md#만료된-정산-준비-정리)를 거친 뒤 같은 조건으로 삭제를 한 번 다시 시도한다. 이유: [ADR 0029](../adr/0029-settlement-cleanup-before-expense-delete.md)
 - 최종 갱신이 0건이면 서버는 트랜잭션을 롤백한다.
 - 지출 삭제의 갱신이 0건이고 지출에 정산 점유가 남아 있으면 서버는 `409 EXPENSE_SETTLEMENT_LOCKED`로 거절한다.
 - 지출 삭제의 갱신이 0건이고 그 사이 지출이 삭제되었으면 서버는 `404`로 거절한다.
