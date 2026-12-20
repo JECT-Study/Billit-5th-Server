@@ -32,6 +32,9 @@ class ApiDocsConsistencyTest : IntegrationTestSupport() {
                             }
                         }
                     }
+            val pathItemMarkers =
+                loadSpecs("classpath:api-docs/domains/*.yml")
+                    .flatMap { spec -> spec.paths.filterValues { it.containsKey(NOT_IMPLEMENTED_MARKER) }.keys }
             val pending = operations.filter { it.hasMarker && it.marker == false }.map { it.key }.toSet()
             val documented = operations.map { it.key }.toSet() - pending
 
@@ -55,6 +58,9 @@ class ApiDocsConsistencyTest : IntegrationTestSupport() {
                 withClue("Controller에 없는 API") { (documented - implemented).sorted() shouldBe emptyList() }
                 withClue("구현했는데 `$NOT_IMPLEMENTED_MARKER: false`가 남은 API") {
                     (pending intersect implemented).sorted() shouldBe emptyList()
+                }
+                withClue("`$NOT_IMPLEMENTED_MARKER`는 Path Item이 아니라 operation에 씁니다") {
+                    pathItemMarkers.sorted() shouldBe emptyList()
                 }
                 withClue("`$NOT_IMPLEMENTED_MARKER`는 false만 쓸 수 있습니다") {
                     operations.filter { it.hasMarker && it.marker != false }.map { it.key }.sorted() shouldBe emptyList()

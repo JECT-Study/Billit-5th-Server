@@ -61,7 +61,7 @@ sequenceDiagram
 - 조회 병목이 측정되고 인덱스 조정으로 해결되지 않을 때만 별도 인원 컬럼을 검토한다. 이유: [ADR trip-count-participants-by-rows](../adr/2026-12-05-trip-count-participants-by-rows.md)
 - 서버는 빈자리 행을 미리 만들지 않는다. 빈자리 수는 `trip.member_capacity`에서 등록된 참여자 수를 뺀 값이다([총인원과 빈자리](https://github.com/JECT-Study/Billit-5th-Docs/blob/main/policy/trip.md#총인원과-빈자리)).
 - 총인원을 바꾸면 서버는 `trip_member` 행을 만들거나 지우지 않는다.
-- 빈자리가 남아 여행 확정 조건을 충족하지 못하면 서버는 여행을 바꾸지 않고 `200 OK`와 `UNCONFIRMED`를 반환한다([여행 확정](../../src/main/resources/api-docs/domains/trip.yml)).
+- 빈자리가 남아 여행 확정 조건을 충족하지 못하면 서버는 여행을 바꾸지 않고 `200 OK`와 `UNCONFIRMED`를 반환한다([여행 확정(`confirmTrip`)](../../src/main/resources/api-docs/domains/trip.yml)).
 - 회원이 여행에 참여하면 서버는 `member_id`가 있는지 보고 참여자 상태를 정한다.
 - 회원이 여행을 나가면 서버는 행을 지우지 않고 참여자 상태를 `LEFT`로 바꾼다.
 - 회원이 여행을 나가면 서버는 `left_at`에 나간 시각을 기록한다.
@@ -98,11 +98,11 @@ sequenceDiagram
 
 ### 실패 처리
 
-- 잠금 대기가 `lock_timeout`을 넘으면 서버는 재시도하지 않고 오류를 반환한다. 응답은 [여행 확정](../../src/main/resources/api-docs/domains/trip.yml)을 따른다.
+- 잠금 대기가 `lock_timeout`을 넘으면 서버는 재시도하지 않고 오류를 반환한다. 응답은 [여행 확정(`confirmTrip`)](../../src/main/resources/api-docs/domains/trip.yml)을 따른다.
 - 같은 여행에 이미 있는 여행방 닉네임으로 등록하거나 수정하면 서버는 요청을 거절한다.
 - 같은 회원이 같은 여행에 다시 참여하면 서버는 `UNIQUE (trip_id, member_id)` 제약으로 두 번째 행을 저장하지 않는다.
 - 등록된 참여자 수가 총인원과 같으면 서버는 신규 참여와 비로그인 참여자 등록을 거절한다.
-- 이미 참여 중인 회원이 다시 참여를 요청하면 서버는 정원과 관계없이 기존 참여 정보를 반환한다([여행 참여](../../src/main/resources/api-docs/domains/trip.yml)).
+- 이미 참여 중인 회원이 다시 참여를 요청하면 서버는 정원과 관계없이 기존 참여 정보를 반환한다([여행 참여(`joinTripByInviteCode`)](../../src/main/resources/api-docs/domains/trip.yml)).
 - 여행 상세에서 Object Storage를 쓸 수 없는 환경이거나 참여자의 읽기 서명에 실패하면 서버는 URL을 만들지 못한 참여자의 `profileImageUrl`만 null로 반환한다.
 - 참여자의 이미지 URL을 만들지 못해도 서버는 여행 상세를 `200 OK`로 반환한다.
 - 참여자의 이미지 URL을 만들지 못하면 서버는 경고 로그를 남긴다.
