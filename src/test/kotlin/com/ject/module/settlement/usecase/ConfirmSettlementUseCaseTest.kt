@@ -1199,7 +1199,7 @@ class ConfirmSettlementUseCaseTest : IntegrationTestSupport() {
                 startSettlementPreparationUseCase.start(
                     trip.adminMemberId,
                     trip.tripId,
-                    StartSettlementPreparationCommand.Explicit(listOf(freeExpenseIds.getValue(id)) + expenseIds.getValue(id)),
+                    StartSettlementPreparationCommand(listOf(freeExpenseIds.getValue(id)) + expenseIds.getValue(id)),
                 )
             }
 

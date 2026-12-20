@@ -5,6 +5,8 @@ class ExpoPushException(
     val reason: ExpoPushFailureReason,
     val statusCode: Int? = null,
     cause: Throwable? = null,
+    /** Expo 오류 응답의 첫 `code` 값입니다. 읽을 수 없으면 `null`입니다. */
+    val errorCode: String? = null,
 ) : RuntimeException("Expo Push Service 호출에 실패했습니다: $reason", cause) {
     /** `429`, `5xx`, 연결 실패와 타임아웃은 잠시 뒤 다시 보내면 성공할 수 있습니다. */
     val isRetryable: Boolean

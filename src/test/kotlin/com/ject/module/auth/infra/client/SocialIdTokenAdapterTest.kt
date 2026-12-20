@@ -1,5 +1,8 @@
 package com.ject.module.auth.infra.client
 
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
 import com.ject.global.error.BusinessException
 import com.ject.module.auth.domain.AuthErrorCode
 import com.ject.module.auth.domain.SocialIdentity
@@ -20,6 +23,10 @@ import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
+import io.kotest.matchers.string.shouldStartWith
+import org.slf4j.LoggerFactory
 import java.net.ServerSocket
 import java.time.Clock
 import java.time.Duration
@@ -42,7 +49,13 @@ class SocialIdTokenAdapterTest :
         ) = SocialIdTokenAdapter(
             SocialLoginProperties(
                 google = SocialLoginProperties.Google(clientId = GOOGLE_CLIENT_ID, jwkSetUri = googleJwkSetUri),
-                kakao = SocialLoginProperties.Kakao(nativeAppKey = KAKAO_APP_KEY, jwkSetUri = kakaoJwkSetUri),
+                kakao =
+                    SocialLoginProperties.Kakao(
+                        nativeAppKey = KAKAO_APP_KEY,
+                        jwkSetUri = kakaoJwkSetUri,
+                        adminKey = "",
+                        unlinkUri = "http://127.0.0.1/kakao/unlink",
+                    ),
                 apple =
                     SocialLoginProperties.Apple(
                         clientId = APPLE_CLIENT_ID,
@@ -202,6 +215,29 @@ class SocialIdTokenAdapterTest :
                     // then
                     failure.errorCode shouldBe AuthErrorCode.SOCIAL_AUTHENTICATION_FAILED
                 }
+            }
+        }
+
+        test("ID 토큰을 거절하면 제공자와 이유를 로그에 남기고 토큰은 남기지 않는다") {
+            // given
+            val logger = LoggerFactory.getLogger(SocialIdTokenAdapter::class.java) as Logger
+            val appender = ListAppender<ILoggingEvent>().apply { start() }
+            logger.addAppender(appender)
+            val token = fixture.idToken(GOOGLE_ISSUER, "other-client-id", "u", now.plusSeconds(600))
+
+            // when
+            try {
+                shouldThrow<BusinessException> { adapter.verify(AuthProvider.GOOGLE, token) }
+            } finally {
+                logger.detachAppender(appender)
+            }
+
+            // then
+            val message = appender.list.single().formattedMessage
+            assertSoftly {
+                message shouldStartWith "event=social_id_token_rejected provider=GOOGLE reason="
+                message shouldContain "aud"
+                message shouldNotContain token
             }
         }
 
