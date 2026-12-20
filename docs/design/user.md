@@ -206,7 +206,7 @@ sequenceDiagram
 - 서버는 항목마다 시행 시각이 지금 이전인 `policy` 행 중 가장 늦은 행을 현재 약관으로 쓴다.
 - `AGE`는 만 18세 이상 확인을 약관 동의 기록과 같은 형식으로 남기기 위한 종류다.
 - `OCR`은 영수증 인식을 위한 개인정보 국외 이전 동의에 쓴다. `USAGE_ANALYTICS`는 앱 이용 통계 분석, `ERROR_ANALYTICS`는 앱 오류 분석 동의에 쓴다.
-- 가입 정보 조회([USER-01](https://github.com/JECT-Study/Billit-5th-Docs/blob/main/api-spec/user.md#user-01-가입-정보-조회))는 현재 약관 중 `TERMS`, `OCR`, `USAGE_ANALYTICS`, `ERROR_ANALYTICS`만 돌려준다. `PRIVACY`는 동의 항목이 아니고, `AGE`는 `isAgeEligible`로 받고, `MARKETING`은 가입할 때 받지 않는다.
+- 가입 정보 조회([가입 정보 조회](../../src/main/resources/api-docs/domains/member.yml))는 현재 약관 중 `TERMS`, `OCR`, `USAGE_ANALYTICS`, `ERROR_ANALYTICS`만 돌려준다. `PRIVACY`는 동의 항목이 아니고, `AGE`는 `isAgeEligible`로 받고, `MARKETING`은 가입할 때 받지 않는다.
 - 서버는 동의 기록을 고치거나 지우지 않고 바뀔 때마다 행을 추가한다. 항목의 현재 동의 여부는 그 항목의 가장 최근 기록이다.
 - `member.ocr_agreed_at`은 영수증 인식 요청마다 동의를 빠르게 확인하기 위해 `OCR` 기록의 현재 동의 여부와 같게 유지한다.
 - `member_consent`에는 `(member_id, policy_id, created_at DESC, id DESC)` 인덱스를 둔다.
@@ -306,7 +306,7 @@ UPDATE member SET ocr_agreed_at = :agreedAt WHERE id = :memberId;
 프로필을 조회하거나 이미지를 변경할 때마다 이미지 URL을 새로 만든다.
 여행 상세에서 참여자의 이미지 URL을 만드는 처리는 [여행 설계서](trip.md#여행과-참여자)를 따른다.
 앱은 Object Storage에 직접 업로드하지 않고 이미지를 서버로 보낸다.
-허용 형식, 용량과 오류 응답은 [프로필 이미지 변경 API](https://github.com/JECT-Study/Billit-5th-Docs/blob/main/api-spec/user.md#user-05-프로필-이미지-변경)를, 업무 규칙은 [유저 정책서](https://github.com/JECT-Study/Billit-5th-Docs/blob/main/policy/user.md#프로필-이미지)를 따른다.
+허용 형식, 용량과 오류 응답은 [프로필 이미지 변경 API](../../src/main/resources/api-docs/domains/member.yml)를, 업무 규칙은 [유저 정책서](https://github.com/JECT-Study/Billit-5th-Docs/blob/main/policy/user.md#프로필-이미지)를 따른다.
 
 ### 처리 흐름
 

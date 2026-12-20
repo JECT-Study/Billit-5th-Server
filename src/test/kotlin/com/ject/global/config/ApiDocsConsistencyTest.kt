@@ -19,13 +19,21 @@ class ApiDocsConsistencyTest : IntegrationTestSupport() {
     init {
         test("Controller에 등록된 API와 도메인 명세의 경로·메서드가 일치한다") {
             // given
-            val documented =
+            val operations =
                 loadSpecs("classpath:api-docs/domains/*.yml")
                     .flatMap { spec ->
                         spec.paths.flatMap { (path, pathItem) ->
-                            pathItem.keys.filter { it in OPERATION_KEYS }.map { "${it.uppercase()} $path" }
+                            pathItem.filterKeys { it in OPERATION_KEYS }.map { (method, operation) ->
+                                SpecOperation(
+                                    key = "${method.uppercase()} $path",
+                                    marker = (operation as? Map<*, *>)?.get(NOT_IMPLEMENTED_MARKER),
+                                    hasMarker = (operation as? Map<*, *>)?.containsKey(NOT_IMPLEMENTED_MARKER) == true,
+                                )
+                            }
                         }
-                    }.toSet()
+                    }
+            val pending = operations.filter { it.hasMarker && it.marker == false }.map { it.key }.toSet()
+            val documented = operations.map { it.key }.toSet() - pending
 
             // when
             val implemented =
@@ -43,8 +51,14 @@ class ApiDocsConsistencyTest : IntegrationTestSupport() {
 
             // then
             assertSoftly {
-                withClue("명세에 없는 API") { (implemented - documented).sorted() shouldBe emptyList() }
+                withClue("명세에 없는 API") { (implemented - documented - pending).sorted() shouldBe emptyList() }
                 withClue("Controller에 없는 API") { (documented - implemented).sorted() shouldBe emptyList() }
+                withClue("구현했는데 `$NOT_IMPLEMENTED_MARKER: false`가 남은 API") {
+                    (pending intersect implemented).sorted() shouldBe emptyList()
+                }
+                withClue("`$NOT_IMPLEMENTED_MARKER`는 false만 쓸 수 있습니다") {
+                    operations.filter { it.hasMarker && it.marker != false }.map { it.key }.sorted() shouldBe emptyList()
+                }
             }
         }
 
@@ -106,18 +120,27 @@ class ApiDocsConsistencyTest : IntegrationTestSupport() {
         }
 
     // 오류 응답은 공통 ErrorResponse 스키마를 참조하므로, 그 미디어 타입의 예제를 모두 오류 예제로 봅니다.
+    // 구현 전 operation은 서버에 없는 오류 코드를 예제에 쓸 수 있으므로 검사에서 뺍니다.
     private fun errorExamples(node: Any?): List<String> =
         when (node) {
             is Map<*, *> -> {
                 val schemaRef = (node["schema"] as? Map<*, *>)?.get("\$ref") as? String
                 val examples = node["examples"] as? Map<*, *>
-                if (schemaRef != null && schemaRef.endsWith(ERROR_RESPONSE_SCHEMA) && examples != null) {
-                    examples.values.map { example ->
-                        val value = (example as? Map<*, *>)?.get("value") as? Map<*, *>
-                        "${value?.get("code")}: ${value?.get("message")}"
+                when {
+                    node[NOT_IMPLEMENTED_MARKER] == false -> {
+                        emptyList()
                     }
-                } else {
-                    node.values.flatMap { errorExamples(it) }
+
+                    schemaRef != null && schemaRef.endsWith(ERROR_RESPONSE_SCHEMA) && examples != null -> {
+                        examples.values.map { example ->
+                            val value = (example as? Map<*, *>)?.get("value") as? Map<*, *>
+                            "${value?.get("code")}: ${value?.get("message")}"
+                        }
+                    }
+
+                    else -> {
+                        node.values.flatMap { errorExamples(it) }
+                    }
                 }
             }
 
@@ -134,7 +157,14 @@ class ApiDocsConsistencyTest : IntegrationTestSupport() {
         private const val BASE_PACKAGE = "com.ject"
         private val OPERATION_KEYS = setOf("get", "put", "post", "delete", "options", "head", "patch", "trace")
         private const val ERROR_RESPONSE_SCHEMA = "#/schemas/ErrorResponse"
+        private const val NOT_IMPLEMENTED_MARKER = "x-implemented"
     }
+
+    private class SpecOperation(
+        val key: String,
+        val marker: Any?,
+        val hasMarker: Boolean,
+    )
 
     private class ApiSpecFile(
         val name: String,

@@ -132,8 +132,8 @@ sequenceDiagram
 `:payment_currency`는 회원이 지출에 선택한 결제 통화이고, `:paid_date`는 지출의 결제일이다.
 기본 환율을 고르는 쿼리는 등록 시각인 `created_at`을 정렬 기준으로 쓰고, 같으면 `id`로 정렬한다.
 이 쿼리에서 `exchange_date`는 `:paid_date`와 같은 기록을 앞에 두는 데만 쓰고, 그 밖의 순서에는 영향을 주지 않는다.
-[FX-01 내 환율 목록](https://github.com/JECT-Study/Billit-5th-Docs/blob/main/api-spec/exchange-rate.md#fx-01-내-환율-목록)은 `exchange_date`, `created_at`, `id`의 역순으로 정렬해 기록을 페이지 단위로 반환하고, `exchangeDate`를 받으면 `exchange_date`가 같은 기록만 반환한다.
-[FX-01 내 환율 목록](https://github.com/JECT-Study/Billit-5th-Docs/blob/main/api-spec/exchange-rate.md#fx-01-내-환율-목록)의 처리 규칙에 따라 앱이 고르는 기록은 다음 쿼리의 결과와 같다. 이유: [ADR exchange-rate-default-by-paid-date](../adr/2026-11-30-exchange-rate-default-by-paid-date.md)
+[내 환율 목록 조회](../../src/main/resources/api-docs/domains/exchange-rate.yml)은 `exchange_date`, `created_at`, `id`의 역순으로 정렬해 기록을 페이지 단위로 반환하고, `exchangeDate`를 받으면 `exchange_date`가 같은 기록만 반환한다.
+[내 환율 목록 조회](../../src/main/resources/api-docs/domains/exchange-rate.yml)의 처리 규칙에 따라 앱이 고르는 기록은 다음 쿼리의 결과와 같다. 이유: [ADR exchange-rate-default-by-paid-date](../adr/2026-11-30-exchange-rate-default-by-paid-date.md)
 
 다음 쿼리는 요청자가 같은 여행에서 결제 통화로 등록한 개인 환율 기록 중 기본 환율이 되는 기록 하나를 조회한다.
 `exchange_date`가 `:paid_date`와 같은 기록이 있으면 그 기록 중 등록 시각이 가장 늦은 기록을, 없으면 전체 기록 중 등록 시각이 가장 늦은 기록을 반환한다.

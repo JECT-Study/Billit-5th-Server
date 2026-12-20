@@ -4,7 +4,7 @@
 
 요청과 응답의 공통 형식은 [API 공통 규칙](api-conventions.md)을 따릅니다.
 
-`src/main/resources/api-docs`의 YAML 파일을 구현한 API 계약의 원본으로 직접 관리합니다. 구현 예정 API의 계약은 [문서 저장소의 API 스펙](https://github.com/JECT-Study/Billit-5th-Docs/tree/main/api-spec)에서 관리하고, YAML에는 구현한 API만 작성합니다. 루트 명세가 도메인별 명세와 공통 정의를 `$ref`로 연결합니다. Controller annotation으로 명세를 생성하지 않습니다.
+`src/main/resources/api-docs`의 YAML 파일을 API 계약의 원본으로 직접 관리합니다. 계약은 구현보다 먼저 YAML에 작성하고, 프론트엔드는 Scalar에서 이 계약을 확인합니다. 아직 구현하지 않은 API에는 [`x-implemented: false`](#구현-전-api)를 붙입니다. 루트 명세가 도메인별 명세와 공통 정의를 `$ref`로 연결합니다. Controller annotation으로 명세를 생성하지 않습니다.
 
 | 파일 | 책임 |
 | --- | --- |
@@ -68,7 +68,7 @@ paths:
 | --- | --- |
 | 도메인 파일 | `paths`, `components` |
 | Path Item | 공통 `parameters`, HTTP 메서드별 operation |
-| operation | `tags`, `operationId`, `summary`, `description`, `security`, `parameters`, `requestBody`, `responses` |
+| operation | `x-implemented`(구현 전일 때만), `tags`, `operationId`, `summary`, `description`, `security`, `parameters`, `requestBody`, `responses` |
 | parameter | `name`, `in`, `required`, `description`, `style`, `explode`, `schema`, `example` 또는 `examples` |
 | requestBody | `required`, `description`, `content` |
 | response | `description`, `headers`, `content` |
@@ -458,9 +458,34 @@ curl 'https://example.com/api/v1/example-files/sample/content' \
 
 - Controller, 요청과 응답 DTO, 입력 검증이나 인증 처리 등에서 HTTP API 계약을 변경하면 해당 도메인 YAML을 같은 변경에서 갱신합니다. 경로, HTTP 메서드, 파라미터, 헤더, 요청과 응답 스키마, 상태 코드와 인증 요구사항을 포함합니다.
 - 도메인 YAML의 계약을 먼저 변경하면 기존 Controller와 관련 구현, HTTP 테스트도 같은 변경에서 해당 계약에 맞춥니다.
-- 구현하지 않은 API는 도메인 YAML에 작성하지 않습니다. 문서 저장소 API 스펙의 계약을 기준으로 Controller, 요청과 응답 DTO와 검증을 구현하는 변경에서 YAML에 추가하고, HTTP 테스트로 계약 일치 여부를 확인합니다.
+- 구현하지 않은 API는 [`x-implemented: false`](#구현-전-api)를 붙여 도메인 YAML에 먼저 작성합니다. 구현하는 변경에서 Controller, 요청과 응답 DTO와 검증을 구현하고 HTTP 테스트로 계약 일치 여부를 확인한 뒤 표식을 지웁니다.
 - 클래스 분리나 이름 변경처럼 HTTP API 계약에 영향이 없는 내부 변경은 명세 수정 대상에서 제외합니다.
 - [ApiDocsConsistencyTest](../../src/test/kotlin/com/ject/global/config/ApiDocsConsistencyTest.kt)가 Controller와 도메인 YAML의 경로와 HTTP 메서드, 오류 예제와 오류 코드 정의의 코드와 메시지, 루트 명세의 경로 참조가 일치하는지 검사합니다. 파라미터, 요청과 응답 스키마, 상태 코드는 검사하지 않으므로 HTTP 테스트로 확인합니다.
+- `x-implemented: false`가 있는 operation은 Controller 일치 검사와 오류 코드 검사에서 뺍니다. 표식이 남은 operation에 Controller가 있거나 표식 값이 `false`가 아니면 테스트가 실패합니다.
+
+## 구현 전 API
+
+구현하기 전에 계약을 정한 API는 operation에 `x-implemented: false`를 붙입니다. 표식이 없는 operation은 구현한 API입니다.
+
+- `description` 맨 앞에 `> 아직 구현하지 않은 API입니다.` 한 줄을 쓰고 한 줄을 띄웁니다. Scalar는 확장 필드를 보여 주지 않을 수 있어, 프론트엔드가 구현 여부를 알 수 있게 합니다. 첫 문장 규칙은 이 줄 아래에서 적용합니다.
+- 구현하는 변경에서 표식과 안내 줄을 함께 지웁니다. 표식이 남아 있으면 테스트가 실패합니다.
+- 구현 전 API가 새 오류 코드를 쓰면 구현하는 변경에서 `ErrorCode`를 추가하고 오류 예제를 맞춥니다. 구현 전에는 서버에 없는 오류 코드를 예제에 써도 테스트가 실패하지 않습니다.
+
+```yaml
+'/api/v1/example-items':
+  get:
+    x-implemented: false
+    tags:
+    - Example
+    operationId: listExampleItems
+    summary: 예시 항목 목록 조회
+    description: |
+      > 아직 구현하지 않은 API입니다.
+
+      요청한 회원의 예시 항목을 조회합니다.
+```
+
+위 경로와 내용은 가상 예시입니다.
 
 ## 분류
 
@@ -495,3 +520,4 @@ Scalar는 [WebJar](../../build.gradle.kts)의 standalone 번들을 서버에 포
 - 활성 환경에서 Scalar가 루트 YAML과 참조 파일을 불러오고 경로와 스키마를 표시하는지 확인합니다.
 - 비활성 환경에서 `/swagger-ui.html`, `/api-docs/openapi.yml`과 도메인별 YAML이 제공되지 않는지 확인합니다.
 - API 구현 시 주요 성공과 실패 응답을 HTTP 테스트로 검증하고 명세와 대조합니다.
+- 구현 PR에서 `x-implemented: false`와 `description`의 구현 전 안내 줄을 지웠는지 확인합니다.
