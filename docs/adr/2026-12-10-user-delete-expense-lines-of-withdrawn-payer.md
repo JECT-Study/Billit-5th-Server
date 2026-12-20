@@ -15,6 +15,7 @@
 - 결제자 연결만 지우면 결제자 없는 지출 줄이 남아 정산서에 표시할 수 없다.
 - 응답에서만 숨기면 탈퇴 회원의 금액이 DB에 남는다.
 - 출처: [Issue #190](https://github.com/JECT-Study/Billit-5th-Docs/issues/190)
+- 설계서: [회원과 탈퇴](../design/user.md#회원과-탈퇴)
 
 ## 감수하는 점
 
