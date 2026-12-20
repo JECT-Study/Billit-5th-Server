@@ -4,7 +4,7 @@
 
 ## 규칙
 
-- 업무 영역은 [아키텍처](../contributing/architecture.md#업무-영역)의 구분을 따릅니다. 파일 이름은 기존 문서 저장소의 설계서 이름을 유지합니다.
+- 업무 영역은 [아키텍처](../contributing/architecture.md#업무-영역)의 구분을 따릅니다. 파일 이름은 정책서와 같게 쓰고, 서버 패키지 이름과 다른 경우는 다음 대응을 따릅니다. `authentication.md`는 `module/auth`, `user.md`는 `module/member`, `exchange-rate.md`는 `module/exchangerate`입니다. 나머지는 파일 이름과 패키지 이름이 같습니다.
 - 업무 하나의 설계는 파일 하나에 `##` 절로 나눕니다.
 - 처리 순서와 상태 전이는 Mermaid 다이어그램으로, 동작은 코드 경로 링크로 보입니다.
 - 결정의 이유와 트레이드오프는 쓰지 않고 [ADR](../adr)을 링크합니다.
