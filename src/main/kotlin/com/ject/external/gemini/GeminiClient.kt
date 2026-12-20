@@ -2,6 +2,7 @@ package com.ject.external.gemini
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties
 import io.github.oshai.kotlinlogging.KotlinLogging
+import io.micrometer.observation.ObservationRegistry
 import org.springframework.http.MediaType
 import org.springframework.http.client.JdkClientHttpRequestFactory
 import org.springframework.web.client.ResourceAccessException
@@ -25,10 +26,12 @@ import java.util.Base64
  */
 class GeminiClient(
     private val properties: GeminiProperties,
+    observationRegistry: ObservationRegistry = ObservationRegistry.NOOP,
 ) {
     private val restClient =
         RestClient
             .builder()
+            .observationRegistry(observationRegistry)
             .baseUrl(properties.baseUrl)
             .requestFactory(
                 JdkClientHttpRequestFactory(HttpClient.newBuilder().connectTimeout(properties.connectTimeout).build()).apply {
@@ -45,12 +48,27 @@ class GeminiClient(
     ): String {
         properties.models.dropLast(1).forEach { model ->
             try {
-                return generateJson(model, prompt, image, mediaType, schema)
+                return timedGenerateJson(model, prompt, image, mediaType, schema)
             } catch (exception: GeminiException) {
-                log.warn { "event=gemini_model_fallback model=$model reason=${exception.reason} status=${exception.statusCode}" }
+                log.warn {
+                    "event=gemini_model_fallback model=$model reason=${exception.reason} status=${exception.statusCode} detail=${exception.detail}"
+                }
             }
         }
-        return generateJson(properties.models.last(), prompt, image, mediaType, schema)
+        return timedGenerateJson(properties.models.last(), prompt, image, mediaType, schema)
+    }
+
+    private fun timedGenerateJson(
+        model: String,
+        prompt: String,
+        image: ByteArray,
+        mediaType: String,
+        schema: Map<String, Any>,
+    ): String {
+        val startedAt = System.nanoTime()
+        return generateJson(model, prompt, image, mediaType, schema).also {
+            log.info { "event=gemini_request_completed model=$model durationMs=${(System.nanoTime() - startedAt) / 1_000_000}" }
+        }
     }
 
     private fun generateJson(
@@ -111,7 +129,8 @@ class GeminiClient(
                 .mapNotNull { it.text }
                 .joinToString("")
         if (text.isBlank() || !isJson(text)) {
-            throw GeminiException(GeminiFailureReason.INVALID_RESPONSE)
+            val stopReason = response?.promptFeedback?.blockReason ?: response?.candidates?.firstOrNull()?.finishReason
+            throw GeminiException(GeminiFailureReason.INVALID_RESPONSE, detail = stopReason)
         }
         return text
     }
@@ -127,6 +146,12 @@ class GeminiClient(
     @JsonIgnoreProperties(ignoreUnknown = true)
     private data class GenerateContentResponse(
         val candidates: List<Candidate>?,
+        val promptFeedback: PromptFeedback?,
+    )
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private data class PromptFeedback(
+        val blockReason: String?,
     )
 
     @JsonIgnoreProperties(ignoreUnknown = true)

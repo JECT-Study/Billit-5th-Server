@@ -1,6 +1,7 @@
 package com.ject.external.exchangerate.frankfurter
 
 import com.ject.external.exchangerate.ExchangeRateClient
+import io.micrometer.observation.ObservationRegistry
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -16,6 +17,7 @@ class FrankfurterConfig {
     fun exchangeRateClient(
         properties: FrankfurterProperties,
         clock: Clock,
+        observationRegistry: ObservationRegistry,
     ): ExchangeRateClient {
         val httpClient = HttpClient.newBuilder().connectTimeout(properties.connectTimeout).build()
         val requestFactory = JdkClientHttpRequestFactory(httpClient)
@@ -23,6 +25,7 @@ class FrankfurterConfig {
         val restClient =
             RestClient
                 .builder()
+                .observationRegistry(observationRegistry)
                 .baseUrl(properties.baseUrl)
                 .requestFactory(requestFactory)
                 .build()

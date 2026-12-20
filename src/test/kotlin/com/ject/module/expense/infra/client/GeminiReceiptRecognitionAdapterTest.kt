@@ -66,7 +66,7 @@ class GeminiReceiptRecognitionAdapterTest :
             val itemSchema = ((schema["properties"] as Map<*, *>)["items"] as Map<*, *>)["items"] as Map<*, *>
             assertSoftly {
                 (schema["properties"] as Map<*, *>).keys shouldBe
-                    setOf("isReceipt", "name", "paidDate", "currency", "paidAmount", "discountAmount", "items")
+                    setOf("isReceipt", "originalName", "name", "paidDate", "currency", "paidAmount", "discountAmount", "items")
                 (schema["required"] as List<*>).toSet() shouldBe (schema["properties"] as Map<*, *>).keys
                 (itemSchema["properties"] as Map<*, *>).keys shouldBe setOf("name", "originalName", "amount", "discountAmount")
                 (itemSchema["required"] as List<*>).toSet() shouldBe (itemSchema["properties"] as Map<*, *>).keys
