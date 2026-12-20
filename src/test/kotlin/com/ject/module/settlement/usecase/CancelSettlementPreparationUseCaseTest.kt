@@ -172,7 +172,7 @@ class CancelSettlementPreparationUseCaseTest : IntegrationTestSupport() {
         }
     }
 
-    private fun explicit(expenseIds: List<Long>): StartSettlementPreparationCommand = StartSettlementPreparationCommand.Explicit(expenseIds)
+    private fun explicit(expenseIds: List<Long>): StartSettlementPreparationCommand = StartSettlementPreparationCommand(expenseIds)
 
     private fun findSettlement(settlementId: Long): Map<String, Any?> =
         jdbc.queryForMap(
