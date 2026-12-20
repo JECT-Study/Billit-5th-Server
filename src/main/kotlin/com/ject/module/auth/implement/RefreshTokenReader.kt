@@ -2,6 +2,7 @@ package com.ject.module.auth.implement
 
 import com.ject.module.auth.domain.AuthTokenClaims
 import com.ject.module.auth.domain.RefreshTokenSession
+import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.security.oauth2.jwt.JwtDecoder
 import org.springframework.security.oauth2.jwt.JwtException
@@ -17,7 +18,8 @@ class RefreshTokenReader(
         val jwt =
             try {
                 refreshJwtDecoder.decode(refreshToken)
-            } catch (_: JwtException) {
+            } catch (exception: JwtException) {
+                log.info { "event=refresh_token_rejected reason=${exception.tokenRejectionReason()}" }
                 return null
             }
         val sessionId = jwt.getClaimAsString(AuthTokenClaims.SESSION_ID)?.let(::parseUuid) ?: return null
@@ -31,4 +33,8 @@ class RefreshTokenReader(
         } catch (_: IllegalArgumentException) {
             null
         }
+
+    companion object {
+        private val log = KotlinLogging.logger {}
+    }
 }

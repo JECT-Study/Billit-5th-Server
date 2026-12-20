@@ -167,26 +167,10 @@ class SettlementController(
         @PathVariable tripId: Long,
         @RequestBody request: StartSettlementPreparationRequest,
     ): ResponseEntity<ApiResponse<SettlementPreparationResponse>> {
-        val command =
-            when (request.selectionMode) {
-                SettlementSelectionMode.EXPLICIT -> {
-                    if (request.expenseIds.isNullOrEmpty() || request.filter != null || request.excludedExpenseIds != null) {
-                        throw BusinessException(CommonErrorCode.INVALID_REQUEST)
-                    }
-                    StartSettlementPreparationCommand.Explicit(request.expenseIds.map { id(it) })
-                }
-
-                SettlementSelectionMode.FILTER -> {
-                    if (request.filter == null || request.excludedExpenseIds == null || request.expenseIds != null) {
-                        throw BusinessException(CommonErrorCode.INVALID_REQUEST)
-                    }
-                    StartSettlementPreparationCommand.Filter(
-                        fromDate = request.filter.fromDate,
-                        toDate = request.filter.toDate,
-                        excludedExpenseIds = request.excludedExpenseIds.map { id(it) },
-                    )
-                }
-            }
+        if (request.expenseIds.isEmpty()) {
+            throw BusinessException(CommonErrorCode.INVALID_REQUEST)
+        }
+        val command = StartSettlementPreparationCommand(request.expenseIds.map { id(it) })
         val preparation = startSettlementPreparationUseCase.start(memberId(accessToken), tripId, command)
 
         return ResponseEntity

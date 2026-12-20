@@ -17,6 +17,8 @@ import org.springframework.web.client.RestClient
 import java.math.BigDecimal
 import java.net.ConnectException
 import java.net.SocketTimeoutException
+import java.net.http.HttpConnectTimeoutException
+import java.net.http.HttpTimeoutException
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -240,11 +242,18 @@ class FrankfurterExchangeRateClientTest :
             }
         }
 
+        // JDK HttpClient의 연결 초과는 ConnectException을 원인으로 가진 HttpConnectTimeoutException입니다.
+        val connectTimeout =
+            HttpConnectTimeoutException(
+                "HTTP connect timed out",
+            ).apply { initCause(ConnectException("connection timed out")) }
         for ((original, reason) in listOf(
             ConnectException("connection refused") to ExchangeRateFailureReason.CONNECTION,
-            SocketTimeoutException("timed out") to ExchangeRateFailureReason.TIMEOUT,
+            connectTimeout to ExchangeRateFailureReason.CONNECT_TIMEOUT,
+            HttpTimeoutException("request timed out") to ExchangeRateFailureReason.READ_TIMEOUT,
+            SocketTimeoutException("timed out") to ExchangeRateFailureReason.READ_TIMEOUT,
         )) {
-            test("네트워크 실패는 원인과 실패 종류를 보존한다: $reason") {
+            test("네트워크 실패는 원인과 실패 종류를 보존한다: ${original.javaClass.simpleName} -> $reason") {
                 // given
                 server
                     .expect(requestTo("https://api.frankfurter.dev/v2/providers/ecb/rates?base=EUR&quotes=KRW&date=2026-10-18"))

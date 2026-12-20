@@ -9,6 +9,7 @@ import com.ject.module.auth.domain.AuthErrorCode
 import com.ject.module.auth.infra.SocialLoginProperties
 import com.ject.module.auth.usecase.port.AppleAuthorizationPort
 import io.github.oshai.kotlinlogging.KotlinLogging
+import io.micrometer.observation.ObservationRegistry
 import org.springframework.stereotype.Component
 import java.time.Clock
 
@@ -22,6 +23,7 @@ import java.time.Clock
 class AppleAuthorizationAdapter(
     properties: SocialLoginProperties,
     clock: Clock,
+    observationRegistry: ObservationRegistry = ObservationRegistry.NOOP,
 ) : AppleAuthorizationPort {
     private val client =
         with(properties.apple) {
@@ -33,6 +35,7 @@ class AppleAuthorizationAdapter(
                 tokenUri = tokenUri,
                 revokeUri = revokeUri,
                 clock = clock,
+                observationRegistry = observationRegistry,
             )
         }
 
