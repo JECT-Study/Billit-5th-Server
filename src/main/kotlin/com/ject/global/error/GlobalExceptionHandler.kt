@@ -22,7 +22,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
     @ExceptionHandler(BusinessException::class)
     fun handleBusinessException(exception: BusinessException): ResponseEntity<ErrorResponse> =
-        ResponseEntity.status(exception.errorCode.status).body(ErrorResponse.from(exception.errorCode))
+        ResponseEntity.status(exception.errorCode.status).body(ErrorResponse.from(exception.errorCode, exception.errors))
 
     @ExceptionHandler(ConstraintViolationException::class)
     fun handleConstraintViolation(exception: ConstraintViolationException): ResponseEntity<ErrorResponse> {

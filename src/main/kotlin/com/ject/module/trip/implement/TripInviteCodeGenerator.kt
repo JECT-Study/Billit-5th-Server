@@ -18,9 +18,13 @@ class TripInviteCodeGenerator(
 
     companion object {
         const val LENGTH = 6
-        const val CHARACTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 
-        /** [code]가 이 생성기가 만들 수 있는 형식인지 확인합니다. 형식이 다른 코드는 저장된 여행이 없으므로 조회 전에 걸러 냅니다. */
-        fun isWellFormed(code: String): Boolean = code.length == LENGTH && code.all { it in CHARACTERS }
+        /** 새 코드에 쓰는 문자입니다. 옮겨 적을 때 헷갈리는 `0`, `O`, `1`, `I`, `L`은 쓰지 않습니다. */
+        const val CHARACTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+
+        private val WELL_FORMED = Regex("[A-Z0-9]{$LENGTH}")
+
+        /** [code]가 초대 코드 형식인지 확인합니다. 이미 발급한 코드에는 [CHARACTERS]에 없는 문자도 있어 영문 대문자와 숫자를 모두 허용합니다. 형식이 다른 코드는 저장된 여행이 없으므로 조회 전에 걸러 냅니다. */
+        fun isWellFormed(code: String): Boolean = WELL_FORMED.matches(code)
     }
 }

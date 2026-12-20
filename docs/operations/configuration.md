@@ -106,13 +106,13 @@ spring:
 | --- | --- | --- |
 | `source` | `EXCHANGE_RATE_SOURCE` | `ECB` |
 | `base-url` | 없음 | `https://api.frankfurter.dev` |
-| `connect-timeout`, `read-timeout` | 없음 | `1s`, `2s` |
+| `connect-timeout`, `read-timeout` | 없음 | `5s`, `10s` |
 
 운영자가 환경변수를 변경하고 재시작하면 환율 제공 기관을 변경할 수 있습니다. Frankfurter가 지원하는 기관을 대문자로 입력하며, 해당 기관의 통화 지원 범위와 날짜별 조회 동작을 확인하고 변경합니다. 사용자가 요청마다 환율 제공 기관을 선택하지 않습니다.
 
-timeout은 기준 환율 수집의 외부 호출에 적용합니다. 외부 호출은 재시도하지 않으므로 한 번의 호출이 외부 응답을 기다리는 시간은 최대 3초(연결 1초, 응답 2초)입니다. Frankfurter 공식 문서는 응답 시간, timeout과 SLA를 제시하지 않으므로 값은 실측으로 정했습니다. 공개 API를 캐시되지 않은 날짜로 60회 호출했을 때 응답은 p50 0.67초, 최대 0.78초였습니다. 운영 지표를 확인한 뒤 조정합니다. 지표는 [환율 연동](exchange-rate.md#지표)을 따릅니다.
+timeout은 기준 환율 수집의 외부 호출에 적용합니다. `connect-timeout`은 TCP 연결과 HTTPS 연결 준비(TLS 핸드셰이크)의 상한이고, `read-timeout`은 요청을 시작한 때부터(연결 시간 포함) 응답을 받을 때까지의 상한입니다. 외부 호출은 재시도하지 않으므로 한 번의 호출은 연결 시간을 포함해 최대 10초입니다. Frankfurter 공식 문서는 응답 시간, timeout과 SLA를 제시하지 않습니다. 공개 API를 캐시되지 않은 날짜로 60회 호출했을 때 응답은 p50 0.67초, 최대 0.78초였습니다. 그러나 개발 서버에서 응답 대기 2초를 넘겨 수집이 2026년 12월 17일 15번, 18일 12번, 19일 14시까지 6번 중단돼 응답 대기를 10초로 늘렸습니다. 2초를 넘긴 응답이 실제로 얼마나 걸리는지는 측정하지 않았으므로 10초는 측정값이 아니라 중단을 줄이려고 정한 값입니다. 응답 대기를 늘린 뒤에도 12월 19일 16:00의 수집(서버 재시작 뒤 첫 수집)이 1.46초 만에 `TIMEOUT`으로 실패했습니다. 응답 대기보다 짧아 연결 대기 1초에 걸린 것으로 보고 연결 대기를 5초로 늘렸습니다. 재시작 뒤 첫 HTTPS 연결 준비가 CPU 상한 0.5개에서 느렸다는 추정이며 연결 단계별 시간을 기록하지 않아 원인은 확정하지 못했습니다. 5초도 측정값이 아니라 첫 연결에 여유를 두려고 정한 값입니다. 운영 지표를 확인한 뒤 조정합니다. 지표는 [환율 연동](exchange-rate.md#지표)을 따릅니다.
 
-기준 환율 수집의 실행 주기는 `app.exchange-rate.collection.cron`이며 네 프로필 모두 `0 0 * * * *`(한국 시각 매시 정각)입니다. 한 번의 수집은 통화 4개를 순서대로 조회하고 요청마다 최대 3초(연결 1초, 응답 2초)가 걸리므로 12초 안에 끝납니다. 처리 순서와 실패 처리는 [환율 설계서](https://github.com/JECT-Study/Billit-5th-Docs/blob/main/design/exchange-rate.md#기준-환율-수집)를 따릅니다.
+기준 환율 수집의 실행 주기는 `app.exchange-rate.collection.cron`이며 네 프로필 모두 `0 0 * * * *`(한국 시각 매시 정각)입니다. 한 번의 수집은 통화 4개를 순서대로 조회하고 호출마다 연결 시간을 포함해 최대 10초가 걸리므로 40초 안에 끝납니다. 처리 순서와 실패 처리는 [환율 설계서](https://github.com/JECT-Study/Billit-5th-Docs/blob/main/design/exchange-rate.md#기준-환율-수집)를 따릅니다.
 
 `test`는 외부 환경변수를 참조하지 않고 환율 제공 기관을 `ECB`로 고정합니다. 클라이언트 생성 시 외부 요청을 보내지 않습니다. 조회 계약과 실패 처리는 [환율 연동](exchange-rate.md)을 따릅니다.
 
@@ -208,8 +208,11 @@ SELECT cron.alter_job(job_id := jobid, active := true) FROM cron.job WHERE jobna
 | --- | --- | --- | --- | --- |
 | `google.client-id` | `GOOGLE_CLIENT_ID` | 가짜 기본값 | 테스트 전용 값 | 필수. dev는 개발용, prod는 출시용 웹 클라이언트 ID |
 | `kakao.native-app-key` | `KAKAO_NATIVE_APP_KEY` | 가짜 기본값 | 테스트 전용 값 | 필수, 카카오 네이티브 앱 키 |
+| `kakao.admin-key` | `KAKAO_ADMIN_KEY` | 빈 값 | 빈 값 | 선택, 카카오 어드민 키. 탈퇴한 회원의 카카오 연결 끊기에 씀 |
 
-- 값이 비어 있으면 기동이 실패합니다. 환경마다 클라이언트 ID를 하나만 받습니다.
+- `kakao.admin-key`를 뺀 값이 비어 있으면 기동이 실패합니다. 환경마다 클라이언트 ID를 하나만 받습니다.
+- `kakao.admin-key`가 비어 있으면 기동 시와 탈퇴로 연결 끊기를 건너뛸 때마다 WARN 로그를 남기고 카카오 연결 끊기를 호출하지 않습니다. `kakao.unlink-uri`는 `https://kapi.kakao.com/v1/user/unlink`이며 `test`는 접속할 수 없는 주소를 둡니다.
+- 카카오로 가입한 회원이 탈퇴하면 커밋 뒤 지우기 전 카카오 회원번호(ID 토큰의 `sub`)로 연결 끊기를 한 번 요청합니다. 연결 2초, 응답 3초로 제한하고, 실패해도 탈퇴는 유지하며 다시 시도하지 않습니다.
 - `google.jwk-set-uri`는 `https://www.googleapis.com/oauth2/v3/certs`, `kakao.jwk-set-uri`는 `https://kauth.kakao.com/.well-known/jwks.json`입니다. `test`는 접속할 수 없는 주소를 두고, 테스트에서 자체 서명 키를 제공하는 주소로 덮어씁니다.
 - ID 토큰은 RS256 서명, `iss`, `aud`, `exp`를 확인합니다. 허용 `iss`는 구글 `https://accounts.google.com`, `accounts.google.com`, 카카오 `https://kauth.kakao.com`이며 시계 차이는 60초까지 허용합니다.
 - JWKS 조회는 연결 2초, 응답 3초로 제한하고 결과를 10분간 캐시합니다. 캐시가 만료되거나 캐시에 없는 키의 토큰이 오면 다시 가져오되, 둘을 합쳐 30초에 두 번까지만 제공자에 요청합니다. 제공자 장애나 이 재조회 제한으로 가져오지 못하면 마지막으로 받은 키 목록을 마지막 조회 성공 후 최대 1시간까지 계속 사용합니다(장애 내성 50분과 캐시 10분). 모르는 키의 토큰이 재조회 한도를 채워도 마지막 키 목록에 있는 키의 토큰은 그 목록으로 검증합니다. 이 값들은 코드에 고정하고, 시각은 주입받은 `Clock`으로 판단합니다.
@@ -382,6 +385,7 @@ SELECT cron.alter_job(job_id := jobid, active := true) FROM cron.job WHERE jobna
 | `spring.lifecycle.timeout-per-shutdown-phase` | `20s` | 배포 환경의 컨테이너 종료 대기(30초)보다 짧게 둡니다. |
 | `server.forward-headers-strategy` | `native` | 배포 환경에서는 Nginx가 전달한 `X-Forwarded-*` 헤더로 요청 주소를 판단합니다. |
 | `spring.datasource.hikari.connection-timeout` | `5000`(밀리초) | DB에 연결할 수 없을 때 요청과 상태 확인의 대기 시간을 제한합니다. |
+| `spring.datasource.hikari.data-source-properties.logServerErrorDetail` | `false` | PostgreSQL 오류의 상세 문구에 담긴 입력값을 로그와 예외 메시지에서 제외합니다. 위반한 제약 이름은 남습니다. |
 
 ## 상태 확인과 지표
 

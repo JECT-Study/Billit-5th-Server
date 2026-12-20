@@ -35,6 +35,7 @@ class ExpoPushSendAdapter(
                     ticketId = ticket.id,
                     error = ticket.error,
                     isDeviceNotRegistered = ticket.error == DEVICE_NOT_REGISTERED,
+                    message = ticket.message,
                 )
             }
         }
@@ -43,7 +44,7 @@ class ExpoPushSendAdapter(
         ticketIds
             .chunked(RECEIPT_CHUNK_SIZE)
             .flatMap { chunk -> withRetry("get_receipts", chunk.size, emptyList()) { expoPushClient.getReceipts(chunk) }.orEmpty().entries }
-            .associate { (id, receipt) -> id to PushReceiptResult(receipt.error, receipt.error == DEVICE_NOT_REGISTERED) }
+            .associate { (id, receipt) -> id to PushReceiptResult(receipt.error, receipt.error == DEVICE_NOT_REGISTERED, receipt.message) }
 
     private fun <T> withRetry(
         operation: String,
@@ -60,7 +61,7 @@ class ExpoPushSendAdapter(
                 if (!exception.isRetryable || delay == null) {
                     log.error {
                         "event=expo_push_failed operation=$operation reason=${exception.reason} status=${exception.statusCode} " +
-                            "count=$count attempts=${attempt + 1}"
+                            "code=${exception.errorCode} count=$count attempts=${attempt + 1}"
                     }
                     return null
                 }

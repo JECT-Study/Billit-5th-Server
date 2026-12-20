@@ -1,5 +1,8 @@
 package com.ject.module.exchangerate.usecase
 
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
 import com.ject.global.error.BusinessException
 import com.ject.global.error.CommonErrorCode
 import com.ject.module.exchangerate.domain.ExchangeRateErrorCode
@@ -12,6 +15,7 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
+import org.slf4j.LoggerFactory
 import java.math.BigDecimal
 import java.time.Clock
 import java.time.Instant
@@ -213,6 +217,27 @@ class GetReferenceExchangeRateUseCaseTest :
                 .tags("result", "miss")
                 .counter()
                 .count() shouldBe 1.0
+        }
+
+        test("저장한 행을 찾지 못했을 때만 통화와 결제일을 로그로 남긴다") {
+            // given
+            val repository = FakeRepository().also { it.save("2026-11-06") }
+            val logger = LoggerFactory.getLogger(GetReferenceExchangeRateUseCase::class.java) as Logger
+            val appender = ListAppender<ILoggingEvent>().apply { start() }
+            logger.addAppender(appender)
+
+            // when
+            try {
+                useCase(repository, FakePort()).get("JPY", LocalDate.parse("2026-11-07"))
+                shouldThrow<BusinessException> { useCase(repository, FakePort()).get("JPY", LocalDate.parse("2026-06-01")) }
+            } finally {
+                logger.detachAppender(appender)
+                appender.stop()
+            }
+
+            // then
+            appender.list.map { it.formattedMessage } shouldBe
+                listOf("event=reference_rate_not_found provider=ECB currency=JPY paidDate=2026-06-01")
         }
 
         test("서버 날짜의 다음 날인 결제일은 400으로 거절한다") {
