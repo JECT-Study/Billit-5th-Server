@@ -27,7 +27,7 @@
 
 - `member`에는 `UNIQUE (social_provider, social_provider_user_id)` 제약을 둔다. `social_provider_user_id`가 NULL인 행끼리는 중복을 허용한다.
 - 서버는 계정 닉네임의 중복을 허용한다. 여행에서는 [여행방 닉네임](https://github.com/JECT-Study/Billit-5th-Docs/blob/main/policy/trip.md#여행방-닉네임)을 쓴다.
-- 서버는 `member`에 만료되는 URL 대신 Object Storage 객체 키만 저장한다. 이유: [ADR 0012](../adr/0012-user-store-profile-image-key.md)
+- 서버는 `member`에 만료되는 URL 대신 Object Storage 객체 키만 저장한다. 이유: [ADR user-store-profile-image-key](../adr/2026-12-11-user-store-profile-image-key.md)
 - `member`에는 이름과 나이 컬럼을 두지 않는다. 가입할 때 이름과 나이를 입력받지 않는다([가입 입력 항목](https://github.com/JECT-Study/Billit-5th-Docs/blob/main/policy/user.md#가입-입력-항목)).
 - `withdrawal_reason`에는 회원 ID, 여행 ID와 같이 탈퇴 회원을 찾을 수 있는 값을 두지 않는다.
 - 서버는 `withdrawal_id`를 탈퇴할 때마다 임의로 만들고, 회원 ID나 탈퇴 시각에서 만들지 않는다.
@@ -103,10 +103,10 @@ sequenceDiagram
 - 관련 정산 행은 탈퇴 회원이 포함 지출의 결제자나 부담자이거나 송금 관계의 송금인이나 수령인인 발행 정산과, 탈퇴 회원이 관리자인 여행의 `DRAFT`다.
 - 서버 배치는 `withdrawn_on`이 한국 시간 오늘의 90일 전 날짜보다 이른 `withdrawal_reason` 행을 삭제한다. 사유 행에는 탈퇴 시각이 없으므로 날짜로 판단한다.
 - 서버는 탈퇴 회원의 `trip_nickname`을 다른 문구로 바꾸지 않고 NULL로 비운다. `탈퇴한 사용자 N`은 조회할 때 같은 여행 탈퇴 회원의 탈퇴 시각 순서로 정하므로 저장하지 않는다. 탈퇴 시각은 회원이면 `member.withdrawn_at`, 관리자 탈퇴로 탈퇴한 비로그인 참여자면 `trip_member.updated_at`이고, 시각이 같으면 여행 참여자 ID 순이다. 이후 다른 회원이 탈퇴해도 기존 번호는 바뀌지 않는다.
-- 관리자 탈퇴로 탈퇴한 비로그인 참여자의 정산 기록과 그 참여자가 결제한 지출도 위 표의 탈퇴 회원 행과 같은 시점과 범위로 삭제한다. 완료, 취소된 정산의 기록은 관리자 탈퇴 때 삭제하고, 90일 배치의 탈퇴일은 `trip_member.updated_at`이다. 이유: [ADR 0013](../adr/0013-user-delete-guest-records-on-admin-withdrawal.md)
+- 관리자 탈퇴로 탈퇴한 비로그인 참여자의 정산 기록과 그 참여자가 결제한 지출도 위 표의 탈퇴 회원 행과 같은 시점과 범위로 삭제한다. 완료, 취소된 정산의 기록은 관리자 탈퇴 때 삭제하고, 90일 배치의 탈퇴일은 `trip_member.updated_at`이다. 이유: [ADR user-delete-guest-records-on-admin-withdrawal](../adr/2026-12-18-user-delete-guest-records-on-admin-withdrawal.md)
 - 공동 기록에서 탈퇴 회원은 참여자 상태 `WITHDRAWN`으로 구분한다. 표시 문구는 [공동 기록과 미완료 정산](https://github.com/JECT-Study/Billit-5th-Docs/blob/main/policy/user.md#공동-기록과-미완료-정산)을 따른다.
 - `UNIQUE (trip_id, trip_nickname)`은 NULL끼리 중복으로 보지 않으므로, 같은 여행에서 여러 회원이 탈퇴해도 서버는 제약 위반 없이 닉네임을 비운다. 제약은 [여행 설계서](trip.md#저장-데이터)를 따른다.
-- 서버는 탈퇴 회원이 결제한 포함 지출을 정산서 스냅샷에서 삭제할 때 결제자 연결만 끊지 않고 그 지출의 부담액 행까지 삭제한다. 이유: [ADR 0014](../adr/0014-user-delete-expense-lines-of-withdrawn-payer.md)
+- 서버는 탈퇴 회원이 결제한 포함 지출을 정산서 스냅샷에서 삭제할 때 결제자 연결만 끊지 않고 그 지출의 부담액 행까지 삭제한다. 이유: [ADR user-delete-expense-lines-of-withdrawn-payer](../adr/2026-12-10-user-delete-expense-lines-of-withdrawn-payer.md)
 - 서버는 정산서 스냅샷이나 송금 관계를 삭제한 정산에 `settlement.records_deleted_at`을 기록한다. 컬럼은 [정산서 조회](settlement.md#정산서-조회)를 따른다.
 - 수령 확인으로 정산이 완료되면 서버는 같은 트랜잭션에서 그 정산의 탈퇴 회원 기록을 삭제하고 `records_deleted_at`을 기록한다.
 - 서버는 조회할 때 보존 기간을 계산하지 않는다. 탈퇴일로부터 90일이 지난 기록은 그 뒤 첫 배치가 삭제하므로, 배치 전까지 하루 안의 기간 동안 응답에 남을 수 있다.
@@ -119,7 +119,7 @@ sequenceDiagram
 ### 트랜잭션과 동시성
 
 - 서버는 탈퇴 즉시 바꾸는 행을 한 트랜잭션에서 바꾼다.
-- 탈퇴 트랜잭션은 회원 행을 `FOR NO KEY UPDATE`로 먼저 잠그고, 관련 정산 행을 `trip`, `trip_member` 행보다 먼저 잠근다. 이유: [ADR 0015](../adr/0015-user-withdrawal-lock-order.md)
+- 탈퇴 트랜잭션은 회원 행을 `FOR NO KEY UPDATE`로 먼저 잠그고, 관련 정산 행을 `trip`, `trip_member` 행보다 먼저 잠근다. 이유: [ADR user-withdrawal-lock-order](../adr/2026-12-09-user-withdrawal-lock-order.md)
 - 탈퇴 트랜잭션은 관련 정산 행을 정산 ID 오름차순으로 잠근다.
 - 서버는 정산 행을 잠근 뒤 다시 읽은 정산 상태로 탈퇴 즉시 삭제할 행을 정한다.
 - 서버는 Apple 토큰 해지 API를 탈퇴 트랜잭션을 커밋한 뒤 트랜잭션 밖에서 호출한다.
