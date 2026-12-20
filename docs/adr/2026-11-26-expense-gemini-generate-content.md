@@ -1,4 +1,4 @@
-# 0045. Gemini는 상태를 남기지 않는 `generateContent`로 호출한다
+# Gemini는 상태를 남기지 않는 `generateContent`로 호출한다
 
 2026-11-26, ghdtjdwn
 

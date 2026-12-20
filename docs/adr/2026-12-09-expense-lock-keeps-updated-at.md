@@ -1,4 +1,4 @@
-# 0039. 수정 잠금만 바꾸는 갱신은 `updated_at`을 바꾸지 않는다
+# 수정 잠금만 바꾸는 갱신은 `updated_at`을 바꾸지 않는다
 
 2026-12-09, Juvvonk, ghdtjdwn
 

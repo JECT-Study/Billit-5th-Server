@@ -1,4 +1,4 @@
-# 0034. 지출의 총금액은 할인 후 결제 금액으로 받고 할인 전 총액은 서버가 계산한다
+# 지출의 총금액은 할인 후 결제 금액으로 받고 할인 전 총액은 서버가 계산한다
 
 2026-12-01, Juvvonk
 
@@ -18,4 +18,4 @@
 
 ## 감수하는 점
 
-[0035](0035-expense-server-computes-shares.md)에서 정한 서버의 최종 결제액 계산과 검증 방식이 바뀐다. 품목별 지출에서 할인이 커서 예전에 `COMMON_INVALID_REQUEST`였던 입력 일부가 `EXPENSE_AMOUNT_MISMATCH`로 바뀐다.
+[expense-server-computes-shares](2026-11-30-expense-server-computes-shares.md)에서 정한 서버의 최종 결제액 계산과 검증 방식이 바뀐다. 품목별 지출에서 할인이 커서 예전에 `COMMON_INVALID_REQUEST`였던 입력 일부가 `EXPENSE_AMOUNT_MISMATCH`로 바뀐다.
