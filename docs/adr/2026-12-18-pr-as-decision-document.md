@@ -16,7 +16,7 @@ PR 본문을 `왜 필요한가`로 시작하는 의사결정 문서로 쓰고, `
 - 같은 글에서 AI 리뷰어의 코멘트 188건 중 코드를 고친 것은 30건(16%)이고 응답 없이 넘어간 것은 127건(68%)이다. 그 팀도 AI 리뷰어가 있어도 사람의 승인 없이는 머지하지 못한다.
 - 같은 글은 200줄 이하 PR의 비율을 37%와 60%로만 적었고 분모를 밝히지 않아, 표본 수를 확인하지 못했다.
 - 우리 저장소에서 효과를 측정하지 않았다. 도입 뒤 병합한 PR의 첫 리뷰까지 걸린 시간과 변경 요청 횟수를 도입 전과 비교해 다시 판단한다.
-- 출처: [카카오페이손해보험 기술 블로그](https://tech.kakaopay.com/post/kakaopayins-slow-pr-fast-dev/)
+- 출처: [카카오페이손해보험 기술 블로그](https://tech.kakaopay.com/post/kakaopayins-slow-pr-fast-dev/), 결정을 기록한 [Issue #311](https://github.com/JECT-Study/Billit-5th-Server/issues/311)과 [PR #312](https://github.com/JECT-Study/Billit-5th-Server/pull/312)
 
 ## 감수하는 점
 
