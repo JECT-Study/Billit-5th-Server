@@ -1,4 +1,4 @@
-# 0009. 가입 주체는 처음 소셜 로그인할 때 만드는 가입 중 회원 행으로 둔다
+# 가입 주체는 처음 소셜 로그인할 때 만드는 가입 중 회원 행으로 둔다
 
 2026-11-14, ghdtjdwn
 
@@ -17,4 +17,4 @@
 
 ## 감수하는 점
 
-가입을 끝내지 않은 행이 쌓인다. 정리 방식은 [0011](0011-auth-cleanup-pending-members.md)에서 정한다.
+가입을 끝내지 않은 행이 쌓인다. 정리 방식은 [auth-cleanup-pending-members](2026-12-09-auth-cleanup-pending-members.md)에서 정한다.
