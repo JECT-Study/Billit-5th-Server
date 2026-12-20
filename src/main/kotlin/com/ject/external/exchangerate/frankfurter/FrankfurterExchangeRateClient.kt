@@ -11,6 +11,7 @@ import org.springframework.web.client.RestClientException
 import org.springframework.web.client.RestClientResponseException
 import java.math.BigDecimal
 import java.net.SocketTimeoutException
+import java.net.http.HttpConnectTimeoutException
 import java.net.http.HttpTimeoutException
 import java.time.Clock
 import java.time.LocalDate
@@ -48,11 +49,7 @@ class FrankfurterExchangeRateClient(
                     .retrieve()
                     .body(Array<FrankfurterRate?>::class.java)
             } catch (exception: ResourceAccessException) {
-                val timeout =
-                    generateSequence<Throwable>(exception) { it.cause }
-                        .any { it is HttpTimeoutException || it is SocketTimeoutException }
-                val reason = if (timeout) ExchangeRateFailureReason.TIMEOUT else ExchangeRateFailureReason.CONNECTION
-                throw ExchangeRateException(reason, cause = exception)
+                throw ExchangeRateException(networkFailureReason(exception), cause = exception)
             } catch (exception: RestClientResponseException) {
                 throw ExchangeRateException(ExchangeRateFailureReason.HTTP_ERROR, exception.statusCode.value(), exception)
             } catch (exception: RestClientException) {
@@ -89,6 +86,16 @@ class FrankfurterExchangeRateClient(
             result.add(ExchangeRateData(date = rateDate, base = base, quote = quote, rate = rate, source = source))
         }
         return result.sortedWith(compareBy(ExchangeRateData::date, ExchangeRateData::quote))
+    }
+
+    // HttpConnectTimeoutException은 HttpTimeoutException의 하위 타입이라 먼저 판별합니다.
+    private fun networkFailureReason(exception: ResourceAccessException): ExchangeRateFailureReason {
+        val causes = generateSequence<Throwable>(exception) { it.cause }.toList()
+        return when {
+            causes.any { it is HttpConnectTimeoutException } -> ExchangeRateFailureReason.CONNECT_TIMEOUT
+            causes.any { it is HttpTimeoutException || it is SocketTimeoutException } -> ExchangeRateFailureReason.READ_TIMEOUT
+            else -> ExchangeRateFailureReason.CONNECTION
+        }
     }
 
     private fun invalidResponse(message: String): Nothing =
