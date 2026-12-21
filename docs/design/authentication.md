@@ -8,7 +8,7 @@
 
 ## 토큰과 로그인 세션
 
-서버는 Access Token, Refresh Token과 가입 전용 토큰을 JWT로 발급하고, 로그인 세션을 DB에 저장한다. 근거: [PR #2](https://github.com/JECT-Study/Billit-5th-Docs/pull/2)
+서버는 Access Token, Refresh Token과 가입 전용 토큰을 JWT로 발급하고, 로그인 세션을 DB에 저장한다. 이유: [ADR auth-jwt-and-db-session](../adr/2026-11-14-auth-jwt-and-db-session.md)
 
 ### 저장 데이터
 
@@ -24,7 +24,7 @@
 | `auth_session.version` | `BIGINT` | NOT NULL | 같은 세션의 동시 갱신과 종료를 감지하는 낙관적 잠금 버전 |
 
 - 서버는 Refresh Token 원문과 기기 식별자를 저장하지 않는다.
-- 서버는 인증 데이터를 Redis에 저장하지 않는다. Redis는 메모리가 가득 차면 오래 쓰지 않은 키부터 지우는 `allkeys-lru` 설정이므로, 세션을 두면 회원이 의도하지 않게 로그아웃된다.
+- 서버는 인증 데이터를 Redis에 저장하지 않는다. 이유: [ADR auth-jwt-and-db-session](../adr/2026-11-14-auth-jwt-and-db-session.md)
 
 ### 처리 흐름
 
@@ -233,7 +233,7 @@ sequenceDiagram
 
 - 서버는 검증한 소셜 제공자와 제공자 내부 계정 ID로 가입 주체를 정한다.
 - 서버는 앱이 가입 요청에 보낸 소셜 계정 ID로 가입 대상을 바꾸지 않는다.
-- 가입 주체는 처음 소셜 로그인할 때 만드는 가입 중(`PENDING`) 회원 행이다. 근거: [PR #2](https://github.com/JECT-Study/Billit-5th-Docs/pull/2)
+- 가입 주체는 처음 소셜 로그인할 때 만드는 가입 중(`PENDING`) 회원 행이다. 이유: [ADR auth-pending-member-as-registrant](../adr/2026-11-14-auth-pending-member-as-registrant.md)
 - 서버는 가입 전용 토큰에 가입 중 회원 행의 회원 ID를 넣는다.
 - 서버는 가입 전용 토큰으로 인증한 요청을 가입 완료 회원의 요청으로 취급하지 않는다.
 - 앱은 가입 전용 토큰을 `Authorization: Bearer {registrationToken}` 헤더로 보낸다.
@@ -241,10 +241,10 @@ sequenceDiagram
 - 가입을 완료하면 서버는 같은 회원 행을 가입 완료(`ACTIVE`)로 바꾼다.
 - 가입 전용 토큰이 만료되어도 서버는 회원 행의 상태를 바꾸지 않는다.
 - 주기 정리 대상은 가입 전용 토큰이 모두 만료된 `PENDING` 회원 행이다.
-- 가입을 완료했거나 유효한 가입 전용 토큰을 가진 회원은 제외한다. 근거: [Issue #126 논의 결과](https://github.com/JECT-Study/Billit-5th-Docs/issues/126)
+- 가입을 완료했거나 유효한 가입 전용 토큰을 가진 회원은 제외한다. 이유: [ADR auth-cleanup-pending-members](../adr/2026-12-09-auth-cleanup-pending-members.md)
 - 서버는 가입 전용 토큰을 발급하기 전에 발급 시각을 [`member.registration_token_issued_at`](user.md#저장-데이터)에 기록한다.
 - 서버는 이미 기록된 발급 시각보다 이른 값으로 바꾸지 않는다.
-- 주기 정리는 `pg_cron` 작업이 DB 함수 `delete_expired_pending_members`를 호출해 DB에서 실행한다. 근거: [Issue #126 논의 결과](https://github.com/JECT-Study/Billit-5th-Docs/issues/126)
+- 주기 정리는 `pg_cron` 작업이 DB 함수 `delete_expired_pending_members`를 호출해 DB에서 실행한다. 이유: [ADR auth-cleanup-pending-members](../adr/2026-12-09-auth-cleanup-pending-members.md)
 - 개발 환경에서는 `pg_cron` 작업을 하루 한 번 실행한다.
 - 개발 환경에서는 가입 전용 토큰의 마지막 발급 시각부터 24시간이 지난 행만 대상으로 시험한다.
 - 24시간은 운영값이 아니다.
@@ -253,7 +253,7 @@ sequenceDiagram
 - 주기 정리는 삭제 대상인 가입 중 회원의 `apple_refresh_token` 행을 같은 트랜잭션에서 함께 삭제한다.
 - 주기 정리는 가입 중 Apple 회원을 삭제할 때 Apple 연결 해제를 요청하지 않는다.
 - 가입 전용 토큰의 회원이 이미 가입을 완료했으면 서버는 가입 완료 요청의 내용을 비교하지 않는다.
-- 서버는 최초 가입 완료 응답의 회원용 토큰을 저장해 다시 반환하지 않는다. 근거: [PR #2](https://github.com/JECT-Study/Billit-5th-Docs/pull/2)
+- 서버는 최초 가입 완료 응답의 회원용 토큰을 저장해 다시 반환하지 않는다. 이유: [ADR auth-registration-retry-reissues-tokens](../adr/2026-11-14-auth-registration-retry-reissues-tokens.md)
 - 서버는 가입 완료 요청으로 가입 전용 토큰의 유효 기간을 연장하지 않는다.
 - 다시 소셜 인증해 새 가입 전용 토큰을 받아도 서버는 이전 가입 전용 토큰을 만료 전까지 받는다.
 - 가입 완료 요청으로 회원 토큰을 발급할 때마다 서버는 새 로그인 세션을 만들고 이전 로그인 세션을 종료하지 않는다.
