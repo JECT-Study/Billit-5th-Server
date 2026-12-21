@@ -3,6 +3,7 @@
 | 주제 | 문서 |
 | --- | --- |
 | 서버 기술 용어와 업무 용어집 연결 | [용어집](glossary.md) |
+| 기능 개발과 PR 리뷰의 전체 흐름 | [워크플로](contributing/workflow.md) |
 | 작업 흐름, 브랜치, 커밋과 릴리스 | [Git 작업 규칙](contributing/git-workflow.md) |
 | 이슈와 PR 본문 작성 | [이슈와 PR 작성 지침](contributing/issue-pr-writing.md) |
 | 배포 단위, 패키지와 UseCase, 협력 객체 | [아키텍처](contributing/architecture.md) |
