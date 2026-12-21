@@ -53,7 +53,7 @@
 - `expense_item_member`는 `(expense_item_id, trip_member_id)` 조합을 한 행만 둔다.
 - `expense_share_amount`는 `(expense_id, trip_member_id)` 조합을 한 행만 둔다.
 - 전체 1/N 지출이면 서버는 `expense_item` 행 없이 선택한 참여자별 부담액을 `expense_share_amount`에 저장한다.
-- 전체 1/N 지출이면 서버는 `expense.discount_amount`를 0으로 저장하므로 `expense.original_amount`는 `expense.amount`와 같다. 근거: [PR #187](https://github.com/JECT-Study/Billit-5th-Docs/pull/187)
+- 전체 1/N 지출이면 서버는 `expense.discount_amount`를 0으로 저장하므로 `expense.original_amount`는 `expense.amount`와 같다. 이유: [ADR expense-no-total-discount-on-equal-split](../adr/2026-12-05-expense-no-total-discount-on-equal-split.md)
 - 서버는 전체 1/N의 전체 할인을 거절하기 전에 저장한 행의 `discount_amount`와 `original_amount`를 지출을 수정할 때까지 바꾸지 않는다.
 - 품목별 지출이면 서버는 품목과 부담자 연결을 저장하고, 참여자별 합계를 `expense_share_amount`에 저장한다.
 - 서버는 결제 시각, 시간대, 현재 위치와 국가코드를 저장하지 않는다.
@@ -86,19 +86,19 @@ sequenceDiagram
     end
 ```
 
-- 부담액 계산 결과를 확인하는 단계는 앱이 계산하며, 서버는 저장 요청을 받기 전까지 호출되지 않는다. 근거: [Issue #82 논의 결과](https://github.com/JECT-Study/Billit-5th-Docs/issues/82)
+- 부담액 계산 결과를 확인하는 단계는 앱이 계산하며, 서버는 저장 요청을 받기 전까지 호출되지 않는다. 이유: [ADR expense-server-computes-shares](../adr/2026-11-30-expense-server-computes-shares.md)
 - 서버는 요청자의 여행 참여, 여행 확정 여부, 결제자와 부담자의 같은 여행 소속을 복합 FK 없이 서버에서 검증한다.
-- 서버는 저장 요청에 계산 결과를 받지 않고 참여자별 부담액과 원화 환산액을 직접 계산한다. 근거: [Issue #82 논의 결과](https://github.com/JECT-Study/Billit-5th-Docs/issues/82)
-- 서버는 요청의 `amount`와 할인액으로 할인 전 총액을 계산한다. 근거: [PR #160](https://github.com/JECT-Study/Billit-5th-Docs/pull/160)
+- 서버는 저장 요청에 계산 결과를 받지 않고 참여자별 부담액과 원화 환산액을 직접 계산한다. 이유: [ADR expense-server-computes-shares](../adr/2026-11-30-expense-server-computes-shares.md)
+- 서버는 요청의 `amount`와 할인액으로 할인 전 총액을 계산한다. 이유: [ADR expense-amount-after-discount](../adr/2026-12-01-expense-amount-after-discount.md)
 - 서버는 요청의 `exchangeRate`를 `expense.exchange_rate`에 저장하고 적용한다.
 - 외화 지출의 `exchangeRateSource`가 `AUTO`이면 서버는 요청의 `exchangeRateProvider`와 `exchangeRateBaseDate`를 `expense.exchange_rate_provider`와 `expense.exchange_rate_base_date`에 저장한다.
 - `exchangeRateSource`가 `MANUAL`이거나 결제 통화가 `KRW`이면 서버는 `expense.exchange_rate_provider`와 `expense.exchange_rate_base_date`를 NULL로 저장한다.
-- 서버는 `reference_exchange_rate`를 조회하지 않고 `exchangeRate`를 고시 환율과 대조하지 않으며, 지출을 저장하거나 수정할 때 고시 기관 API를 호출하지 않는다. 근거: [Issue #81 논의 결과](https://github.com/JECT-Study/Billit-5th-Docs/issues/81)
+- 서버는 `reference_exchange_rate`를 조회하지 않고 `exchangeRate`를 고시 환율과 대조하지 않으며, 지출을 저장하거나 수정할 때 고시 기관 API를 호출하지 않는다. 이유: [ADR expense-store-exchange-rate-as-sent](../adr/2026-12-10-expense-store-exchange-rate-as-sent.md)
 - 서버는 같은 저장 요청의 중복 반영을 [지출 생성 멱등성](#지출-생성-멱등성)으로 막는다.
 - 지출 생성 요청에 `expenseDraftId`가 있으면 서버는 같은 트랜잭션에서 그 지출 임시저장본을 삭제한다([지출 임시저장본](#지출-임시저장본)).
 - 지출을 수정하면 서버는 생성과 같은 계산 기준과 환율 적용 방식을 쓴다.
 - 지출 수정 API는 `PUT`으로 수정할 수 있는 입력값 전체를 받는다.
-- 지출을 수정하면 서버는 기존 품목, 품목별 부담자 연결과 최종 부담액을 모두 삭제하고 요청대로 다시 저장한다. 근거: [Issue #88 논의 결과](https://github.com/JECT-Study/Billit-5th-Docs/issues/88)
+- 지출을 수정하면 서버는 기존 품목, 품목별 부담자 연결과 최종 부담액을 모두 삭제하고 요청대로 다시 저장한다. 이유: [ADR expense-update-by-replacing-items](../adr/2026-11-28-expense-update-by-replacing-items.md)
 - 서버가 품목을 다시 저장하므로 지출을 수정할 때마다 `expense_item.id`가 바뀐다.
 
 서버는 부담액을 계산할 때 이 순서를 따른다.
@@ -229,7 +229,7 @@ sequenceDiagram
 - 응답을 받지 못해 같은 저장을 다시 보낼 때만 앱은 같은 키를 쓴다.
 - 서버는 본문 형식 검증, 여행과 참여 확인을 고유키 조회보다 먼저 실행한다.
 - 서버는 여행 확정 여부, 결제자와 부담자, 금액의 검증을 고유키 조회 뒤에 실행한다.
-- 서버는 같은 키의 요청을 같은 저장 요청의 재시도로 보고 처음 요청의 본문과 비교하지 않는다. 근거: [Issue #85 논의 결과](https://github.com/JECT-Study/Billit-5th-Docs/issues/85)
+- 서버는 같은 키의 요청을 같은 저장 요청의 재시도로 보고 처음 요청의 본문과 비교하지 않는다. 이유: [ADR expense-idempotency-no-body-compare](../adr/2026-11-26-expense-idempotency-no-body-compare.md)
 - 고유키로 찾은 지출을 같은 여행에서 같은 회원이 기록했고 삭제하지 않았으면 서버는 `201 Created`, `Location`과 그 지출의 현재 상세를 반환한다.
 - 서버는 잠금 토큰과 저장 요청의 고유키를 섞어 쓰지 않는다.
 
@@ -289,7 +289,7 @@ sequenceDiagram
 - 서버는 잠금을 해제하거나 교체할 때 소유자, 만료 시각과 토큰을 함께 바꾼다.
 - 서버는 수정을 시작할 때마다 토큰을 새로 발급한다.
 - 토큰은 인증과 권한 검증을 대체하지 않는다.
-- 서버는 잠금 칼럼만 바꾸는 획득, 연장과 해제에서 `updated_at`을 바꾸지 않는다. 근거: [Issue #86 논의 결과](https://github.com/JECT-Study/Billit-5th-Docs/issues/86)
+- 서버는 잠금 칼럼만 바꾸는 획득, 연장과 해제에서 `updated_at`을 바꾸지 않는다. 이유: [ADR expense-lock-keeps-updated-at](../adr/2026-12-09-expense-lock-keeps-updated-at.md)
 
 ### 처리 흐름
 
@@ -410,7 +410,7 @@ RETURNING id;
 ```
 
 해제 쿼리는 정산 점유를 조건에 넣지 않는다.
-토큰이 맞는 해제 요청을 정산 점유 때문에 거절하지 않기 위해서다. 근거: [Issue #86 논의 결과](https://github.com/JECT-Study/Billit-5th-Docs/issues/86)
+토큰이 맞는 해제 요청을 정산 점유 때문에 거절하지 않기 위해서다. 이유: [ADR expense-lock-release-idempotent](../adr/2026-12-09-expense-lock-release-idempotent.md)
 
 ### 트랜잭션과 동시성
 
@@ -430,7 +430,7 @@ RETURNING id;
 - 수정 잠금 획득의 갱신이 0건이고 다른 사유가 없으면 서버는 유효한 잠금이 있다고 보고 `409 EXPENSE_EDIT_LOCKED`로 거절한다.
 - 수정 잠금 연장의 갱신이 0건이면 서버는 기존 토큰의 수정 권한을 인정하지 않고 `409 EXPENSE_EDIT_LOCK_INVALID`로 거절한다.
 - 만료된 토큰으로 연장을 요청하면 서버는 잠금을 되살리지 않는다. 앱은 수정 잠금을 다시 획득해야 한다.
-- 서버는 수정 입력과 금액을 검증한 뒤 조건부 UPDATE로 잠금과 점유를 확인한다. 근거: [Issue #141 논의 결과](https://github.com/JECT-Study/Billit-5th-Docs/issues/141)
+- 서버는 수정 입력과 금액을 검증한 뒤 조건부 UPDATE로 잠금과 점유를 확인한다. 이유: [ADR expense-update-validation-before-conflict](../adr/2026-12-05-expense-update-validation-before-conflict.md)
 - 수정 저장의 지출 갱신이 0건이면 서버는 트랜잭션을 롤백한다.
 - 수정 저장의 지출 갱신이 0건이고 지출에 정산 점유가 있으면 서버는 `409 EXPENSE_SETTLEMENT_LOCKED`로 거절한다.
 - 수정 저장의 지출 갱신이 0건이고 그 사이 지출이 삭제되었으면 서버는 `404`로 거절한다.
@@ -528,7 +528,7 @@ RETURNING id;
 
 삭제 쿼리는 수정 잠금 획득 쿼리와 같은 점유 조건을 검사한다.
 삭제 쿼리는 수정 잠금의 소유자를 조건에 넣지 않는다.
-요청한 회원의 유효한 잠금이 있어도 지출을 삭제하지 않기 위해서다. 근거: [Issue #89 논의 결과](https://github.com/JECT-Study/Billit-5th-Docs/issues/89)
+요청한 회원의 유효한 잠금이 있어도 지출을 삭제하지 않기 위해서다. 이유: [ADR expense-delete-rejected-while-locked](../adr/2026-11-28-expense-delete-rejected-while-locked.md)
 
 ### 트랜잭션과 동시성
 
@@ -561,8 +561,8 @@ RETURNING id;
 ## 영수증 이미지 처리
 
 서버는 앱에서 받은 영수증 이미지를 인식 Port로 보내고, Gemini Adapter가 Gemini API로 지출 정보를 추출한다.
-인식 엔진을 바꿔도 서버는 API, 인식 결과 모델과 오류 코드를 바꾸지 않는다. 근거: [JECT-Study/Billit-5th-Server#83](https://github.com/JECT-Study/Billit-5th-Server/pull/83)
-서버는 영수증 이미지를 메모리에서만 처리한다. 근거: [Issue #16](https://github.com/JECT-Study/Billit-5th-Docs/issues/16)
+인식 엔진을 바꿔도 서버는 API, 인식 결과 모델과 오류 코드를 바꾸지 않는다. 이유: [ADR expense-receipt-engine-behind-port](../adr/2026-11-26-expense-receipt-engine-behind-port.md)
+서버는 영수증 이미지를 메모리에서만 처리한다. 이유: [ADR expense-receipt-image-memory-only](../adr/2026-11-23-expense-receipt-image-memory-only.md)
 
 ### 처리 흐름
 
@@ -591,7 +591,7 @@ sequenceDiagram
 ```
 
 - 서버는 Gemini API를 결제를 연결한 Cloud 프로젝트의 유료 티어로만 호출한다.
-- 서버는 상태를 남기지 않는 `generateContent`를 쓰고 Interactions API를 쓰지 않는다. Interactions API는 유료 등급에서도 요청 내용을 기본 55일 저장하기 때문이다. 근거: [JECT-Study/Billit-5th-Server#82](https://github.com/JECT-Study/Billit-5th-Server/pull/82)
+- 서버는 상태를 남기지 않는 `generateContent`를 쓰고 Interactions API를 쓰지 않는다. Interactions API는 유료 등급에서도 요청 내용을 기본 55일 저장하기 때문이다. 이유: [ADR expense-gemini-generate-content](../adr/2026-11-26-expense-gemini-generate-content.md)
 - 서버는 Google 검색 그라운딩을 쓰지 않는다. 그라운딩은 요청 데이터를 30일 따로 보관하기 때문이다.
 - 서버는 응답 형식을 JSON 스키마로 지정하고, 스키마에는 인식 결과 모델의 값과 영수증 여부만 넣는다.
 - 서버는 이미지를 Gemini API에 보내기 전에 민감 정보를 가리지 않는다.
@@ -603,7 +603,7 @@ sequenceDiagram
 - 인식에 성공하면 서버는 로그에 모델 이름, 처리 시간, 인식하지 못한 항목의 이름과 품목 수만 남긴다.
 - 인식에 실패하면 서버는 로그에 모델 이름, 실패 사유, HTTP 상태와 Gemini의 응답 중단 사유만 남긴다.
 - 서버는 인식한 값, 인식 원문과 Gemini 오류 본문을 로그에 남기지 않는다.
-- 서버는 Gemini 모델을 인식 품질이 높은 순서로 호출하고, 앞 모델의 호출이 실패하면 다음 모델로 한 번씩 호출한다. 한 모델이 과부하로 실패해도 인식을 마치기 위해서다. 근거: [서버 PR #254](https://github.com/JECT-Study/Billit-5th-Server/pull/254)
+- 서버는 Gemini 모델을 인식 품질이 높은 순서로 호출하고, 앞 모델의 호출이 실패하면 다음 모델로 한 번씩 호출한다. 한 모델이 과부하로 실패해도 인식을 마치기 위해서다. 이유: [ADR expense-gemini-model-fallback](../adr/2026-12-18-expense-gemini-model-fallback.md)
 - 서버는 같은 모델의 호출을 재시도하지 않는다.
 - 서버는 동시에 처리하는 영수증 인식 요청의 수를 제한한다.
 
