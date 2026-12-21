@@ -25,6 +25,7 @@ Kotlin, Spring Boot, Spring Data JPA와 PostgreSQL을 사용합니다. 코드 �
 | Redis 연결, 인증 데이터, 캐시와 잠금 | [Redis 가이드](docs/operations/redis.md) |
 | 오브젝트 스토리지, 임시 접근 URL과 S3 인증 | [오브젝트 스토리지 가이드](docs/operations/storage.md) |
 | 로그와 요청 추적 | [로깅](docs/operations/logging.md) |
+| 서버 구성, 백업, 접근 권한, 유출 사고 대응과 개인정보 보호 | [운영 환경과 개인정보 보호](docs/operations/privacy.md) |
 
 문서와 구현이 충돌하면 차이를 명시하고, 확정된 결정에 따라 문서와 구현을 함께 갱신합니다.
 

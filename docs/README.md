@@ -22,3 +22,4 @@
 | 오브젝트 스토리지, 임시 접근 URL과 S3 인증 | [오브젝트 스토리지](operations/storage.md) |
 | 시간 표현, 저장, 전송과 경계 테스트 | [시간 처리](operations/time.md) |
 | 로그 레벨, 민감정보와 요청 추적 | [로깅](operations/logging.md) |
+| 서버 구성, 백업, 접근 권한, 유출 사고 대응과 개인정보 보호 | [운영 환경과 개인정보 보호](operations/privacy.md) |
