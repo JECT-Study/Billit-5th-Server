@@ -49,6 +49,7 @@ sequenceDiagram
     participant Server as 서버
     participant DB as DB
     participant Apple as Apple
+    participant Kakao as Kakao
     participant Storage as Object Storage
 
     App->>Server: POST /api/v1/me/withdrawal
@@ -62,6 +63,10 @@ sequenceDiagram
             Server->>Apple: POST /auth/revoke
             Apple-->>Server: 해지 결과
             Server->>DB: 해지 성공 때 Apple Refresh Token 삭제
+        end
+        opt Kakao 로그인 회원
+            Server->>Kakao: 연결 끊기 요청
+            Kakao-->>Server: 연결 끊기 결과
         end
         opt 프로필 이미지를 등록한 회원
             Server->>Storage: 프로필 이미지 삭제
@@ -112,6 +117,7 @@ sequenceDiagram
 - 서버는 조회할 때 보존 기간을 계산하지 않는다. 탈퇴일로부터 90일이 지난 기록은 그 뒤 첫 배치가 삭제하므로, 배치 전까지 하루 안의 기간 동안 응답에 남을 수 있다.
 - 서버 배치는 보존 기간이 끝난 기록을 매일 삭제한다.
 - Apple 로그인 회원이 탈퇴하면 서버는 저장한 Apple Refresh Token으로 Apple 토큰 해지 API(`/auth/revoke`)를 호출한다. 토큰의 저장 구조는 [소셜 로그인](authentication.md#소셜-로그인)을 따른다.
+- Kakao 로그인 회원이 탈퇴하면 서버는 탈퇴 직전의 `member.social_provider_user_id`인 Kakao 회원번호로 Kakao 연결 끊기 API를 한 번 호출한다. Kakao 어드민 키가 설정되지 않은 환경에서는 서버가 Kakao를 호출하지 않고 경고 로그만 남긴 뒤 탈퇴를 이어 간다. 탈퇴 즉시 이 컬럼을 비우므로 서버는 탈퇴 트랜잭션이 돌려준 회원번호를 메모리로 넘기고, 저장하지 않는다.
 - 프로필 이미지를 등록한 회원이 탈퇴하면 서버는 탈퇴 직전의 `member.profile_image_key`가 가리키던 파일을 Object Storage에서 삭제한다.
 - 서버는 개인 정산서를 저장하지 않고, 정산과 송금 데이터로 조회할 때마다 만든다.
 - 서버는 탈퇴 회원의 개인 정산서를 [공동 기록 표시 기준](https://github.com/JECT-Study/Billit-5th-Docs/blob/main/policy/user.md#공동-기록과-미완료-정산)에 따라 다른 참여자에게 반환하지 않는다.
@@ -123,6 +129,7 @@ sequenceDiagram
 - 탈퇴 트랜잭션은 관련 정산 행을 정산 ID 오름차순으로 잠근다.
 - 서버는 정산 행을 잠근 뒤 다시 읽은 정산 상태로 탈퇴 즉시 삭제할 행을 정한다.
 - 서버는 Apple 토큰 해지 API를 탈퇴 트랜잭션을 커밋한 뒤 트랜잭션 밖에서 호출한다.
+- 서버는 Kakao 연결 끊기 API를 탈퇴 트랜잭션을 커밋한 뒤 트랜잭션 밖에서 호출하며, 연결은 2초, 응답은 3초로 제한한다.
 - 서버는 탈퇴 트랜잭션을 커밋한 뒤 트랜잭션 밖에서 프로필 이미지 파일을 삭제한다.
 - 여행 참여는 회원 행을 `FOR SHARE`로 먼저 잠근다. 탈퇴가 먼저 커밋되면 참여는 탈퇴 회원으로 보고 거절하므로 탈퇴 회원의 참여자 행이 남지 않는다.
 - 지출 임시저장본 생성도 회원 행을 `FOR SHARE`로 먼저 잠그므로 탈퇴 회원의 지출 임시저장본 행이 남지 않는다([지출 임시저장본](expense.md#지출-임시저장본)).
@@ -137,7 +144,7 @@ sequenceDiagram
 ### 실패 처리
 
 - 탈퇴 트랜잭션이 실패하면 서버는 탈퇴 즉시 바꾸는 변경을 모두 롤백한다.
-- 탈퇴 트랜잭션이 실패하면 서버는 Apple 토큰 해지 API를 호출하지 않는다.
+- 탈퇴 트랜잭션이 실패하면 서버는 Apple 토큰 해지 API와 Kakao 연결 끊기 API를 호출하지 않는다.
 - 탈퇴 트랜잭션이 실패하면 서버는 프로필 이미지 파일을 삭제하지 않는다.
 - Apple이 해지를 거절하거나 응답하지 않아도 서버는 탈퇴를 되돌리지 않는다.
 - Apple이 해지를 거절하거나 응답하지 않으면 서버는 저장한 Apple Refresh Token을 삭제하지 않는다.
@@ -145,6 +152,8 @@ sequenceDiagram
 - 다시 요청한 해지를 Apple이 성공으로 응답하면 서버는 Apple Refresh Token을 삭제한다.
 - 저장한 Apple Refresh Token을 복호화하지 못하면 서버는 해지를 요청하지 않고 그 토큰을 즉시 삭제한다.
 - 복호화하지 못한 토큰을 삭제하면 서버는 경보를 보내는 오류 로그를 남긴다.
+- Kakao가 연결 끊기를 거절하거나 응답하지 않아도 서버는 탈퇴를 되돌리지 않는다.
+- Kakao 연결 끊기에 실패하면 서버는 실패 원인을 로그로 남기고 다시 요청하지 않는다. 탈퇴 즉시 Kakao 회원번호를 비워 다시 요청할 값이 남지 않기 때문이다.
 - 프로필 이미지 파일을 삭제하지 못해도 서버는 탈퇴를 되돌리지 않는다.
 - 프로필 이미지 파일을 삭제하지 못하면 서버는 경고 로그를 남긴다.
 
@@ -170,6 +179,10 @@ sequenceDiagram
 - Apple이 해지를 거절해도 서버는 탈퇴를 완료한다.
 - Apple이 해지를 거절하면 서버는 Apple Refresh Token을 남긴다.
 - 복호화할 수 없는 Apple Refresh Token이 있는 회원이 탈퇴하면 서버는 그 토큰을 삭제한다.
+- Kakao 로그인 회원이 탈퇴하면 서버는 탈퇴를 커밋한 뒤 그 회원의 Kakao 회원번호로 연결 끊기를 한 번 요청한다.
+- Kakao가 연결 끊기를 거절해도 서버는 탈퇴를 완료한다.
+- Kakao 연결 끊기에 실패해도 서버는 다시 요청하지 않는다.
+- 탈퇴 트랜잭션이 롤백되면 서버는 Kakao 연결 끊기를 요청하지 않는다.
 - 프로필 이미지를 등록한 회원이 탈퇴하면 서버는 `profile_image_key`를 NULL로 비운다.
 - 프로필 이미지를 등록한 회원이 탈퇴하면 서버는 그 이미지 파일을 삭제한다.
 - 프로필 이미지 파일을 삭제하지 못해도 서버는 탈퇴를 완료한다.
