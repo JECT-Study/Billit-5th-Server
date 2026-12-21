@@ -7,7 +7,7 @@
 정책 확인부터 PR 생성까지는 다음 순서로 진행해요.
 
 ```mermaid
-flowchart TD
+flowchart LR
     Policy{정책서의 정책 확정} -->|아니요| Ask[기획 팀에 확인]
     Ask --> Policy
     Policy -->|예| Design[설계서와 OpenAPI 명세 작성]
