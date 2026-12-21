@@ -3,7 +3,7 @@
 ## 개요
 
 이 설계서는 푸시 토큰 저장, 알림 설정, 알림함 저장과 Expo Push Service를 통한 푸시 발송을 다룬다.
-업무 규칙은 [알림 정책서](https://github.com/JECT-Study/Billit-5th-Docs/blob/main/policy/notification.md)를, 요청과 응답은 [알림 API 스펙](https://github.com/JECT-Study/Billit-5th-Docs/blob/main/api-spec/notification.md)을 따른다.
+업무 규칙은 [알림 정책서](https://github.com/JECT-Study/Billit-5th-Docs/blob/main/policy/notification.md)를, 요청과 응답은 [알림 API 명세](../../src/main/resources/api-docs/domains/notification.yml)를 따른다.
 알림을 만드는 정산 확정, 정산 취소, 수령 확인과 지출 저장의 처리는 [정산 설계서](settlement.md)와 [지출 설계서](expense.md)를 따른다.
 
 ## 푸시 기기
@@ -331,7 +331,7 @@ sequenceDiagram
 - 알림 작업은 요청을 처리한 스레드가 아닌 별도 스레드에서 실행하므로, 알림 처리 시간은 원인 요청의 응답 시간에 더해지지 않는다.
 - 받는 회원은 [알림 종류](https://github.com/JECT-Study/Billit-5th-Docs/blob/main/policy/notification.md#알림-종류)의 기준으로 [쿼리](#쿼리-2)에서 정한다.
 - 푸시의 본문은 알림 문구와 같다. 문구는 알림을 저장할 때 읽은 여행 이름과 참여자 이름으로 만든다.
-- 서버는 앱이 화면을 열 수 있도록 [API 스펙](https://github.com/JECT-Study/Billit-5th-Docs/blob/main/api-spec/notification.md#푸시-데이터)의 값을 푸시의 `data`에 넣는다.
+- 서버는 앱이 화면을 열 수 있도록 [푸시 데이터](#푸시-데이터)의 값을 푸시의 `data`에 넣는다.
 - 서버는 푸시를 보낼 때 Expo 접근 토큰을 붙인다. 토큰 설정은 서버 저장소의 환경 설정 문서에서 관리한다.
 
 Expo는 발송 요청에 티켓을 먼저 돌려주고, 실제 전달 결과는 영수증으로 나중에 알려 준다.
@@ -356,6 +356,31 @@ Expo는 발송 요청에 티켓을 먼저 돌려주고, 실제 전달 결과는 
 - 회원이 모두 읽음을 누르면 서버는 그 회원의 30일 안 알림 중 `read_at`이 NULL인 행을 한 번의 UPDATE로 채운다. UPDATE가 실행된 뒤에 커밋된 알림은 읽지 않은 알림으로 남는다.
 - 알림함 목록 조회는 `read_at`을 바꾸지 않는다.
 - 안 읽은 알림 개수는 알림함 목록과 같은 30일 범위에서 센다.
+
+#### 푸시 데이터
+
+서버는 Expo Push Service로 푸시를 보낸다. 푸시의 본문은 알림함의 `message`와 같고, 제목은 넣지 않는다.
+앱은 푸시를 눌렀을 때 푸시의 `data`로 알림함과 같은 화면을 연다.
+`data`의 값은 모두 문자열이며, 값이 없는 키는 넣지 않는다.
+
+```json
+{
+  "notificationId": "501",
+  "type": "SETTLEMENT_REQUESTED",
+  "tripId": "10",
+  "settlementId": "77"
+}
+```
+
+| 키 | 포함 조건 | 설명 |
+| --- | --- | --- |
+| `notificationId` | 항상 | 알림함의 `notificationId`와 같은 알림 ID |
+| `type` | 항상 | [NotificationType](../../src/main/resources/api-docs/domains/notification.yml) |
+| `tripId` | `MARKETING_AGREED`가 아닐 때 | 알림이 생긴 여행 ID |
+| `settlementId` | `SETTLEMENT_REQUESTED`, `SETTLEMENT_CANCELED`, `TRANSFER_RECEIVED`일 때 | 정산 ID |
+| `expenseId` | `EXPENSE_CREATED`일 때 | 지출 ID |
+
+푸시의 `data`에는 `isTripAvailable`이 없다. 앱은 푸시를 받은 뒤 여행을 나갔거나 여행이 삭제됐을 수 있으므로, 화면을 열 때 받은 오류 응답에 따라 안내한다.
 
 ### 쿼리
 

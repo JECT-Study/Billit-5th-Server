@@ -160,7 +160,7 @@ sequenceDiagram
 - `exchangeRateProvider`가 공백뿐이거나 50자를 넘으면 서버는 지출을 저장하지 않고 `400`으로 거절한다.
 - `exchangeRateBaseDate`가 `paidDate`보다 늦거나 `paidDate`보다 7일을 넘게 이르면 서버는 지출을 저장하지 않고 `400`으로 거절한다.
 - `exchangeRateSource`가 `MANUAL`이거나 결제 통화가 `KRW`인데 `exchangeRateProvider`나 `exchangeRateBaseDate`를 보내면 서버는 지출을 저장하지 않고 `400`으로 거절한다.
-- 입력 금액이 [분배와 할인](https://github.com/JECT-Study/Billit-5th-Docs/blob/main/policy/expense.md#분배와-할인)이나 [환산과 자투리](https://github.com/JECT-Study/Billit-5th-Docs/blob/main/policy/expense.md#환산과-자투리)의 기준을 벗어나면 서버는 지출을 저장하지 않는다. 오류 응답은 [EXP-03 지출 생성](https://github.com/JECT-Study/Billit-5th-Docs/blob/main/api-spec/expense.md#exp-03-지출-생성)을 따른다.
+- 입력 금액이 [분배와 할인](https://github.com/JECT-Study/Billit-5th-Docs/blob/main/policy/expense.md#분배와-할인)이나 [환산과 자투리](https://github.com/JECT-Study/Billit-5th-Docs/blob/main/policy/expense.md#환산과-자투리)의 기준을 벗어나면 서버는 지출을 저장하지 않는다. 오류 응답은 [지출 생성(`createExpense`)](../../src/main/resources/api-docs/domains/expense.yml)을 따른다.
 
 ### 검증
 

@@ -567,8 +567,8 @@ WHERE se.settlement_id = :settlement_id;
 
 | 요청 | 검증 | 같은 트랜잭션의 변경 |
 | --- | --- | --- |
-| [수령 확인](https://github.com/JECT-Study/Billit-5th-Docs/blob/main/api-spec/settlement.md#settle-13-수령-확인) | `IN_PROGRESS`, 로그인한 실제 수령인, 확인하지 않은 송금 | `received_at` 기록, 확인할 수 있는 나머지 관계가 모두 끝나면 `COMPLETED` 전환 |
-| [정산 취소](https://github.com/JECT-Study/Billit-5th-Docs/blob/main/api-spec/settlement.md#settle-14-발행-정산-취소) | 관리자, `IN_PROGRESS`, 수령 확인 0건 | `CANCELED` 전환과 `canceled_at` 기록, 정산을 가리키는 지출의 `settlement_id` 해제 |
+| [수령 확인(`confirmTransferReceipt`)](../../src/main/resources/api-docs/domains/settlement.yml) | `IN_PROGRESS`, 로그인한 실제 수령인, 확인하지 않은 송금 | `received_at` 기록, 확인할 수 있는 나머지 관계가 모두 끝나면 `COMPLETED` 전환 |
+| [정산 취소(`cancelSettlement`)](../../src/main/resources/api-docs/domains/settlement.yml) | 관리자, `IN_PROGRESS`, 수령 확인 0건 | `CANCELED` 전환과 `canceled_at` 기록, 정산을 가리키는 지출의 `settlement_id` 해제 |
 
 다음은 발행 정산 취소의 호출 순서다.
 
@@ -712,7 +712,7 @@ RETURNING id;
 ## 정산서 조회
 
 서버는 개인 정산서를 저장하지 않고, 조회할 때마다 포함 지출 스냅샷, 부담액 스냅샷과 송금 관계로 만든다([유저 설계서](user.md#처리-흐름)).
-이 절은 [SETTLE-08부터 SETTLE-12까지](https://github.com/JECT-Study/Billit-5th-Docs/blob/main/api-spec/settlement.md#정산서-조회-api)의 조회를 다룬다.
+이 절은 [정산서 조회 API](../../src/main/resources/api-docs/domains/settlement.yml)(`listTripSettlements`, `getSettlement`, `getSettlementStatement`, `listMySettlementStatements`, `getMySettlementStatement`)를 다룬다.
 조회 조건과 표시 기준은 [정산서 조회와 공유](https://github.com/JECT-Study/Billit-5th-Docs/blob/main/policy/settlement.md#정산서-조회와-공유)를 따른다.
 
 ### 저장 데이터
@@ -791,7 +791,7 @@ sequenceDiagram
 - `settlement.records_deleted_at`에 값이 있는 정산이면 서버는 내 송금 총액을 NULL로 반환한다([공동 기록과 미완료 정산](https://github.com/JECT-Study/Billit-5th-Docs/blob/main/policy/user.md#공동-기록과-미완료-정산)).
 - 송금인과 수령인의 `trip_member.status`가 모두 `WITHDRAWN`이면 서버는 그 송금 관계를 응답에서 뺀다.
 - 서버는 정산서 참여자, 그 참여자의 송금 상대와 포함 지출의 결제자를 정산서의 참여자 목록에 담는다.
-- 탈퇴한 참여자의 표시 이름은 여행 상세와 같은 기준으로 만든다([SettlementParticipant](https://github.com/JECT-Study/Billit-5th-Docs/blob/main/api-spec/settlement.md#settlementparticipant)).
+- 탈퇴한 참여자의 표시 이름은 여행 상세와 같은 기준으로 만든다([SettlementParticipant](../../src/main/resources/api-docs/domains/settlement.yml)).
 
 ### 쿼리
 
