@@ -81,7 +81,7 @@ API 문서 경로(`/swagger-ui.html`, `/api-docs/**`, `/scalar/**`)는 개발 �
 
 ## 외부 호출의 시간 제한과 장애 격리 기준
 
-제공처마다 정상 응답 시간이 다르므로 호출 종류별로 연결 대기와 응답 대기의 제한을 구분한다. 근거: [Issue #161 논의 결과](https://github.com/JECT-Study/Billit-5th-Docs/issues/161)
+제공처마다 정상 응답 시간이 다르므로 호출 종류별로 연결 대기와 응답 대기의 제한을 구분한다. 이유: [ADR external-call-timeouts-by-type](../adr/2026-12-05-external-call-timeouts-by-type.md)
 제공처별 지연·실패율과 같은 시점의 서버 요청 스레드 점유를 함께 본다.
 다른 API까지 느려지면 동시 호출 제한을, 특정 제공처의 실패가 계속되면 해당 제공처의 호출 일시 차단을 검토한다.
 영수증 인식 경로의 동시 요청 한도는 Nginx의 503 응답 비율과 Nginx·JVM 메모리 여유를 함께 보고 판단한다.
