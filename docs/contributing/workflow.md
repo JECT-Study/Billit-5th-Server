@@ -40,12 +40,12 @@ sequenceDiagram
     PR->>Bot: PR 열림
     Bot->>PR: 코멘트 게시 (Approve 없음)
     Author->>PR: 코멘트 반영과 답글
-    Human->>PR: 🔴🟡 리뷰 포인트 확인과 Approve
+    Human->>PR: 리뷰 포인트 확인과 Approve (🙏review-plz 라벨이 있을 때)
     Author->>PR: 모든 대화 해결 후 Squash merge
 ```
 
 - PR 본문은 "왜 필요한가"로 시작하는 결정 문서입니다. 작성 기준은 [이슈와 PR 작성 지침](issue-pr-writing.md#pr-본문)을 따릅니다.
-- 리뷰봇은 PR이 열릴 때 한 번 리뷰하고, push에는 다시 리뷰하지 않습니다. 다시 리뷰받으려면 PR 코멘트에 `/reviewbot review`만 써요. 스레드의 답글에 `/reviewbot <질문>`을 쓰면 그 지적만 다시 확인합니다. 전체 재리뷰는 비용이 크므로 필요할 때만 사용해요.
+- 리뷰봇은 PR이 열릴 때 한 번 리뷰합니다. 다시 리뷰받는 방법은 [사람과 봇의 분담](issue-pr-writing.md#사람과-봇의-분담)을 따라요.
 - 비즈니스 로직, 동시성, 스키마와 API 계약은 사람이 판단합니다. 리네임, 포맷팅과 테스트 추가는 리뷰봇의 코멘트로 확인해요. 리뷰봇은 Approve하지 않고, 병합은 사람이 합니다.
 - 🔴 리뷰 포인트가 있는 PR에는 `🙏review-plz` 라벨을 붙이고 Reviewers를 지정해요. 이 PR은 작성자 외 팀원 1명의 Approve가 필요합니다.
 - `🙏review-plz` 라벨이 없는 PR은 작성자가 직접 병합합니다. 병합한 내용의 책임은 Assignee가 져요.
