@@ -142,7 +142,7 @@ timeout은 기준 환율 수집의 외부 호출에 적용합니다. `connect-ti
 - `app.auth.token-encryption.key`(`AUTH_TOKEN_ENCRYPTION_KEY`)는 외부 제공자 토큰(애플 Refresh Token)을 저장할 때 쓰는 AES-256-GCM 키입니다. 32바이트 임의 값을 base64로 인코딩해 넣습니다. 예: `openssl rand -base64 32`. local은 개발용 기본값, test는 설정 파일의 테스트 전용 값, dev와 prod는 기본값 없이 필수이며 환경별로 다른 값을 씁니다. 값이 없거나 32바이트가 아니면 기동이 실패합니다.
 - 토큰 암호화 키를 바꾸면 이전 키로 저장한 애플 Refresh Token을 복호화할 수 없습니다. 키를 교체하는 절차는 아직 없으므로 한 번 넣은 값을 유지합니다. 복호화하지 못한 토큰은 `apple_refresh_token_undecryptable` ERROR 로그(저장값과 키 제외)를 남기고, 애플 연결 해제는 애플을 호출하지 않고 그 행을 지운 뒤 `apple_refresh_token_undecryptable_deleted` WARN 로그를 남깁니다. 경보는 앞의 ERROR 로그 하나로 보냅니다.
 - `app.auth.refresh-token.retry-grace-period`는 네 프로필 모두 `30s`입니다. 회전 후 이 시간 안에 직전 Refresh Token이 다시 오면 응답을 받지 못한 재시도로 보고 한 번만 새 토큰을 발급합니다. 그 밖의 이미 회전한 토큰은 재사용으로 보고 해당 세션을 종료합니다. 30초와 1회는 정책서에 반영됐지만 횟수와 시간은 팀 논의가 남아 있어(Docs `policy/authentication.md`의 `논의 필요`) 설정값으로 둡니다.
-- 새 로그인 세션 발급과 토큰 갱신은 `login_history`에 회원 ID, 접속 IP 주소와 시각을 남깁니다. IP 주소는 `server.forward-headers-strategy: native`로 해석한 접속 주소입니다. `app.auth.login-history.cleanup-cron`은 네 프로필 모두 `0 30 3 * * *`(한국 시각 매일 03:30, 운영 DB 백업 04:00 전)이며 3개월이 지난 기록을 지웁니다.
+- 새 로그인 세션 발급과 토큰 갱신은 `login_history`에 회원 ID, 접속 IP 주소와 시각을 남깁니다. IP 주소는 `server.forward-headers-strategy: native`로 해석한 접속 주소입니다. `app.auth.login-history.cleanup-cron`은 네 프로필 모두 `0 30 3 * * *`(한국 시각 매일 03:30)이며 3개월이 지난 기록을 지웁니다.
 - `app.auth.apple-revoke-retry.cron`은 네 프로필 모두 `0 45 3 * * *`(한국 시각 매일 03:45)입니다. 탈퇴한 회원의 애플 Refresh Token이 남아 있으면 애플 연결 해제를 다시 요청하고, 성공하면 토큰을 지웁니다. 한 회원이 실패해도 `apple_authorization_revoke_retry_failed` WARN 로그를 남기고 다음 회원을 처리합니다.
 
 ## 가입 중 회원 주기 삭제
@@ -176,7 +176,7 @@ pg_cron 설치와 작업 등록은 migration에 넣지 않고 Billit-5th-Infra�
 SELECT cron.schedule_in_database('delete-expired-pending-members', '35 3 * * *', $$SELECT delete_expired_pending_members(INTERVAL '24 hours')$$, '<앱 DB>', '<앱 역할>');
 ```
 
-- 실행 시각은 `cron.timezone`(기본 GMT)을 따릅니다. `Asia/Seoul`로 두면 위 식은 한국 시각 매일 03:35이며, 서버 예약 작업(03:00, 03:30, 03:40, 03:45, 03:50)과 시작 시각이 겹치지 않고 운영 DB 백업 04:00 전입니다.
+- 실행 시각은 `cron.timezone`(기본 GMT)을 따릅니다. `Asia/Seoul`로 두면 위 식은 한국 시각 매일 03:35이며, 서버 예약 작업(03:00, 03:30, 03:40, 03:45, 03:50)과 시작 시각이 겹치지 않습니다.
 - pg_cron은 기본 설정에서 `localhost`로 접속해 작업을 실행합니다. 공식 `postgres` 이미지의 `pg_hba.conf`는 `127.0.0.1`을 `trust`로 두어 앱 역할이 비밀번호 없이 접속합니다. `trust`가 아니면 [pg_cron 안내](https://github.com/citusdata/pg_cron#setting-up-pg_cron)대로 `.pgpass`나 `cron.use_background_workers`를 설정합니다.
 - 같은 이름과 같은 실행 역할로 다시 등록하면 기존 작업의 실행 주기, 명령과 대상 DB가 바뀌고 `active`는 바뀌지 않습니다. 실행 역할이 다르면 같은 이름의 작업이 하나 더 생깁니다.
 - 등록한 작업은 `cron.job`, 실행 결과는 `cron.job_run_details`에서 확인합니다. `cron.job_run_details`는 자동으로 지워지지 않습니다.
@@ -254,8 +254,8 @@ SELECT cron.alter_job(job_id := jobid, active := true) FROM cron.job WHERE jobna
 - 가입 정보 조회의 약관별 `contentUrl`은 `{기본 주소}/{약관 종류 소문자}/{버전}`입니다. 예: `https://example.com/terms/privacy/v1`
 - 값이 없거나 `http://`, `https://`로 시작하지 않으면 기동이 실패합니다.
 - 가입할 때 동의받는 약관은 이용약관(`TERMS`), 개인정보(`PRIVACY`), 마케팅 수신(`MARKETING`)이며, 종류별로 시행 시각이 지난 버전 중 가장 최근 버전을 사용합니다.
-- `app.member.consent.cleanup-cron`은 네 프로필 모두 `0 40 3 * * *`(한국 시각 매일 03:40, 운영 DB 백업 04:00 전)이며 탈퇴 시각이 한국 시간 기준 1년 이상 지난 회원의 `member_consent` 행을 모두 지웁니다.
-- `app.member.withdrawal-reason.cleanup-cron`은 네 프로필 모두 `0 10 3 * * *`(한국 시각 매일 03:10, 운영 DB 백업 04:00 전)이며 탈퇴 날짜가 한국 시간 기준 오늘의 90일 전 날짜보다 앞선 `withdrawal_reason` 행을 지웁니다. 사유 행에는 탈퇴 시각이 없어 날짜로 판단하므로, 탈퇴 날짜가 오늘의 90일 전 날짜와 같은 행은 다음 날 배치가 지웁니다.
+- `app.member.consent.cleanup-cron`은 네 프로필 모두 `0 40 3 * * *`(한국 시각 매일 03:40)이며 탈퇴 시각이 한국 시간 기준 1년 이상 지난 회원의 `member_consent` 행을 모두 지웁니다.
+- `app.member.withdrawal-reason.cleanup-cron`은 네 프로필 모두 `0 10 3 * * *`(한국 시각 매일 03:10)이며 탈퇴 날짜가 한국 시간 기준 오늘의 90일 전 날짜보다 앞선 `withdrawal_reason` 행을 지웁니다. 사유 행에는 탈퇴 시각이 없어 날짜로 판단하므로, 탈퇴 날짜가 오늘의 90일 전 날짜와 같은 행은 다음 날 배치가 지웁니다.
 
 ## 여행 초대 링크
 
@@ -364,9 +364,9 @@ SELECT cron.alter_job(job_id := jobid, active := true) FROM cron.job WHERE jobna
 
 `app.scheduling.enabled`가 `true`일 때만 [SchedulingConfig](../../src/main/kotlin/com/ject/global/config/SchedulingConfig.kt)가 예약 작업을 켭니다. local, dev, prod는 `true`, test는 `false`입니다. 작업별 실행 주기는 각 작업의 설정 키에서 정합니다.
 
-`app.settlement.withdrawn-records.cleanup-cron`은 네 프로필 모두 `0 50 3 * * *`(한국 시각 매일 03:50, 운영 DB 백업 04:00 전)입니다. 탈퇴 뒤 완료·취소된 정산의 탈퇴 회원 기록과, 정산중 정산에서 탈퇴 시각이 한국 시간 기준 90일 이상 지난 회원의 기록을 지웁니다. 정산마다 한 트랜잭션으로 처리하며, 한 정산이 실패해도 `withdrawn_settlement_records_delete_failed` WARN 로그를 남기고 다음 정산을 처리합니다.
+`app.settlement.withdrawn-records.cleanup-cron`은 네 프로필 모두 `0 50 3 * * *`(한국 시각 매일 03:50)입니다. 탈퇴 뒤 완료·취소된 정산의 탈퇴 회원 기록과, 정산중 정산에서 탈퇴 시각이 한국 시간 기준 90일 이상 지난 회원의 기록을 지웁니다. 정산마다 한 트랜잭션으로 처리하며, 한 정산이 실패해도 `withdrawn_settlement_records_delete_failed` WARN 로그를 남기고 다음 정산을 처리합니다.
 
-`app.notification.cleanup-cron`은 네 프로필 모두 `0 55 3 * * *`(한국 시각 매일 03:55, 운영 DB 백업 04:00 전)이며 받은 지 30일이 지난 `notification` 행을 지웁니다. 알림함 조회는 이 작업과 관계없이 30일이 지난 알림을 빼고 보여 줍니다.
+`app.notification.cleanup-cron`은 네 프로필 모두 `0 55 3 * * *`(한국 시각 매일 03:55)이며 받은 지 30일이 지난 `notification` 행을 지웁니다. 알림함 조회는 이 작업과 관계없이 30일이 지난 알림을 빼고 보여 줍니다.
 
 `app.notification.push-receipt-cron`은 네 프로필 모두 `0 */15 * * * *`(15분마다)이며 발송한 지 15분이 지난 푸시의 영수증을 Expo에 요청합니다. `DeviceNotRegistered` 영수증의 토큰을 지우고, 영수증을 받은 티켓과 24시간이 지난 티켓을 `push_ticket`에서 지웁니다.
 
