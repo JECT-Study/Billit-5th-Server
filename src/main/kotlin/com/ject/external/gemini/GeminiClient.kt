@@ -119,6 +119,14 @@ class GeminiClient(
                 throw GeminiException(GeminiFailureReason.INVALID_RESPONSE, cause = exception)
             }
 
+        // 형식이 잘못된 응답도 과금되므로 검증하기 전에 남깁니다.
+        response?.usageMetadata?.let {
+            log.info {
+                "event=gemini_tokens_used model=$model inputTokens=${it.promptTokenCount ?: 0} " +
+                    "outputTokens=${it.candidatesTokenCount ?: 0} thoughtTokens=${it.thoughtsTokenCount ?: 0}"
+            }
+        }
+
         val candidate = response?.candidates?.firstOrNull()?.takeIf { it.finishReason == FINISH_REASON_STOP }
         val text =
             candidate
@@ -147,6 +155,14 @@ class GeminiClient(
     private data class GenerateContentResponse(
         val candidates: List<Candidate>?,
         val promptFeedback: PromptFeedback?,
+        val usageMetadata: UsageMetadata?,
+    )
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private data class UsageMetadata(
+        val promptTokenCount: Int?,
+        val candidatesTokenCount: Int?,
+        val thoughtsTokenCount: Int?,
     )
 
     @JsonIgnoreProperties(ignoreUnknown = true)
