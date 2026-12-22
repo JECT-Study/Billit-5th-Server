@@ -22,6 +22,8 @@ ADR(Architecture Decision Record)에는 코드와 설계서로 알 수 없는 �
 
 정책은 정책서가 정하므로 ADR에 쓰지 않습니다. 코드에서 이유가 드러나는 구현 선택도 쓰지 않습니다.
 
+PR 본문에 선택하지 않은 대안을 적었다면 PR을 만들기 전에 위 기준에 해당하는지 판단합니다. 판단한 결과는 `한계와 트레이드오프`에 `ADR: <링크>`나 `ADR: 없음, <이유>`로 씁니다. 이유: [ADR adr-line-in-pr-body](../adr/2026-12-22-adr-line-in-pr-body.md)
+
 ## 규칙
 
 - 파일은 `docs/adr/<결정일>-<영어 slug>.md`입니다. 결정일은 `YYYY-MM-DD`이고 번호는 쓰지 않습니다. 예: `docs/adr/2026-12-18-adopt-adr.md`
