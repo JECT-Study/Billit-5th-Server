@@ -256,7 +256,7 @@ SELECT cron.alter_job(job_id := jobid, active := true) FROM cron.job WHERE jobna
 - 가입할 때 동의받는 약관은 이용약관(`TERMS`), 개인정보(`PRIVACY`), 마케팅 수신(`MARKETING`)이며, 종류별로 시행 시각이 지난 버전 중 가장 최근 버전을 사용합니다.
 - `app.member.consent.cleanup-cron`은 네 프로필 모두 `0 40 3 * * *`(한국 시각 매일 03:40)이며 탈퇴 시각이 한국 시간 기준 1년 이상 지난 회원의 `member_consent` 행을 모두 지웁니다.
 - `app.member.withdrawal-reason.cleanup-cron`은 네 프로필 모두 `0 10 3 * * *`(한국 시각 매일 03:10)이며 탈퇴 날짜가 한국 시간 기준 오늘의 90일 전 날짜보다 앞선 `withdrawal_reason` 행을 지웁니다. 사유 행에는 탈퇴 시각이 없어 날짜로 판단하므로, 탈퇴 날짜가 오늘의 90일 전 날짜와 같은 행은 다음 날 배치가 지웁니다.
-- `app.member.rewithdraw-member-ids`와 `app.member.rewithdraw-restored-at`은 네 프로필 모두 비어 있습니다. 운영 DB를 백업으로 되돌린 뒤에만 복구 도구가 출력한 두 줄을 그대로 넣고 서버를 켭니다. `REWITHDRAW_MEMBER_IDS`는 다시 탈퇴 처리할 회원 ID이고, `REWITHDRAW_RESTORED_AT`은 복원을 마친 시각(UTC)입니다. 서버는 이 회원들을 다시 탈퇴 처리하고, 처리에 실패하면 켜지지 않습니다. 이미 탈퇴한 회원, 없는 회원과 가입 중(`PENDING`) 회원은 건너뛰고 `event=restored_member_withdrawal_skipped` 경고 로그를 남깁니다. 복원한 DB는 회원 ID를 다시 발급하므로 복원을 마친 시각 뒤에 가입한 회원도 건너뜁니다. 회원 ID만 있고 시각이 없으면 서버가 켜지지 않습니다. 처리가 끝나면 두 값을 지웁니다.
+- `app.member.rewithdraw-member-ids`는 네 프로필 모두 비어 있습니다. 운영 DB를 백업으로 되돌린 뒤에만 복구 도구가 출력한 `REWITHDRAW_MEMBER_IDS` 한 줄을 고치지 않고 넣은 뒤 서버를 켭니다. 값은 `12,34@2026-12-22T05:28:16Z`처럼 다시 탈퇴 처리할 회원 ID와 복원을 마친 시각(UTC)을 `@`로 이은 형식입니다. 서버는 이 회원들을 다시 탈퇴 처리하고, 처리에 실패하거나 형식이 틀리거나 시각이 미래이면 켜지지 않습니다. 이미 탈퇴한 회원, 없는 회원, 가입 중(`PENDING`) 회원과 복원을 마친 시각 뒤에 가입한 회원은 건너뛰고 `event=restored_member_withdrawal_skipped` 경고 로그를 남깁니다. 복원한 DB는 회원 ID를 다시 발급하므로, 이 비교가 없으면 같은 ID를 받은 새 회원을 탈퇴 처리할 수 있습니다. 처리가 끝나면 값을 지웁니다.
 
 ## 여행 초대 링크
 

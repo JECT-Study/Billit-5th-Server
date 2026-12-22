@@ -115,7 +115,6 @@ app:
     withdrawal-reason:
       cleanup-cron: "0 10 3 * * *"
     rewithdraw-member-ids: ${REWITHDRAW_MEMBER_IDS:}
-    rewithdraw-restored-at: ${REWITHDRAW_RESTORED_AT:}
     policy:
       content-base-url: ${POLICY_CONTENT_BASE_URL:http://localhost:8080/terms}
   trip:

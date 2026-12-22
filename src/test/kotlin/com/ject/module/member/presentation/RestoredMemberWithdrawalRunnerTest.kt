@@ -2,22 +2,17 @@ package com.ject.module.member.presentation
 
 import com.ject.module.member.usecase.WithdrawMemberUseCase
 import com.ject.support.IntegrationTestSupport
-import io.kotest.assertions.throwables.shouldNotThrowAny
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import org.mockito.Mockito.doThrow
-import org.springframework.beans.factory.BeanCreationException
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.DefaultApplicationArguments
-import org.springframework.boot.convert.ApplicationConversionService
-import org.springframework.boot.test.util.TestPropertyValues
-import org.springframework.context.annotation.AnnotationConfigApplicationContext
 import org.springframework.dao.QueryTimeoutException
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean
 import java.sql.Timestamp
+import java.time.Clock
 import java.time.Instant
 import java.util.UUID
-import java.util.function.Supplier
 
 class RestoredMemberWithdrawalRunnerTest : IntegrationTestSupport() {
     @MockitoSpyBean
@@ -83,10 +78,20 @@ class RestoredMemberWithdrawalRunnerTest : IntegrationTestSupport() {
             memberIds.map(::findStatus) shouldBe listOf("WITHDRAWN", "ACTIVE")
         }
 
-        test("회원 ID만 있고 복원 시각이 없으면 서버가 켜지지 않는다") {
-            shouldThrow<BeanCreationException> { startContext(restoredAt = "") }
-                .mostSpecificCause.message shouldBe "app.member.rewithdraw-restored-at is required with rewithdraw-member-ids"
-            shouldNotThrowAny { startContext(restoredAt = "2026-12-22T05:28:16Z") }
+        listOf(
+            "복원 시각이 없으면" to { id: Long -> "$id" },
+            "복원 시각이 비어 있으면" to { id: Long -> "$id@" },
+            "복원 시각이 미래이면" to { id: Long -> "$id@${Instant.now().plusSeconds(3600)}" },
+            "회원 ID가 숫자가 아니면" to { id: Long -> "$id,없음@$RESTORED_AT" },
+        ).forEach { (condition, target) ->
+            test("$condition 아무 회원도 탈퇴 처리하지 않고 예외를 던져 서버가 켜지지 않게 한다") {
+                // given
+                val memberId = createMember()
+
+                // when & then
+                shouldThrow<Exception> { run(target(memberId)) }
+                findStatus(memberId) shouldBe "ACTIVE"
+            }
         }
 
         test("지정한 회원이 없으면 어떤 회원도 바꾸지 않는다") {
@@ -101,19 +106,10 @@ class RestoredMemberWithdrawalRunnerTest : IntegrationTestSupport() {
         }
     }
 
-    private fun run(vararg ids: Long) =
-        RestoredMemberWithdrawalRunner(withdrawMemberUseCase, ids.toList(), RESTORED_AT).run(DefaultApplicationArguments())
+    private fun run(vararg ids: Long) = run("${ids.joinToString(",")}@$RESTORED_AT")
 
-    private fun startContext(restoredAt: String) =
-        AnnotationConfigApplicationContext().use { context ->
-            context.beanFactory.conversionService = ApplicationConversionService.getSharedInstance()
-            TestPropertyValues
-                .of("app.member.rewithdraw-member-ids=12,34", "app.member.rewithdraw-restored-at=$restoredAt")
-                .applyTo(context)
-            context.registerBean(WithdrawMemberUseCase::class.java, Supplier { withdrawMemberUseCase })
-            context.register(RestoredMemberWithdrawalRunner::class.java)
-            context.refresh()
-        }
+    private fun run(target: String) =
+        RestoredMemberWithdrawalRunner(withdrawMemberUseCase, Clock.systemUTC(), target).run(DefaultApplicationArguments())
 
     private fun findStatus(memberId: Long): String? =
         jdbc.queryForObject("SELECT status::text FROM member WHERE id = ?", String::class.java, memberId)

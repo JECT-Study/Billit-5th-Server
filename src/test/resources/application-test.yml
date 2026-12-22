@@ -115,7 +115,6 @@ app:
     withdrawal-reason:
       cleanup-cron: "0 10 3 * * *"
     rewithdraw-member-ids: ""
-    rewithdraw-restored-at: ""
     policy:
       content-base-url: https://terms.billit.test/terms
   trip:
