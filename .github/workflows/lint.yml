@@ -6,7 +6,7 @@ on:
       - 'docs/**'
       - '**/*.md'
   push:
-    branches: [main, develop]
+    branches: [main]
     paths-ignore:
       - 'docs/**'
       - '**/*.md'
