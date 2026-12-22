@@ -47,5 +47,5 @@ sequenceDiagram
 - PR 본문은 "왜 필요한가"로 시작하는 결정 문서입니다. 작성 기준은 [이슈와 PR 작성 지침](issue-pr-writing.md#pr-본문)을 따릅니다.
 - 리뷰봇은 PR이 열릴 때 한 번 리뷰합니다. 다시 리뷰받는 방법은 [사람과 봇의 분담](issue-pr-writing.md#사람과-봇의-분담)을 따릅니다.
 - 비즈니스 로직, 동시성, 스키마와 API 계약은 사람이 판단합니다. 리네임, 포맷팅과 테스트 추가는 리뷰봇의 코멘트로 확인합니다. 리뷰봇은 Approve하지 않고, 병합은 사람이 합니다.
-- 🔴 리뷰 포인트가 있는 PR에는 `🙏review-plz` 라벨을 붙이고 Reviewers를 지정합니다. 이 PR은 작성자 외 팀원 1명의 Approve가 필요합니다.
+- 🔴 리뷰 포인트가 있는 PR에는 `🙏review-plz` 라벨을 붙이고 Reviewers를 지정합니다. 이 PR은 작성자 외 팀원 1명의 Approve가 필요합니다. 급한 PR의 예외는 [라벨과 검증](git-workflow.md#라벨과-검증)을 따릅니다.
 - `🙏review-plz` 라벨이 없는 PR은 작성자가 직접 병합합니다. 병합한 내용의 책임은 Assignee가 집니다.

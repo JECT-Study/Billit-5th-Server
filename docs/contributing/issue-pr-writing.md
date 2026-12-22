@@ -50,7 +50,7 @@ PR 본문은 이 PR을 왜 만들었는지에서 시작하는 의사결정 문�
 
 - 코드 링크는 커밋 SHA로 고정한 주소를 씁니다. 형식은 `https://github.com/JECT-Study/Billit-5th-Server/blob/<커밋 SHA>/<경로>?plain=1#L<시작 줄>-L<끝 줄>`이며 reviewbot의 코멘트와 같습니다. 브랜치 이름으로 만든 링크는 코드가 바뀌면 위치가 어긋나므로 쓰지 않습니다.
 - 🟢은 링크 없이 한 줄로 묶어 씁니다. 🔴과 🟡이 모두 없으면 `없음`과 이유를 씁니다.
-- 🔴이 있는 PR에는 [Git 작업 규칙](git-workflow.md)의 기준에 따라 `🙏review-plz` 라벨을 붙이고 Reviewers를 지정합니다. 🟡만 있는 PR은 라벨 여부를 같은 기준으로 판단합니다.
+- 🔴이 있는 PR에는 `🙏review-plz` 라벨을 붙이고 Reviewers를 지정합니다. 🟡만 있는 PR의 라벨 여부와 급한 PR의 예외는 [라벨과 검증](git-workflow.md#라벨과-검증)을 따릅니다.
 
 ### 사람과 봇의 분담
 
