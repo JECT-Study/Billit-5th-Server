@@ -6,7 +6,7 @@ on:
       - 'docs/**'
       - '**/*.md'
   push:
-    branches: [main]
+    branches: [main, develop]
     paths-ignore:
       - 'docs/**'
       - '**/*.md'
@@ -24,5 +24,6 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - uses: gradle/actions/setup-gradle@v6
       - name: Run tests
         run: ./gradlew test
