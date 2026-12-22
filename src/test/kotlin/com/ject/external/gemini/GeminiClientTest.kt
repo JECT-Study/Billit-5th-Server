@@ -1,10 +1,14 @@
 package com.ject.external.gemini
 
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
 import com.ject.support.GeminiServerFixture
 import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
+import org.slf4j.LoggerFactory
 import tools.jackson.databind.json.JsonMapper
 import java.net.ServerSocket
 import java.time.Duration
@@ -61,6 +65,30 @@ class GeminiClientTest :
                 request["generationConfig"] shouldBe
                     mapOf("responseFormat" to mapOf("text" to mapOf("mimeType" to "APPLICATION_JSON", "schema" to schema)))
             }
+        }
+
+        test("응답이 쓴 토큰 수를 모델별로 로그에 남기고, 형식이 잘못돼 다음 모델로 넘어간 응답도 남긴다") {
+            // given
+            val valid = server.generatedResponse(listOf(mapOf("text" to """{"total":12.5}""")))
+            server.respondFor("first-model", 200, server.generatedResponse(listOf(mapOf("text" to "not-json"))))
+            server.respondFor("second-model", 200, valid)
+            val logger = LoggerFactory.getLogger(GeminiClient::class.java) as Logger
+            val appender = ListAppender<ILoggingEvent>().apply { start() }
+            logger.addAppender(appender)
+
+            // when
+            try {
+                client(models = listOf("first-model", "second-model")).generateJson("prompt", image, "image/png", schema)
+            } finally {
+                logger.detachAppender(appender)
+            }
+
+            // then
+            appender.list.map { it.formattedMessage }.filter { it.startsWith("event=gemini_tokens_used") } shouldBe
+                listOf(
+                    "event=gemini_tokens_used model=first-model inputTokens=7 outputTokens=2 thoughtTokens=1",
+                    "event=gemini_tokens_used model=second-model inputTokens=7 outputTokens=2 thoughtTokens=1",
+                )
         }
 
         test("오류 응답, 차단, 끝까지 마치지 못한 생성, 텍스트 없는 응답과 타임아웃은 사유를 담은 GeminiException으로 실패한다") {

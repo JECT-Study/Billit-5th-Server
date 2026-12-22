@@ -82,7 +82,8 @@ class GeminiServerFixture : AutoCloseable {
         JsonMapper.builder().build().writeValueAsString(
             mapOf(
                 "candidates" to listOf(mapOf("content" to mapOf("role" to "model", "parts" to parts), "finishReason" to finishReason)),
-                "usageMetadata" to mapOf("totalTokenCount" to 10),
+                "usageMetadata" to
+                    mapOf("promptTokenCount" to 7, "candidatesTokenCount" to 2, "thoughtsTokenCount" to 1, "totalTokenCount" to 10),
             ),
         )
 
