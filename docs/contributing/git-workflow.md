@@ -85,8 +85,8 @@ feat: 정산 미리보기 화면 추가
 - 조직에서 미리 구성한 기존 라벨을 사용합니다. 이슈와 PR에는 작업에 해당하는 라벨을 선택합니다.
 - 담당자는 Assignee로 지정하고 작업 유형은 라벨로 구분합니다.
 - PR의 `리뷰 포인트`에 [🔴](issue-pr-writing.md#리뷰-포인트-표기)이 하나라도 있으면 `🙏review-plz` 라벨을 붙이고 Reviewers를 지정합니다. 🔴이 없어도 다른 팀원의 판단이 필요하면 붙입니다. 이유: [ADR review-label-for-red-points](../adr/2026-12-22-review-label-for-red-points.md)
-- 리뷰를 기다릴 수 없는 급한 PR에는 `🚨urgent` 라벨을 붙이고, `왜 필요한가`에 급한 이유를 씁니다. 이 PR은 🔴이 있어도 Approve 없이 병합할 수 있습니다.
-- 🔴이 있는데 `🙏review-plz`와 `🚨urgent` 라벨이 모두 없으면 [Review Label](../../.github/workflows/review-label.yml) 검사가 실패합니다.
+- 리뷰를 기다릴 수 없는 급한 PR에는 `⏩skip-review` 라벨을 붙이고, `왜 필요한가`에 급한 이유를 씁니다. 이 PR은 🔴이 있어도 Approve 없이 병합할 수 있습니다.
+- 🔴이 있는데 `🙏review-plz`와 `⏩skip-review` 라벨이 모두 없으면 [Review Label](../../.github/workflows/review-label.yml) 검사가 실패합니다.
 - PR에서 프로젝트가 요구하는 검사, 테스트와 빌드 결과를 확인합니다. 백엔드의 실행 명령은 [실행과 검증](../../AGENTS.md#실행과-검증)과 [Lint](../../.github/workflows/lint.yml), [Test](../../.github/workflows/test.yml)를 따릅니다.
 
 ## GitHub 저장소 설정

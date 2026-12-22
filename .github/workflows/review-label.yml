@@ -33,10 +33,10 @@ jobs:
             echo "리뷰 포인트에 🔴이 없어 통과합니다."
           elif jq -e 'index("🙏review-plz")' <<< "$PR_LABELS" > /dev/null; then
             echo "🙏review-plz 라벨이 있어 통과합니다. 병합하려면 작성자 외 팀원 1명의 Approve가 필요합니다."
-          elif jq -e 'index("🚨urgent")' <<< "$PR_LABELS" > /dev/null; then
-            echo "::warning::🚨urgent 라벨이 있어 리뷰 없이 통과합니다."
+          elif jq -e 'index("⏩skip-review")' <<< "$PR_LABELS" > /dev/null; then
+            echo "::warning::⏩skip-review 라벨이 있어 리뷰 없이 통과합니다."
           else
-            echo "::error::리뷰 포인트에 🔴이 있습니다. 🙏review-plz 라벨과 Reviewers를 지정하세요. 급한 PR이면 🚨urgent 라벨을 붙이세요."
+            echo "::error::리뷰 포인트에 🔴이 있습니다. 🙏review-plz 라벨과 Reviewers를 지정하세요. 급한 PR이면 ⏩skip-review 라벨을 붙이세요."
             printf '%s\n' "$red_points"
             exit 1
           fi
