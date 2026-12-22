@@ -167,6 +167,66 @@ class MySettlementUseCaseTest : IntegrationTestSupport() {
             }
         }
 
+        test("나갔거나 삭제된 여행의 이름은 볼 수 없게 된 순서대로 '나간 여행방 N'이고 필터와 관계없이 같은 번호다") {
+            // given
+            val active = createTrip()
+            val left = createTrip()
+            val deleted = createTrip()
+            val memberId = active.recorderMemberId
+            val leftTripMemberId = addTripMember(left.tripId, memberId, "도윤", "MEMBER")
+            val deletedTripMemberId = addTripMember(deleted.tripId, memberId, "도윤", "MEMBER")
+            val activeSettlement = insertSettlement(active, "IN_PROGRESS", "SINGLE_CURRENCY", PUBLISHED_AT)
+            includeExpense(
+                active,
+                activeSettlement,
+                "KRW",
+                10000,
+                10000,
+                payer = active.adminId,
+                shares = listOf(Share(active.recorderId, 10000)),
+            )
+            val leftSettlement = insertSettlement(left, "COMPLETED", "SINGLE_CURRENCY", PUBLISHED_AT.plusSeconds(60))
+            includeExpense(left, leftSettlement, "KRW", 20000, 20000, payer = left.adminId, shares = listOf(Share(leftTripMemberId, 20000)))
+            val deletedSettlement = insertSettlement(deleted, "CANCELED", "SINGLE_CURRENCY", PUBLISHED_AT.plusSeconds(120))
+            includeExpense(
+                deleted,
+                deletedSettlement,
+                "KRW",
+                30000,
+                30000,
+                payer = deleted.adminId,
+                shares = listOf(Share(deletedTripMemberId, 30000)),
+            )
+            // 여행 삭제가 나가기보다 먼저입니다.
+            jdbc.update("UPDATE trip SET deleted_at = ? WHERE id = ?", Timestamp.from(PUBLISHED_AT.plusSeconds(3600)), deleted.tripId)
+            jdbc.update(
+                "UPDATE trip_member SET status = 'LEFT', left_at = ? WHERE id = ?",
+                Timestamp.from(PUBLISHED_AT.plusSeconds(7200)),
+                leftTripMemberId,
+            )
+
+            // when
+            val all = listMySettlementsUseCase.list(memberId, null, 0, 20)
+            val leftOnly = listMySettlementsUseCase.list(memberId, null, 0, 20, left.tripId)
+            val completedOnly = listMySettlementsUseCase.list(memberId, SettlementStatus.COMPLETED, 0, 20)
+            val leftStatement = getMySettlementStatementUseCase.get(memberId, leftSettlement)
+            val activeStatement = getMySettlementStatementUseCase.get(memberId, activeSettlement)
+
+            // then
+            assertSoftly {
+                all.items.map { it.summary.settlementId to it.tripName } shouldContainExactly
+                    listOf(
+                        deletedSettlement to "나간 여행방 1",
+                        leftSettlement to "나간 여행방 2",
+                        activeSettlement to "도쿄 여행",
+                    )
+                leftOnly.items.single().tripName shouldBe "나간 여행방 2"
+                completedOnly.items.single().tripName shouldBe "나간 여행방 2"
+                leftStatement.tripName shouldBe "나간 여행방 2"
+                activeStatement.tripName shouldBe "도쿄 여행"
+            }
+        }
+
         test("취소된 정산만 남은 여행을 삭제해도 기록이 남고 내 정산 목록과 상세에서 조회된다") {
             // given
             val trip = createTrip()
@@ -193,7 +253,9 @@ class MySettlementUseCaseTest : IntegrationTestSupport() {
             // then
             assertSoftly {
                 list.items.map { it.summary.settlementId } shouldContainExactly listOf(settlementId)
-                after shouldBe before
+                list.items.single().tripName shouldBe "나간 여행방 1"
+                before.tripName shouldBe "도쿄 여행"
+                after shouldBe before.copy(tripName = "나간 여행방 1")
                 after.transfers.size shouldBe 1
                 after.expenses.size shouldBe 1
             }
