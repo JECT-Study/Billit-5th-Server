@@ -86,13 +86,13 @@ feat: 정산 미리보기 화면 추가
 - 담당자는 Assignee로 지정하고 작업 유형은 라벨로 구분합니다.
 - PR의 `리뷰 포인트`에 [🔴](issue-pr-writing.md#리뷰-포인트-표기)이 하나라도 있으면 `🙏review-plz` 라벨을 붙이고 Reviewers를 지정합니다. 🔴이 없어도 다른 팀원의 판단이 필요하면 붙입니다. 이유: [ADR review-label-for-red-points](../adr/2026-12-22-review-label-for-red-points.md)
 - 리뷰를 기다릴 수 없는 급한 PR에는 `⏩skip-review` 라벨을 붙이고, `왜 필요한가`에 급한 이유를 씁니다. 이 PR은 🔴이 있어도 Approve 없이 병합할 수 있습니다.
-- 🔴이 있는데 `🙏review-plz`와 `⏩skip-review` 라벨이 모두 없으면 [Review Label](../../.github/workflows/review-label.yml) 검사가 실패합니다.
+- 🔴이 있는데 `🙏review-plz`와 `⏩skip-review` 라벨이 모두 없으면 [Review Label](../../.github/workflows/review-label.yml) 검사가 실패합니다. 검사는 `🔴 [파일명:줄](링크)` 형식으로 시작하는 줄만 찾습니다.
 - PR에서 프로젝트가 요구하는 검사, 테스트와 빌드 결과를 확인합니다. 백엔드의 실행 명령은 [실행과 검증](../../AGENTS.md#실행과-검증)과 [Lint](../../.github/workflows/lint.yml), [Test](../../.github/workflows/test.yml)를 따릅니다.
 
 ## GitHub 저장소 설정
 
 - 기본 브랜치를 `develop`으로 지정합니다. `Closes #번호`를 통한 이슈 자동 종료는 기본 브랜치 대상 PR에서 동작하므로 이슈 자동 종료 설정도 활성화합니다.
-- `main`, `develop`에 브랜치 보호를 적용합니다. PR과 필수 CI 통과를 요구하고 직접 push와 보호 규칙 우회를 허용하지 않습니다. 필수 Approve 수는 0명으로 두고, 리뷰는 `🙏review-plz` 라벨로 구분합니다. `develop`에는 `review-label`을 필수 검사로 지정합니다.
+- `main`, `develop`에 브랜치 보호를 적용합니다. PR과 필수 CI 통과를 요구하고 직접 push와 보호 규칙 우회를 허용하지 않습니다. 필수 Approve 수는 0명으로 두고, 리뷰는 `🙏review-plz` 라벨로 구분합니다. 두 브랜치 모두 `review-label`을 필수 검사로 지정합니다.
 - Squash merge와 Merge commit을 허용하고 Rebase merge는 비활성화합니다. Merge commit은 릴리스 PR에서만 사용합니다.
 - `main`에는 릴리스 Merge commit을 허용하도록 선형 이력 필수 설정을 적용하지 않습니다.
 - `Automatically delete head branches`를 활성화하고 `main`, `develop`은 보호 규칙으로 삭제를 방지합니다.
