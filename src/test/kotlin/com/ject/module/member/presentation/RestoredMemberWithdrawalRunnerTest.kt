@@ -2,14 +2,22 @@ package com.ject.module.member.presentation
 
 import com.ject.module.member.usecase.WithdrawMemberUseCase
 import com.ject.support.IntegrationTestSupport
+import io.kotest.assertions.throwables.shouldNotThrowAny
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import org.mockito.Mockito.doThrow
+import org.springframework.beans.factory.BeanCreationException
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.DefaultApplicationArguments
+import org.springframework.boot.convert.ApplicationConversionService
+import org.springframework.boot.test.util.TestPropertyValues
+import org.springframework.context.annotation.AnnotationConfigApplicationContext
 import org.springframework.dao.QueryTimeoutException
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean
+import java.sql.Timestamp
+import java.time.Instant
 import java.util.UUID
+import java.util.function.Supplier
 
 class RestoredMemberWithdrawalRunnerTest : IntegrationTestSupport() {
     @MockitoSpyBean
@@ -55,11 +63,30 @@ class RestoredMemberWithdrawalRunnerTest : IntegrationTestSupport() {
         test("탈퇴 처리에 실패하면 예외를 그대로 던져 서버가 켜지지 않게 한다") {
             // given
             val memberId = createMember()
-            doThrow(QueryTimeoutException("timeout")).`when`(withdrawMemberUseCase).withdraw(memberId, emptySet(), null)
+            doThrow(QueryTimeoutException("timeout")).`when`(withdrawMemberUseCase).withdraw(memberId, emptySet(), null, RESTORED_AT)
 
             // when & then
             shouldThrow<QueryTimeoutException> { run(memberId) }
             findStatus(memberId) shouldBe "ACTIVE"
+        }
+
+        test("복원을 마친 뒤 가입한 회원은 지정한 ID와 같아도 탈퇴 처리하지 않는다") {
+            // given
+            val restoredMemberId = createMember(joinedAt = RESTORED_AT.minusMillis(1))
+            createMember(joinedAt = RESTORED_AT)
+
+            // when
+            run(*memberIds.toLongArray())
+
+            // then
+            memberIds.first() shouldBe restoredMemberId
+            memberIds.map(::findStatus) shouldBe listOf("WITHDRAWN", "ACTIVE")
+        }
+
+        test("회원 ID만 있고 복원 시각이 없으면 서버가 켜지지 않는다") {
+            shouldThrow<BeanCreationException> { startContext(restoredAt = "") }
+                .mostSpecificCause.message shouldBe "app.member.rewithdraw-restored-at is required with rewithdraw-member-ids"
+            shouldNotThrowAny { startContext(restoredAt = "2026-12-22T05:28:16Z") }
         }
 
         test("지정한 회원이 없으면 어떤 회원도 바꾸지 않는다") {
@@ -75,23 +102,42 @@ class RestoredMemberWithdrawalRunnerTest : IntegrationTestSupport() {
     }
 
     private fun run(vararg ids: Long) =
-        RestoredMemberWithdrawalRunner(withdrawMemberUseCase, ids.toList()).run(DefaultApplicationArguments())
+        RestoredMemberWithdrawalRunner(withdrawMemberUseCase, ids.toList(), RESTORED_AT).run(DefaultApplicationArguments())
+
+    private fun startContext(restoredAt: String) =
+        AnnotationConfigApplicationContext().use { context ->
+            context.beanFactory.conversionService = ApplicationConversionService.getSharedInstance()
+            TestPropertyValues
+                .of("app.member.rewithdraw-member-ids=12,34", "app.member.rewithdraw-restored-at=$restoredAt")
+                .applyTo(context)
+            context.registerBean(WithdrawMemberUseCase::class.java, Supplier { withdrawMemberUseCase })
+            context.register(RestoredMemberWithdrawalRunner::class.java)
+            context.refresh()
+        }
 
     private fun findStatus(memberId: Long): String? =
         jdbc.queryForObject("SELECT status::text FROM member WHERE id = ?", String::class.java, memberId)
 
-    private fun createMember(status: String = "ACTIVE"): Long {
+    private fun createMember(
+        status: String = "ACTIVE",
+        joinedAt: Instant = RESTORED_AT.minusSeconds(60),
+    ): Long {
         val id =
             checkNotNull(
                 jdbc.queryForObject(
                     "INSERT INTO member (social_provider, social_provider_user_id, nickname, status, created_at, updated_at) " +
-                        "VALUES ('GOOGLE', ?, '여행하는고래', ?::member_status, now(), now()) RETURNING id",
+                        "VALUES ('GOOGLE', ?, '여행하는고래', ?::member_status, ?, now()) RETURNING id",
                     Long::class.java,
                     UUID.randomUUID().toString(),
                     status,
+                    Timestamp.from(joinedAt),
                 ),
             )
         memberIds.add(id)
         return id
+    }
+
+    companion object {
+        private val RESTORED_AT = Instant.parse("2026-12-01T00:00:00Z")
     }
 }

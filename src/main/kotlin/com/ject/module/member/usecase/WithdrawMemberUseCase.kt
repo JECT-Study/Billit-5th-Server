@@ -23,6 +23,7 @@ import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
+import java.time.Instant
 import java.time.ZoneId
 import java.util.UUID
 
@@ -55,7 +56,7 @@ class WithdrawMemberUseCase(
     private val clock: Clock,
 ) {
     /**
-     * 1. 회원 행을 잠그고 가입을 마친 회원만 탈퇴로 바꿉니다. 회원이 없거나 이미 탈퇴했으면 401입니다.
+     * 1. 회원 행을 잠그고 가입을 마친 회원만 탈퇴로 바꿉니다. 회원이 없거나 이미 탈퇴했으면 401입니다. [joinedBefore]를 지정하면 그 시각이나 그 뒤에 가입을 시작한 회원도 바꾸지 않고 401입니다.
      * 2. 모든 기기의 푸시 토큰, 알림 설정, 알림함 알림과 로그인 세션을 지워 이후 요청을 401로 거절하고 푸시도 보내지 않습니다.
      * 3. 회원과 회원이 관리자인 여행의 비로그인 참여자가 관련된 발행 정산을 잠그고, 그중 완료(`COMPLETED`)·취소(`CANCELED`) 정산에서 그 참여자들의 송금 관계, 부담액과 결제한 포함 지출을 지웁니다.
      *    비로그인 참여자는 5번에서 탈퇴로 바뀌므로 탈퇴 회원과 같은 기준으로 지웁니다. 정산중(`IN_PROGRESS`) 정산의 기록은 탈퇴 시각 기준 보관 기간이 지나면 배치가 지웁니다.
@@ -75,8 +76,9 @@ class WithdrawMemberUseCase(
         memberId: Long,
         reasons: Set<WithdrawalReasonType>,
         otherReasonText: String?,
+        joinedBefore: Instant? = null,
     ) {
-        val withdrawal = checkNotNull(transactionTemplate.execute { withdrawAccount(memberId, reasons, otherReasonText) })
+        val withdrawal = checkNotNull(transactionTemplate.execute { withdrawAccount(memberId, reasons, otherReasonText, joinedBefore) })
         log.info { "event=member_withdrawn memberId=$memberId" }
 
         revokeAppleAuthorization(memberId)
@@ -88,9 +90,11 @@ class WithdrawMemberUseCase(
         memberId: Long,
         reasons: Set<WithdrawalReasonType>,
         otherReasonText: String?,
+        joinedBefore: Instant?,
     ): MemberWithdrawalResult {
         val now = clock.instant()
-        val withdrawal = memberRepository.withdrawIfActive(memberId, now) ?: throw BusinessException(CommonErrorCode.UNAUTHORIZED)
+        val withdrawal =
+            memberRepository.withdrawIfActive(memberId, now, joinedBefore) ?: throw BusinessException(CommonErrorCode.UNAUTHORIZED)
 
         // 로그아웃과 푸시 토큰 등록처럼 세션 행을 먼저 잠근 뒤 푸시 토큰을 지워 교착 상태를 막습니다.
         authSessionRepository.lockByMemberId(memberId)
