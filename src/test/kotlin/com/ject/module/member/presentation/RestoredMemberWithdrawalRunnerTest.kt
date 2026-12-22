@@ -40,6 +40,18 @@ class RestoredMemberWithdrawalRunnerTest : IntegrationTestSupport() {
             memberIds.map(::findStatus) shouldBe listOf("WITHDRAWN", "WITHDRAWN", "ACTIVE")
         }
 
+        test("없는 회원과 가입 중 회원을 지정하면 건너뛰고 나머지 회원을 탈퇴 처리한다") {
+            // given
+            val pendingMemberId = createMember("PENDING")
+            val restoredMemberId = createMember()
+
+            // when
+            run(Long.MAX_VALUE, pendingMemberId, restoredMemberId)
+
+            // then
+            memberIds.map(::findStatus) shouldBe listOf("PENDING", "WITHDRAWN")
+        }
+
         test("탈퇴 처리에 실패하면 예외를 그대로 던져 서버가 켜지지 않게 한다") {
             // given
             val memberId = createMember()
@@ -68,14 +80,15 @@ class RestoredMemberWithdrawalRunnerTest : IntegrationTestSupport() {
     private fun findStatus(memberId: Long): String? =
         jdbc.queryForObject("SELECT status::text FROM member WHERE id = ?", String::class.java, memberId)
 
-    private fun createMember(): Long {
+    private fun createMember(status: String = "ACTIVE"): Long {
         val id =
             checkNotNull(
                 jdbc.queryForObject(
                     "INSERT INTO member (social_provider, social_provider_user_id, nickname, status, created_at, updated_at) " +
-                        "VALUES ('GOOGLE', ?, '여행하는고래', 'ACTIVE', now(), now()) RETURNING id",
+                        "VALUES ('GOOGLE', ?, '여행하는고래', ?::member_status, now(), now()) RETURNING id",
                     Long::class.java,
                     UUID.randomUUID().toString(),
+                    status,
                 ),
             )
         memberIds.add(id)
