@@ -72,4 +72,21 @@ class LeftTripNamePolicyTest :
 
             names shouldBe mapOf(1L to "삭제된 여행방 1")
         }
+
+        test("첫 발행 시각을 조회할 여행은 회원이 나갔거나 삭제된 여행뿐이다") {
+            // given
+            val trips =
+                listOf(
+                    trip(1),
+                    trip(2, leftAt = at(1)),
+                    trip(3, tripDeletedAt = at(1)),
+                    trip(4, leftAt = at(1), tripDeletedAt = at(2)),
+                )
+
+            // when
+            val tripMemberIds = LeftTripNamePolicy.closedTripMemberIds(trips)
+
+            // then
+            tripMemberIds shouldBe listOf(20L, 30L, 40L)
+        }
     })

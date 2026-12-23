@@ -14,6 +14,7 @@ object LeftTripNamePolicy {
 
     /**
      * [trips]는 회원이 참여한 여행 전체이고, [firstIssuedAt]은 여행 ID별로 회원이 포함된 첫 발행 정산의 발행 시각입니다. 일부 여행만 넘기면 번호가 달라집니다.
+     * [firstIssuedAt]에는 [closedTripMemberIds]의 여행만 있으면 되며, 다른 여행의 발행 시각은 쓰지 않습니다.
      *
      * 반환값의 키는 여행 ID이고 값은 표시 이름입니다.
      * - 참여 중인 여행과 회원이 포함된 발행 정산이 없는 여행은 원래 여행 이름입니다.
@@ -37,6 +38,10 @@ object LeftTripNamePolicy {
                 }.toMap()
         return trips.associate { it.tripId to (numbered[it.tripId] ?: it.tripName) }
     }
+
+    /** [trips] 중 회원이 나갔거나 삭제돼 이름에 번호를 붙일 수 있는 여행의 참여자 ID입니다. 첫 발행 시각은 이 여행만 조회하면 됩니다. */
+    fun closedTripMemberIds(trips: Collection<MemberTripResult>): List<Long> =
+        trips.filter { closedEvent(it) != null }.map { it.tripMemberId }
 
     /** 먼저 일어난 일을 기준으로 이름의 앞부분과 그 시각을 정합니다. 나간 시각과 삭제 시각이 같으면 나간 것으로 봅니다. */
     private fun closedEvent(trip: MemberTripResult): ClosedEvent? {

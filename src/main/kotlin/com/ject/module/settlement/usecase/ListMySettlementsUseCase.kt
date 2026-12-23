@@ -40,7 +40,7 @@ class ListMySettlementsUseCase(
             LeftTripNamePolicy.names(
                 memberTrips,
                 settlementStatementRepository
-                    .findFirstIssuedSettlements(memberTrips.map { it.tripMemberId })
+                    .findFirstIssuedSettlements(LeftTripNamePolicy.closedTripMemberIds(memberTrips))
                     .associate { it.tripId to it.issuedAt },
             )
         val trips =
