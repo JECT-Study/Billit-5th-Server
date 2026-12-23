@@ -16,8 +16,4 @@ data class MemberTripResult(
     val endDate: LocalDate,
     val leftAt: Instant?,
     val tripDeletedAt: Instant?,
-) {
-    /** 회원이 이 여행을 볼 수 없게 된 시각입니다. 나간 뒤 여행이 삭제됐으면 더 이른 나간 시각입니다. 둘 다 없으면 `null`입니다. */
-    val closedAt: Instant?
-        get() = listOfNotNull(leftAt, tripDeletedAt).minOrNull()
-}
+)

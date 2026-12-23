@@ -167,63 +167,61 @@ class MySettlementUseCaseTest : IntegrationTestSupport() {
             }
         }
 
-        test("나갔거나 삭제된 여행의 이름은 볼 수 없게 된 순서대로 '나간 여행방 N'이고 필터와 관계없이 같은 번호다") {
+        test("나간 여행과 삭제된 여행은 정산서가 있는 여행만 두 조건이 맞은 순서대로 따로 번호를 붙이고 필터와 관계없이 같은 번호다") {
             // given
             val active = createTrip()
-            val left = createTrip()
-            val deleted = createTrip()
+            val tokyo = createTrip()
+            val osaka = createTrip()
+            val paris = createTrip()
+            val berlin = createTrip()
             val memberId = active.recorderMemberId
-            val leftTripMemberId = addTripMember(left.tripId, memberId, "도윤", "MEMBER")
-            val deletedTripMemberId = addTripMember(deleted.tripId, memberId, "도윤", "MEMBER")
+            val tokyoMemberId = addTripMember(tokyo.tripId, memberId, "도윤", "MEMBER")
+            val osakaMemberId = addTripMember(osaka.tripId, memberId, "도윤", "MEMBER")
+            val parisMemberId = addTripMember(paris.tripId, memberId, "도윤", "MEMBER")
+            val berlinMemberId = addTripMember(berlin.tripId, memberId, "도윤", "MEMBER")
             val activeSettlement = insertSettlement(active, "IN_PROGRESS", "SINGLE_CURRENCY", PUBLISHED_AT)
-            includeExpense(
-                active,
-                activeSettlement,
-                "KRW",
-                10000,
-                10000,
-                payer = active.adminId,
-                shares = listOf(Share(active.recorderId, 10000)),
-            )
-            val leftSettlement = insertSettlement(left, "COMPLETED", "SINGLE_CURRENCY", PUBLISHED_AT.plusSeconds(60))
-            includeExpense(left, leftSettlement, "KRW", 20000, 20000, payer = left.adminId, shares = listOf(Share(leftTripMemberId, 20000)))
-            val deletedSettlement = insertSettlement(deleted, "CANCELED", "SINGLE_CURRENCY", PUBLISHED_AT.plusSeconds(120))
-            includeExpense(
-                deleted,
-                deletedSettlement,
-                "KRW",
-                30000,
-                30000,
-                payer = deleted.adminId,
-                shares = listOf(Share(deletedTripMemberId, 30000)),
-            )
-            // 여행 삭제가 나가기보다 먼저입니다.
-            jdbc.update("UPDATE trip SET deleted_at = ? WHERE id = ?", Timestamp.from(PUBLISHED_AT.plusSeconds(3600)), deleted.tripId)
-            jdbc.update(
-                "UPDATE trip_member SET status = 'LEFT', left_at = ? WHERE id = ?",
-                Timestamp.from(PUBLISHED_AT.plusSeconds(7200)),
-                leftTripMemberId,
-            )
+            includeExpense(active, activeSettlement, "KRW", 10000, 10000, active.adminId, listOf(Share(active.recorderId, 10000)))
+            val tokyoSettlement = insertSettlement(tokyo, "COMPLETED", "SINGLE_CURRENCY", PUBLISHED_AT.plusSeconds(60))
+            includeExpense(tokyo, tokyoSettlement, "KRW", 20000, 20000, tokyo.adminId, listOf(Share(tokyoMemberId, 20000)))
+            val parisSettlement = insertSettlement(paris, "CANCELED", "SINGLE_CURRENCY", PUBLISHED_AT.plusSeconds(120))
+            includeExpense(paris, parisSettlement, "KRW", 30000, 30000, paris.adminId, listOf(Share(parisMemberId, 30000)))
+            // 오사카는 나간 뒤에 첫 정산서가 생깁니다.
+            val osakaSettlement = insertSettlement(osaka, "IN_PROGRESS", "SINGLE_CURRENCY", PUBLISHED_AT.plusSeconds(3 * HOUR))
+            includeExpense(osaka, osakaSettlement, "KRW", 40000, 40000, osaka.adminId, listOf(Share(osakaMemberId, 40000)))
+            // 베를린은 가장 먼저 나갔지만 내가 포함된 정산서가 없어 번호를 세지 않습니다.
+            leave(berlinMemberId, PUBLISHED_AT.plusSeconds(600))
+            leave(osakaMemberId, PUBLISHED_AT.plusSeconds(1 * HOUR))
+            leave(tokyoMemberId, PUBLISHED_AT.plusSeconds(2 * HOUR))
+            deleteTrip(paris.tripId, PUBLISHED_AT.plusSeconds(4 * HOUR))
+            // 먼저 나간 도쿄가 나중에 삭제돼도 나간 여행방입니다.
+            deleteTrip(tokyo.tripId, PUBLISHED_AT.plusSeconds(5 * HOUR))
 
             // when
             val all = listMySettlementsUseCase.list(memberId, null, 0, 20)
-            val leftOnly = listMySettlementsUseCase.list(memberId, null, 0, 20, left.tripId)
-            val completedOnly = listMySettlementsUseCase.list(memberId, SettlementStatus.COMPLETED, 0, 20)
-            val leftStatement = getMySettlementStatementUseCase.get(memberId, leftSettlement)
+            val osakaOnly = listMySettlementsUseCase.list(memberId, null, 0, 20, osaka.tripId)
+            val canceledOnly = listMySettlementsUseCase.list(memberId, SettlementStatus.CANCELED, 0, 20)
+            val tokyoStatement = getMySettlementStatementUseCase.get(memberId, tokyoSettlement)
             val activeStatement = getMySettlementStatementUseCase.get(memberId, activeSettlement)
 
             // then
             assertSoftly {
                 all.items.map { it.summary.settlementId to it.tripName } shouldContainExactly
                     listOf(
-                        deletedSettlement to "나간 여행방 1",
-                        leftSettlement to "나간 여행방 2",
+                        osakaSettlement to "나간 여행방 2",
+                        parisSettlement to "삭제된 여행방 1",
+                        tokyoSettlement to "나간 여행방 1",
                         activeSettlement to "도쿄 여행",
                     )
-                leftOnly.items.single().tripName shouldBe "나간 여행방 2"
-                completedOnly.items.single().tripName shouldBe "나간 여행방 2"
-                leftStatement.tripName shouldBe "나간 여행방 2"
+                osakaOnly.items.single().tripName shouldBe "나간 여행방 2"
+                canceledOnly.items.single().tripName shouldBe "삭제된 여행방 1"
+                tokyoStatement.tripName shouldBe "나간 여행방 1"
                 activeStatement.tripName shouldBe "도쿄 여행"
+                // 여행에 남은 사람에게는 원래 이름입니다.
+                listMySettlementsUseCase
+                    .list(osaka.adminMemberId, null, 0, 20)
+                    .items
+                    .single()
+                    .tripName shouldBe "도쿄 여행"
             }
         }
 
@@ -249,17 +247,34 @@ class MySettlementUseCaseTest : IntegrationTestSupport() {
             deleteTripUseCase.delete(trip.adminMemberId, trip.tripId)
             val list = listMySettlementsUseCase.list(trip.recorderMemberId, SettlementStatus.CANCELED, 0, 20)
             val after = getMySettlementStatementUseCase.get(trip.recorderMemberId, settlementId)
+            val adminList = listMySettlementsUseCase.list(trip.adminMemberId, null, 0, 20)
 
             // then
             assertSoftly {
                 list.items.map { it.summary.settlementId } shouldContainExactly listOf(settlementId)
-                list.items.single().tripName shouldBe "나간 여행방 1"
+                list.items.single().tripName shouldBe "삭제된 여행방 1"
+                // 직접 삭제한 관리자에게도 삭제된 여행방입니다.
+                adminList.items.single().tripName shouldBe "삭제된 여행방 1"
                 before.tripName shouldBe "도쿄 여행"
-                after shouldBe before.copy(tripName = "나간 여행방 1")
+                after shouldBe before.copy(tripName = "삭제된 여행방 1")
                 after.transfers.size shouldBe 1
                 after.expenses.size shouldBe 1
             }
         }
+    }
+
+    private fun leave(
+        tripMemberId: Long,
+        leftAt: Instant,
+    ) {
+        jdbc.update("UPDATE trip_member SET status = 'LEFT', left_at = ? WHERE id = ?", Timestamp.from(leftAt), tripMemberId)
+    }
+
+    private fun deleteTrip(
+        tripId: Long,
+        deletedAt: Instant,
+    ) {
+        jdbc.update("UPDATE trip SET deleted_at = ? WHERE id = ?", Timestamp.from(deletedAt), tripId)
     }
 
     private fun insertSettlement(
@@ -476,5 +491,6 @@ class MySettlementUseCaseTest : IntegrationTestSupport() {
     companion object {
         private val PUBLISHED_AT: Instant = Instant.parse("2026-11-08T01:00:00Z")
         private val RECEIVED_AT: Instant = Instant.parse("2026-11-08T02:00:00Z")
+        private const val HOUR = 3600L
     }
 }

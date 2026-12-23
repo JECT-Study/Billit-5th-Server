@@ -1,5 +1,6 @@
 package com.ject.module.settlement.infra.persistence.jpa
 
+import com.ject.module.settlement.domain.FirstIssuedSettlementResult
 import com.ject.module.settlement.domain.Settlement
 import com.ject.module.settlement.domain.SettlementMethod
 import com.ject.module.settlement.domain.SettlementStatus
@@ -155,6 +156,30 @@ interface SettlementJpaRepository : JpaRepository<Settlement, Long> {
         @Param("tripMemberIds") tripMemberIds: Collection<Long>,
         @Param("statuses") statuses: Collection<SettlementStatus>,
     ): Long
+
+    @Query(
+        """
+        SELECT new com.ject.module.settlement.domain.FirstIssuedSettlementResult(s.tripId, MIN(s.createdAt))
+        FROM Settlement s
+        WHERE s.deletedAt IS NULL AND s.status IN :statuses
+          AND EXISTS (
+              SELECT se.id FROM SettlementExpense se
+              WHERE se.settlementId = s.id
+                AND (
+                    se.payerTripMemberId IN :tripMemberIds
+                    OR EXISTS (
+                        SELECT sh.id FROM SettlementExpenseShare sh
+                        WHERE sh.settlementExpenseId = se.id AND sh.tripMemberId IN :tripMemberIds
+                    )
+                )
+          )
+        GROUP BY s.tripId
+        """,
+    )
+    fun findFirstIssuedIncluding(
+        @Param("tripMemberIds") tripMemberIds: Collection<Long>,
+        @Param("statuses") statuses: Collection<SettlementStatus>,
+    ): List<FirstIssuedSettlementResult>
 
     fun existsByTripIdAndStatusIn(
         tripId: Long,
