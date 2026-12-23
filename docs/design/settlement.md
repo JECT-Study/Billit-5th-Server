@@ -344,7 +344,7 @@ RETURNING id;
 ## 정산 계산과 발행
 
 서버는 참여자별 잔액으로 송금 관계를 계산한다.
-정산을 확정하면 서버는 포함 지출의 스냅샷과 양수 금액의 송금 관계를 저장한다.
+정산을 확정하면 서버는 포함 지출의 스냅샷, 정산 총액, 참여자별 결제액과 부담액, 양수 금액의 송금 관계를 저장한다.
 스냅샷은 정산서에 보여 줄 지출과 부담액을 확정할 때의 값으로 복사한 기록이다.
 정산서는 지출 원본이 아니라 스냅샷을 읽으므로, 정산을 취소한 뒤 지출이 바뀌어도 정산서는 바뀌지 않는다([정산 취소](https://github.com/JECT-Study/Billit-5th-Docs/blob/main/policy/settlement.md#정산-취소)).
 
@@ -370,6 +370,15 @@ RETURNING id;
 | `settlement_expense_share.trip_member_id` | `BIGINT` | NOT NULL, FK `trip_member.id` | 부담자 |
 | `settlement_expense_share.amount` | `BIGINT` | NOT NULL | 확정할 때의 할인 반영 부담액. 결제 통화의 최소 단위 정수 |
 | `settlement_expense_share.krw_amount` | `BIGINT` | NOT NULL | 확정할 때의 할인 반영 원화 부담액 |
+| `settlement_total.settlement_id` | `BIGINT` | NOT NULL, FK `settlement.id` | 총액의 정산 |
+| `settlement_total.currency` | `CHAR(3)` | NOT NULL | 정산 통화. 원화 통합이면 KRW, 통화별이면 결제 통화 |
+| `settlement_total.amount` | `BIGINT` | NOT NULL | 확정할 때의 총액. 정산 통화의 최소 단위 정수 |
+| `settlement_total.expense_count` | `INTEGER` | NOT NULL | 총액에 들어간 포함 지출 건수 |
+| `settlement_balance.settlement_id` | `BIGINT` | NOT NULL, FK `settlement.id` | 결제액과 부담액의 정산 |
+| `settlement_balance.trip_member_id` | `BIGINT` | NOT NULL, FK `trip_member.id` | 포함 지출의 결제자나 부담자 |
+| `settlement_balance.currency` | `CHAR(3)` | NOT NULL | 정산 통화 |
+| `settlement_balance.paid_amount` | `BIGINT` | NOT NULL | 확정할 때의 결제액 합계 |
+| `settlement_balance.share_amount` | `BIGINT` | NOT NULL | 확정할 때의 부담액 합계 |
 | `transfer.settlement_id` | `BIGINT` | NOT NULL, FK `settlement.id` | 송금 관계의 정산 |
 | `transfer.trip_id` | `BIGINT` | NOT NULL, FK `trip.id` | 정산의 여행 |
 | `transfer.sender_trip_member_id` | `BIGINT` | NOT NULL, FK `trip_member.id` | 송금인 |
@@ -383,9 +392,12 @@ RETURNING id;
 - 정산 Entity는 저장할 때 생성 시각을 기록하는 공통 `BaseEntity`를 상속하지 않고, 준비를 시작한 시각은 따로 보존하지 않는다. 이유: [ADR settlement-created-at-on-issue](../adr/2026-12-02-settlement-created-at-on-issue.md)
 - `settlement_expense`는 `(settlement_id, expense_id)` 조합을 한 행만 두고, `expense_id` 단독 UNIQUE는 두지 않는다.
 - `settlement_expense_share`는 `(settlement_expense_id, trip_member_id)` 조합을 한 행만 둔다.
-- `settlement_expense_share`에는 내 정산 조회가 부담자로 정산을 찾도록 `trip_member_id` 인덱스를 둔다.
+- `settlement_expense_share`에는 배치가 탈퇴 회원의 부담액을 찾도록 `trip_member_id` 인덱스를 둔다.
 - 서버는 스냅샷 컬럼을 확정할 때 한 번 저장하고, 지출을 수정하거나 삭제해도 스냅샷을 바꾸지 않는다.
-- 탈퇴 회원이 결제한 포함 지출은 서버가 `settlement_expense` 행과 그 행의 `settlement_expense_share` 행을 함께 삭제한다. 삭제 시점은 [유저 설계서](user.md#처리-흐름)를 따른다. 이유: [ADR user-delete-expense-lines-of-withdrawn-payer](../adr/2026-12-10-user-delete-expense-lines-of-withdrawn-payer.md)
+- `settlement_total`은 `(settlement_id, currency)` 조합을, `settlement_balance`는 `(settlement_id, trip_member_id, currency)` 조합을 한 행만 둔다.
+- `settlement_balance`에는 내 정산 조회가 참여자로 정산을 찾도록 `trip_member_id` 인덱스를 둔다.
+- 서버는 잔액이 0인 결제자와 부담자도 `settlement_balance`에 저장한다. 보낼 금액과 받을 금액의 합계는 저장하지 않고 `paid_amount - share_amount`로 구한다. 이유: [ADR settlement-store-result-on-confirm](../adr/2026-12-23-settlement-store-result-on-confirm.md)
+- 탈퇴 회원이 결제한 포함 지출은 서버가 `settlement_expense` 행과 그 행의 `settlement_expense_share` 행을 함께 삭제한다. 삭제 시점은 [유저 설계서](user.md#처리-흐름)를 따른다.
 - 스냅샷에는 정산서에 보여 주지 않는 지출 품목, 수정 잠금과 생성 멱등 키를 복사하지 않는다.
 - 스냅샷에는 참여자 닉네임을 복사하지 않는다. 정산서는 조회할 때의 여행방 닉네임을 보여 주고, 나간 회원과 탈퇴 회원은 조회할 때 계산한 표시 이름을 보여 준다.
 - 여행 삭제, 나가기와 회원 탈퇴는 `trip_member` 행을 지우지 않는다.
@@ -443,6 +455,7 @@ sequenceDiagram
     Server->>DB: 점유한 지출과 부담액 조회
     Server->>Server: 잔액과 송금 관계 다시 계산
     Server->>DB: 포함 지출 스냅샷과 부담액 스냅샷 저장
+    Server->>DB: settlement_total, settlement_balance 저장
     Server->>DB: transfer 저장
     Server->>DB: IN_PROGRESS 또는 COMPLETED 전환과 created_at 기록
     Server->>DB: COMMIT
@@ -470,6 +483,7 @@ sequenceDiagram
 - 확정해도 서버는 지출의 `settlement_id`를 유지한다.
 - 서버는 잔액 계산에 쓴 지출과 같은 지출을 스냅샷으로 저장한다. 정산 행을 잠근 동안 점유한 지출은 수정하거나 삭제할 수 없어, 계산과 저장 사이에 지출 값이 바뀌지 않는다.
 - 서버는 지출의 `expense_share_amount` 행마다 `settlement_expense_share` 행을 저장한다.
+- 서버는 정산 통화마다 `settlement_total` 행을, 결제자나 부담자인 참여자의 정산 통화마다 `settlement_balance` 행을 저장한다.
 
 민지가 숙소비 90,000원을, 지훈이 식사비 30,000원을 내고 두 지출을 민지, 지훈, 서연이 균등하게 부담한다고 가정한다.
 다음은 송금 관계와 발행 시각의 가상 예시다.
@@ -482,7 +496,7 @@ sequenceDiagram
    결과: 잔액은 민지 +50,000원, 지훈 -10,000원, 서연 -40,000원이다. 송금 관계는 서연이 민지에게 40,000원, 지훈이 민지에게 10,000원이다.
 
 3. 14:03에 정산을 확정한다.
-   결과: `status = IN_PROGRESS`, `created_at`은 14:03이다. 두 지출의 스냅샷, 부담액 스냅샷 여섯 건과 송금 관계 두 건을 저장하고 지출 점유를 유지한다.
+   결과: `status = IN_PROGRESS`, `created_at`은 14:03이다. 두 지출의 스냅샷, 부담액 스냅샷 여섯 건, 총액 120,000원, 참여자 세 명의 결제액과 부담액, 송금 관계 두 건을 저장하고 지출 점유를 유지한다.
 ```
 
 ### 쿼리
@@ -601,7 +615,7 @@ sequenceDiagram
 - 수령인이 탈퇴했거나 여행을 나간 송금 관계는 서버가 확인할 수 없는 관계로 보고 완료 판단에서 제외한다.
 - 송금인만 탈퇴했으면 로그인한 수령인은 수령을 확인할 수 있다.
 - 완료하거나 취소한 정산에서 탈퇴 회원의 송금 관계와 금액을 삭제하는 시점은 [유저 설계서](user.md#처리-흐름)를 따른다.
-- 정산을 취소해도 서버는 `settlement_expense`, `settlement_expense_share`와 `transfer` 행을 지우거나 바꾸지 않는다. 취소된 정산서는 이 행으로 만든다.
+- 정산을 취소해도 서버는 `settlement_expense`, `settlement_expense_share`, `settlement_total`, `settlement_balance`와 `transfer` 행을 지우거나 바꾸지 않는다. 취소된 정산서는 이 행으로 만든다.
 - 취소한 정산의 지출을 다시 정산하면 서버는 새 정산 ID로 준비한다.
 
 앞의 정산 900에 지훈이 민지에게 보내는 10,000원과 서연이 민지에게 보내는 40,000원이 있다고 가정한다.
@@ -711,7 +725,7 @@ RETURNING id;
 
 ## 정산서 조회
 
-서버는 개인 정산서를 저장하지 않고, 조회할 때마다 포함 지출 스냅샷, 부담액 스냅샷과 송금 관계로 만든다([유저 설계서](user.md#처리-흐름)).
+서버는 개인 정산서를 저장하지 않고, 조회할 때마다 저장한 총액과 참여자별 금액, 포함 지출 스냅샷, 부담액 스냅샷과 송금 관계로 만든다([유저 설계서](user.md#처리-흐름)).
 이 절은 [정산서 조회 API](../../src/main/resources/api-docs/domains/settlement.yml)(`listTripSettlements`, `getSettlement`, `getSettlementStatement`, `listMySettlementStatements`, `getMySettlementStatement`)를 다룬다.
 조회 조건과 표시 기준은 [정산서 조회와 공유](https://github.com/JECT-Study/Billit-5th-Docs/blob/main/policy/settlement.md#정산서-조회와-공유)를 따른다.
 
@@ -739,8 +753,8 @@ sequenceDiagram
     Server->>DB: BEGIN READ ONLY, REPEATABLE READ
     Server->>DB: 조회 권한과 발행 정산 확인
     alt 조회할 수 있음
-        Server->>DB: 지출 스냅샷, 부담액 스냅샷, 송금 관계와 참여자 조회
-        Server->>Server: 총액, 잔액과 내 송금 총액 계산
+        Server->>DB: 정산 결과, 지출 스냅샷, 부담액 스냅샷, 송금 관계와 참여자 조회
+        Server->>Server: 저장한 금액으로 잔액과 내 송금 총액 계산
         Server->>DB: COMMIT
         Server-->>App: 200 조회 결과
     else 조회할 수 없음
@@ -769,27 +783,24 @@ sequenceDiagram
 
 | 값 | 기준 |
 | --- | --- |
-| 포함 지출 건수 | 정산의 `settlement_expense` 행 수 |
-| 원화 통합의 총액 | `settlement_expense.krw_amount` 합계 |
-| 통화별 정산의 총액 | `settlement_expense.amount`를 결제 통화별로 합산한 값 |
-| 결제액 | 결제자별 `settlement_expense`의 결제액 합계 |
-| 부담액 | 부담자별 `settlement_expense_share`의 부담액 합계 |
+| 포함 지출 건수 | 정산의 `settlement_total.expense_count` 합계 |
+| 총액 | `settlement_total.amount`. 원화 통합이면 KRW 한 행, 통화별이면 결제 통화마다 한 행 |
+| 결제액과 부담액 | 참여자의 `settlement_balance.paid_amount`와 `share_amount` |
 | 송금 관계 | 저장한 `transfer` 행 |
-| 내 송금 총액 | 요청자가 송금인인 `transfer.amount`의 통화별 합계 |
+| 내 송금 총액 | 요청자의 `settlement_balance`에서 부담액이 결제액보다 큰 통화의 차액 |
 | 수령 확인 가능 여부 | 정산이 `CANCELED`가 아니고 수령인의 `trip_member.status`가 `MEMBER`이면 가능 |
-| 정산 참여자 | 포함 지출 스냅샷의 결제자와 부담액 스냅샷의 부담자 |
+| 정산 참여자 | `settlement_balance` 행이 있는 참여자 |
 
-- 서버는 잔액과 총액을 저장하지 않고 스냅샷으로 계산한다.
-- 스냅샷은 확정한 뒤 바뀌지 않으므로, 서버는 정산 상태와 관계없이 확정할 때의 지출 값으로 계산한다.
-- 원화 통합의 결제액과 부담액은 원화 환산액 컬럼(`krw_amount`)을, 통화별 정산은 결제 통화 컬럼(`amount`)을 합산한다.
-- 서버는 미리보기, 확정과 조회에 같은 잔액 계산 기준을 적용한다.
+- 서버는 조회할 때 총액과 잔액을 스냅샷으로 다시 계산하지 않는다. 탈퇴 회원의 스냅샷이나 송금 관계를 삭제해도 총액과 남은 참여자의 금액은 확정할 때와 같다.
+- 원화 통합의 결제액과 부담액은 확정할 때 원화 환산액(`krw_amount`)을, 통화별 정산은 결제 통화 금액(`amount`)을 합산한 값이다.
+- 서버는 미리보기와 확정에 같은 잔액 계산 기준을 적용한다.
 - 서버는 송금 관계를 다시 계산하지 않는다.
 - 서버는 송금 관계를 통화 순서(`KRW`, `JPY`, `USD`, `EUR`, `CNY`)와 `transfer.id` 오름차순으로 반환한다. 확정할 때 계산한 순서대로 저장하므로 같은 통화 안의 ID 순서가 계산 순서다.
 - 통화 코드를 문자열로 정렬하면 이 순서가 되지 않으므로, 서버는 통화 순서를 정해 정렬한다.
 - 서버는 잔액을 같은 통화 순서로 반환한다.
 - 내 송금 총액에는 수령 확인이 끝난 송금도 넣는다.
 - 요청자가 보낼 송금이 없으면 서버는 내 송금 총액을 빈 목록으로 반환한다.
-- `settlement.records_deleted_at`에 값이 있는 정산이면 서버는 내 송금 총액을 NULL로 반환한다([공동 기록과 미완료 정산](https://github.com/JECT-Study/Billit-5th-Docs/blob/main/policy/user.md#공동-기록과-미완료-정산)).
+- `settlement.records_deleted_at`에 값이 있는 정산도 서버는 확정할 때와 같은 내 송금 총액을 반환한다([공동 기록과 미완료 정산](https://github.com/JECT-Study/Billit-5th-Docs/blob/main/policy/user.md#공동-기록과-미완료-정산)).
 - 송금인과 수령인의 `trip_member.status`가 모두 `WITHDRAWN`이면 서버는 그 송금 관계를 응답에서 뺀다.
 - 서버는 정산서 참여자, 그 참여자의 송금 상대와 포함 지출의 결제자를 정산서의 참여자 목록에 담는다.
 - 탈퇴한 참여자의 표시 이름은 여행 상세와 같은 기준으로 만든다([SettlementParticipant](../../src/main/resources/api-docs/domains/settlement.yml)).
@@ -832,17 +843,9 @@ WHERE tm.member_id = :member_id
   AND (:status IS NULL OR s.status = :status)
   AND EXISTS (
       SELECT 1
-      FROM settlement_expense se
-      WHERE se.settlement_id = s.id
-        AND (
-            se.payer_trip_member_id = tm.id
-            OR EXISTS (
-                SELECT 1
-                FROM settlement_expense_share ss
-                WHERE ss.settlement_expense_id = se.id
-                  AND ss.trip_member_id = tm.id
-            )
-        )
+      FROM settlement_balance sb
+      WHERE sb.settlement_id = s.id
+        AND sb.trip_member_id = tm.id
   )
 ORDER BY s.created_at DESC, s.id DESC
 LIMIT :size OFFSET :offset;
@@ -852,32 +855,22 @@ LIMIT :size OFFSET :offset;
 결제 상세도 우선 결제 날짜와 지출 ID 순서로 정렬한다.
 서버는 같은 조건의 건수를 조회 트랜잭션에서 세어 `page.totalElements`를 만든다.
 
-다음 쿼리는 목록에 담을 정산들의 지출 건수와 총액을 한 번에 구한다.
+다음 쿼리는 목록에 담을 정산들의 지출 건수, 총액과 참여자별 금액을 구한다.
+서버는 참여자별 금액에서 요청자의 행만 골라 내 송금 총액을 만든다.
 
 ```sql
 -- 정산별 지출 건수와 총액
-SELECT settlement_id, currency,
-       COUNT(*) AS expense_count,
-       SUM(amount) AS amount,
-       SUM(krw_amount) AS krw_amount
-FROM settlement_expense
-WHERE settlement_id IN (:settlement_ids)
-GROUP BY settlement_id, currency;
+SELECT settlement_id, currency, amount, expense_count
+FROM settlement_total
+WHERE settlement_id IN (:settlement_ids);
+
+-- 정산별 참여자의 결제액과 부담액
+SELECT settlement_id, trip_member_id, currency, paid_amount, share_amount
+FROM settlement_balance
+WHERE settlement_id IN (:settlement_ids);
 ```
 
-다음 쿼리는 목록에 담을 정산들의 내 송금 총액을 구한다.
-`:my_trip_member_ids`에는 서버가 확인한 요청자의 참여자 ID를 바인딩한다.
-
-```sql
--- 정산별 내 송금 총액
-SELECT settlement_id, currency, SUM(amount) AS amount
-FROM transfer
-WHERE settlement_id IN (:settlement_ids)
-  AND sender_trip_member_id IN (:my_trip_member_ids)
-GROUP BY settlement_id, currency;
-```
-
-다음 쿼리는 권한을 확인한 정산서의 결제 상세를 구하며, 서버는 같은 결과로 참여자의 결제액과 부담액을 합산한다.
+다음 쿼리는 권한을 확인한 정산서의 결제 상세를 구한다.
 
 ```sql
 -- 정산서의 결제 상세
@@ -924,7 +917,7 @@ ORDER BY se.paid_date, se.expense_id;
 - 결제 상세를 조회하면 서버는 지출을 결제 날짜 오름차순과 적용 환율로 반환하고, 결제 날짜가 같으면 지출 ID 오름차순으로 반환한다.
 - 수령인이 나갔거나 탈퇴한 송금 관계를 조회하면 서버는 수령 확인 불가로 반환하고 기존 수령 확인 시각을 유지한다.
 - 송금인과 수령인이 모두 탈퇴한 송금 관계가 있으면 서버는 그 관계를 응답에서 뺀다.
-- `records_deleted_at`에 값이 있는 정산을 조회하면 서버는 내 송금 총액을 NULL로 반환한다.
+- 탈퇴 회원의 기록을 삭제한 정산을 조회하면 서버는 확정할 때와 같은 총액, 지출 건수, 잔액과 내 송금 총액을 반환한다.
 - 취소한 정산의 지출을 수정하거나 삭제한 뒤 취소된 정산서를 조회하면 서버는 확정할 때의 지출 값과 잔액을 반환한다.
 - 취소된 정산서를 조회하면 서버는 모든 송금 관계의 수령 확인 가능 여부를 false로 반환한다.
 - 취소된 정산만 있는 여행을 삭제한 뒤 내 정산 목록을 조회하면 서버는 그 취소된 정산을 반환한다.

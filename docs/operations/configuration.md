@@ -365,7 +365,7 @@ SELECT cron.alter_job(job_id := jobid, active := true) FROM cron.job WHERE jobna
 
 `app.scheduling.enabled`가 `true`일 때만 [SchedulingConfig](../../src/main/kotlin/com/ject/global/config/SchedulingConfig.kt)가 예약 작업을 켭니다. local, dev, prod는 `true`, test는 `false`입니다. 작업별 실행 주기는 각 작업의 설정 키에서 정합니다.
 
-`app.settlement.withdrawn-records.cleanup-cron`은 네 프로필 모두 `0 50 3 * * *`(한국 시각 매일 03:50)입니다. 탈퇴 뒤 완료·취소된 정산의 탈퇴 회원 기록과, 정산중 정산에서 탈퇴 시각이 한국 시간 기준 90일 이상 지난 회원의 기록을 지웁니다. 정산마다 한 트랜잭션으로 처리하며, 한 정산이 실패해도 `withdrawn_settlement_records_delete_failed` WARN 로그를 남기고 다음 정산을 처리합니다.
+`app.settlement.withdrawn-records.cleanup-cron`은 네 프로필 모두 `0 50 3 * * *`(한국 시각 매일 03:50)입니다. 탈퇴 뒤 완료되거나 취소된 정산에서는 모든 탈퇴 회원의, 정산중 정산에서는 탈퇴 시각이 한국 시간 기준 90일 이상 지난 회원의 송금 관계, 부담액과 정산 결과를 지웁니다. 탈퇴 회원이 결제한 포함 지출은 정산 상태와 관계없이 90일 이상 지난 것만 지웁니다. 정산마다 한 트랜잭션으로 처리하며, 한 정산이 실패해도 `withdrawn_settlement_records_delete_failed` WARN 로그를 남기고 다음 정산을 처리합니다.
 
 `app.notification.cleanup-cron`은 네 프로필 모두 `0 55 3 * * *`(한국 시각 매일 03:55)이며 받은 지 30일이 지난 `notification` 행을 지웁니다. 알림함 조회는 이 작업과 관계없이 30일이 지난 알림을 빼고 보여 줍니다.
 
