@@ -66,4 +66,10 @@ class LeftTripNamePolicyTest :
 
             names shouldBe mapOf(1L to "나간 여행방 1")
         }
+
+        test("삭제된 뒤 나간 기록이 있는 여행은 삭제된 여행이다") {
+            val names = LeftTripNamePolicy.names(listOf(trip(1, leftAt = at(5), tripDeletedAt = at(2))), mapOf(1L to at(0)))
+
+            names shouldBe mapOf(1L to "삭제된 여행방 1")
+        }
     })
