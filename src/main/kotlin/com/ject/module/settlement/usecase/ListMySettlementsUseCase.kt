@@ -4,6 +4,7 @@ import com.ject.module.settlement.domain.MySettlementListResult
 import com.ject.module.settlement.domain.SettlementStatementRepository
 import com.ject.module.settlement.domain.SettlementStatus
 import com.ject.module.settlement.implement.SettlementSummaryReader
+import com.ject.module.trip.domain.LeftTripNamePolicy
 import com.ject.module.trip.domain.TripRepository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Isolation
@@ -22,6 +23,7 @@ class ListMySettlementsUseCase(
      * 3. 발행 시각의 역순, 같으면 정산 ID의 역순이며 [status]가 있으면 그 정산 상태로 거릅니다.
      * 4. [tripId]가 있으면 그 여행에서 본인이 포함된 정산만 조회합니다. 본인이 참여한 적 없거나 없는 여행이면 빈 결과입니다.
      * 5. 내 송금 총액은 요청자가 송금인인 송금 관계를 통화별로 더하며 수령 확인한 송금도 더합니다.
+     * 6. 요청자가 나갔거나 삭제된 여행의 이름은 [LeftTripNamePolicy]에 따라 '나간 여행방 N'이나 '삭제된 여행방 N'입니다. 번호는 [tripId]와 [status] 필터와 관계없이 요청자가 참여한 여행 전체로 셉니다.
      *
      * 전체 건수, 페이지 항목과 금액이 같은 시점의 데이터를 보도록 `REPEATABLE READ` 읽기 전용 트랜잭션 하나로 조회합니다.
      */
@@ -33,9 +35,16 @@ class ListMySettlementsUseCase(
         size: Int,
         tripId: Long? = null,
     ): MySettlementListResult {
+        val memberTrips = tripRepository.findMemberTrips(memberId)
+        val tripNames =
+            LeftTripNamePolicy.names(
+                memberTrips,
+                settlementStatementRepository
+                    .findFirstIssuedSettlements(LeftTripNamePolicy.closedTripMemberIds(memberTrips))
+                    .associate { it.tripId to it.issuedAt },
+            )
         val trips =
-            tripRepository
-                .findMemberTrips(memberId)
+            memberTrips
                 .filter { tripId == null || it.tripId == tripId }
                 .associateBy { it.tripId }
         val tripMemberIds = trips.values.map { it.tripMemberId }
@@ -56,7 +65,7 @@ class ListMySettlementsUseCase(
                     val trip = trips.getValue(it.tripId)
                     MySettlementListResult.Item(
                         summary = it,
-                        tripName = trip.tripName,
+                        tripName = tripNames.getValue(it.tripId),
                         tripStartDate = trip.startDate,
                         tripEndDate = trip.endDate,
                         tripMemberId = trip.tripMemberId,

@@ -763,6 +763,7 @@ sequenceDiagram
 - 여행 삭제는 지출과 진행 중이거나 완료한 정산이 없을 때만 하므로, 관리자가 여행을 삭제한 뒤 남는 발행 정산은 `CANCELED`뿐이다([여행 삭제](https://github.com/JECT-Study/Billit-5th-Docs/blob/main/policy/trip.md#여행-삭제)). 서버는 여행을 삭제해도 그 정산의 스냅샷과 송금 관계를 지우지 않는다.
 - 관리자가 탈퇴해 삭제한 여행에는 `IN_PROGRESS`와 `COMPLETED` 정산도 남는다([관리자 탈퇴](https://github.com/JECT-Study/Billit-5th-Docs/blob/main/policy/user.md#관리자-탈퇴)).
 - 서버는 잔액이 0이고 송금 관계가 없는 결제자와 부담자의 정산도 내 정산에 포함한다.
+- 내 정산 목록과 상세에서 서버는 요청자가 나갔거나 삭제된 여행의 이름을 [나간 여행방과 삭제된 여행방 이름](https://github.com/JECT-Study/Billit-5th-Docs/blob/main/policy/settlement.md#나간-여행방과-삭제된-여행방-이름)에 따라 바꿔 내린다. 번호는 필터를 적용하기 전에 요청자가 참여한 여행 전체와 여행별 첫 발행 시각(본인이 포함된 발행 정산의 `MIN(settlement.created_at)`)으로 조회할 때마다 계산하며, 시각이 같으면 여행 ID 순이다.
 
 다음 표는 응답 값을 만드는 기준이다.
 

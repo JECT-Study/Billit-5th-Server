@@ -1,6 +1,7 @@
 package com.ject.module.settlement.infra.persistence
 
 import com.ject.module.expense.domain.ExpenseCurrency
+import com.ject.module.settlement.domain.FirstIssuedSettlementResult
 import com.ject.module.settlement.domain.IncludedExpenseResult
 import com.ject.module.settlement.domain.IncludedExpenseTotalResult
 import com.ject.module.settlement.domain.Settlement
@@ -98,6 +99,13 @@ class SettlementStatementRepositoryAdapter(
             return 0
         }
         return settlementJpaRepository.countIncluding(tripMemberIds, publishedStatuses(status))
+    }
+
+    override fun findFirstIssuedSettlements(tripMemberIds: Collection<Long>): List<FirstIssuedSettlementResult> {
+        if (tripMemberIds.isEmpty()) {
+            return emptyList()
+        }
+        return settlementJpaRepository.findFirstIssuedIncluding(tripMemberIds, publishedStatuses(null))
     }
 
     private fun publishedStatuses(status: SettlementStatus?): List<SettlementStatus> =

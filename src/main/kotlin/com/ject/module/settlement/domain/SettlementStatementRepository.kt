@@ -69,4 +69,11 @@ interface SettlementStatementRepository {
         tripMemberIds: Collection<Long>,
         status: SettlementStatus?,
     ): Long
+
+    /**
+     * [tripMemberIds] 중 하나가 포함 지출의 결제자이거나 부담자인 발행한 정산의 첫 발행 시각을 여행별로 조회합니다.
+     *
+     * [findSettlementsIncluding]과 같이 취소한 정산도 세며 여행의 삭제 여부와 참여 상태로 거르지 않습니다. 순서는 보장하지 않으며, [tripMemberIds]가 빈 목록이면 조회하지 않습니다.
+     */
+    fun findFirstIssuedSettlements(tripMemberIds: Collection<Long>): List<FirstIssuedSettlementResult>
 }

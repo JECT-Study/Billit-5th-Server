@@ -30,7 +30,7 @@ interface TripMemberJpaRepository : JpaRepository<TripMember, Long> {
 
     @Query(
         """
-        SELECT new com.ject.module.trip.domain.MemberTripResult(t.id, tm.id, t.name, t.startDate, t.endDate)
+        SELECT new com.ject.module.trip.domain.MemberTripResult(t.id, tm.id, t.name, t.startDate, t.endDate, tm.leftAt, t.deletedAt)
         FROM TripMember tm
         JOIN Trip t ON t.id = tm.tripId
         WHERE tm.memberId = :memberId
