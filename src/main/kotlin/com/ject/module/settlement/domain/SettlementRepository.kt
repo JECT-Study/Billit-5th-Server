@@ -81,6 +81,17 @@ interface SettlementRepository {
     )
 
     /**
+     * 발행하는 정산의 통화별 총액 [totals]와 참여자별 결제액과 부담액 [balances]를 저장합니다. 조회는 이 값을 쓰며 다시 계산하지 않습니다.
+     *
+     * 호출하는 쪽이 같은 트랜잭션에서 [findSettlementForUpdate]로 행을 잠그고 발행할 수 있는 준비인지 확인한 뒤에만 부릅니다.
+     * 같은 정산에 두 번 저장하면 유니크 제약 위반이며, DB 오류는 그대로 던져 트랜잭션을 롤백하게 합니다.
+     */
+    fun saveSettlementResult(
+        totals: List<SettlementTotal>,
+        balances: List<SettlementBalance>,
+    )
+
+    /**
      * 발행하는 정산의 송금 관계를 저장하고, 저장한 순서대로 송금 ID를 반환합니다. 빈 목록이면 아무것도 저장하지 않습니다.
      *
      * 호출하는 쪽이 같은 트랜잭션에서 [findSettlementForUpdate]로 행을 잠그고 발행할 수 있는 준비인지 확인한 뒤에만 부릅니다.
@@ -163,7 +174,9 @@ interface SettlementRepository {
      *
      * - 잠금: 삭제되지 않은 두 종류의 정산 행을 함께 정산 ID 오름차순으로 잠그고, 잠근 뒤의 상태로 지울 정산을 정합니다.
      *   잠금을 기다리는 동안 확정으로 발행된 준비는 지우지 않습니다.
-     * - 삭제: 탈퇴 회원이 송금인이나 수령인인 송금 관계, 탈퇴 회원의 부담액, 탈퇴 회원이 결제한 포함 지출과 그 지출의 모든 부담액을 지웁니다.
+     * - 삭제: 탈퇴 회원이 송금인이나 수령인인 송금 관계, 탈퇴 회원의 부담액과 정산 결과([SettlementBalance])를 지웁니다.
+     *   탈퇴 회원이 결제한 포함 지출과 다른 참여자의 부담액은 남기고, 보관 기간이 지나면 [deleteWithdrawnPayerExpenses]로 지웁니다.
+     *   정산 총액([SettlementTotal])과 다른 참여자의 정산 결과는 지우지 않습니다.
      * - 기록: 지운 정산의 `records_deleted_at`이 비어 있으면 [now]로 기록하고 수정 시각을 [now]로 바꿉니다. `IN_PROGRESS` 정산은 바꾸지 않습니다.
      *   논리 삭제한 준비에는 삭제 시각과 수정 시각을 [now]로 기록합니다. 그 준비가 점유한 지출은 호출하는 쪽이 같은 트랜잭션에서 풉니다.
      * - 트랜잭션: 호출하는 쪽의 트랜잭션이 필요합니다. 탈퇴 트랜잭션은 여행과 여행 참여 정보를 바꾸기 전에 불러 정산 행을 먼저 잠급니다.
@@ -190,6 +203,7 @@ interface SettlementRepository {
     /**
      * 탈퇴(`WITHDRAWN`) 참여자의 기록이 남은 삭제되지 않은 정산을 행을 잠그지 않고 정산 ID, 참여자 ID 오름차순으로 조회합니다.
      * `COMPLETED`, `CANCELED` 정산은 모든 탈퇴 참여자를, `IN_PROGRESS` 정산은 탈퇴 시각이 [cutoff] 이하인 참여자만 반환합니다.
+     * 결제한 포함 지출만 남은 참여자는 정산 상태와 관계없이 탈퇴 시각이 [cutoff] 이하일 때만 반환합니다.
      * 탈퇴 시각은 회원이면 회원의 탈퇴 시각, 관리자 탈퇴로 탈퇴한 비로그인 참여자면 참여 정보의 수정 시각입니다.
      */
     fun findWithdrawnMemberRecords(cutoff: Instant): List<WithdrawnSettlementRecordResult>
@@ -200,6 +214,17 @@ interface SettlementRepository {
      * 호출하는 쪽이 같은 트랜잭션에서 [findSettlementForUpdate]로 행을 잠그고 지울 수 있는 정산인지 확인한 뒤에만 부릅니다.
      */
     fun deleteWithdrawnMemberRecords(
+        settlementId: Long,
+        tripMemberIds: Collection<Long>,
+        now: Instant,
+    )
+
+    /**
+     * 정산 [settlementId] 하나에서 보관 기간이 지난 탈퇴 회원 [tripMemberIds]가 결제한 포함 지출과 그 지출의 모든 부담액을 지웁니다.
+     * 정산 총액과 참여자의 정산 결과는 바꾸지 않습니다. 지운 행이 있을 때만 `records_deleted_at`을 기록합니다.
+     * 호출하는 쪽이 같은 트랜잭션에서 [findSettlementForUpdate]로 행을 잠근 뒤에만 부릅니다.
+     */
+    fun deleteWithdrawnPayerExpenses(
         settlementId: Long,
         tripMemberIds: Collection<Long>,
         now: Instant,

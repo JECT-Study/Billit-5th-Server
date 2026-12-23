@@ -20,22 +20,32 @@ interface SettlementExpenseShareJpaRepository : JpaRepository<SettlementExpenseS
         @Param("settlementId") settlementId: Long,
     ): List<SettlementExpenseShare>
 
-    /** [tripMemberIds]의 부담액과, [tripMemberIds]가 결제한 포함 지출의 모든 부담액을 지웁니다. 포함 지출보다 먼저 지웁니다. */
+    /** [tripMemberIds]의 부담액을 결제자와 관계없이 지웁니다. */
     @Modifying(clearAutomatically = true)
     @Query(
         """
         DELETE FROM SettlementExpenseShare sh
-        WHERE sh.settlementExpenseId IN (SELECT se.id FROM SettlementExpense se WHERE se.settlementId IN :settlementIds)
-          AND (
-              sh.tripMemberId IN :tripMemberIds
-              OR sh.settlementExpenseId IN (
-                  SELECT paid.id FROM SettlementExpense paid
-                  WHERE paid.settlementId IN :settlementIds AND paid.payerTripMemberId IN :tripMemberIds
-              )
-          )
+        WHERE sh.tripMemberId IN :tripMemberIds
+          AND sh.settlementExpenseId IN (SELECT se.id FROM SettlementExpense se WHERE se.settlementId IN :settlementIds)
         """,
     )
     fun deleteByParticipants(
+        @Param("settlementIds") settlementIds: Collection<Long>,
+        @Param("tripMemberIds") tripMemberIds: Collection<Long>,
+    ): Int
+
+    /** [tripMemberIds]가 결제한 포함 지출의 모든 부담액을 지웁니다. 포함 지출보다 먼저 지웁니다. */
+    @Modifying(clearAutomatically = true)
+    @Query(
+        """
+        DELETE FROM SettlementExpenseShare sh
+        WHERE sh.settlementExpenseId IN (
+            SELECT se.id FROM SettlementExpense se
+            WHERE se.settlementId IN :settlementIds AND se.payerTripMemberId IN :tripMemberIds
+        )
+        """,
+    )
+    fun deleteByPayers(
         @Param("settlementIds") settlementIds: Collection<Long>,
         @Param("tripMemberIds") tripMemberIds: Collection<Long>,
     ): Int

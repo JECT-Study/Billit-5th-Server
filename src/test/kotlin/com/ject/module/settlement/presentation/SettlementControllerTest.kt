@@ -1,6 +1,9 @@
 package com.ject.module.settlement.presentation
 
 import com.ject.module.auth.implement.AuthTokenCreator
+import com.ject.module.settlement.domain.SettlementBalance
+import com.ject.module.settlement.domain.SettlementRepository
+import com.ject.module.settlement.domain.SettlementTotal
 import com.ject.support.IntegrationTestSupport
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.shouldBe
@@ -18,6 +21,9 @@ import java.util.UUID
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class SettlementControllerTest : IntegrationTestSupport() {
+    @Autowired
+    private lateinit var settlementRepository: SettlementRepository
+
     @Autowired
     private lateinit var environment: Environment
 
@@ -43,6 +49,8 @@ class SettlementControllerTest : IntegrationTestSupport() {
                 jdbc.update("DELETE FROM settlement_expense WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM expense_share_amount WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM expense WHERE trip_id = ?", id)
+                jdbc.update("DELETE FROM settlement_total WHERE settlement_id IN (SELECT id FROM settlement WHERE trip_id = ?)", id)
+                jdbc.update("DELETE FROM settlement_balance WHERE settlement_id IN (SELECT id FROM settlement WHERE trip_id = ?)", id)
                 jdbc.update("DELETE FROM settlement WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM trip_member WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM trip WHERE id = ?", id)
@@ -1120,6 +1128,14 @@ class SettlementControllerTest : IntegrationTestSupport() {
                     settlementId,
                     insertExpenseWithShares(trip, "USD", 1000, 14000, guestId, listOf(Share(trip.adminId, 1000, 14000))),
                 )
+                saveResult(
+                    settlementId,
+                    "USD",
+                    total = 1000,
+                    expenseCount = 1,
+                    paid = mapOf(guestId to 1000L),
+                    shared = mapOf(trip.adminId to 1000L),
+                )
                 insertTransfer(trip, settlementId, trip.adminId, guestId, "USD", 1000)
                 insertPublishedSettlement(trip, "DRAFT", null, null)
 
@@ -1186,6 +1202,14 @@ class SettlementControllerTest : IntegrationTestSupport() {
                     settlementId,
                     insertExpenseWithShares(trip, "KRW", 12000, 12000, trip.adminId, listOf(Share(guestId, 12000, 12000))),
                 )
+                saveResult(
+                    settlementId,
+                    "KRW",
+                    total = 12000,
+                    expenseCount = 1,
+                    paid = mapOf(trip.adminId to 12000L),
+                    shared = mapOf(guestId to 12000L),
+                )
                 val token = accessToken(trip.adminMemberId)
                 val path = "/api/v1/me/settlement-statements"
 
@@ -1231,6 +1255,14 @@ class SettlementControllerTest : IntegrationTestSupport() {
                     tripSettlementId,
                     insertExpenseWithShares(trip, "KRW", 12000, 12000, trip.adminId, listOf(Share(guestId, 12000, 12000))),
                 )
+                saveResult(
+                    tripSettlementId,
+                    "KRW",
+                    total = 12000,
+                    expenseCount = 1,
+                    paid = mapOf(trip.adminId to 12000L),
+                    shared = mapOf(guestId to 12000L),
+                )
                 val otherTrip = createTrip()
                 val otherAdminId = addTripMember(otherTrip.tripId, trip.adminMemberId, "도윤", "MEMBER", "MEMBER")
                 val otherGuestId = addTripMember(otherTrip.tripId, null, "서연", "MEMBER", "GUEST")
@@ -1239,6 +1271,14 @@ class SettlementControllerTest : IntegrationTestSupport() {
                     otherTrip,
                     otherSettlementId,
                     insertExpenseWithShares(otherTrip, "KRW", 8000, 8000, otherAdminId, listOf(Share(otherGuestId, 8000, 8000))),
+                )
+                saveResult(
+                    otherSettlementId,
+                    "KRW",
+                    total = 8000,
+                    expenseCount = 1,
+                    paid = mapOf(otherAdminId to 8000L),
+                    shared = mapOf(otherGuestId to 8000L),
                 )
                 val token = accessToken(trip.adminMemberId)
                 val path = "/api/v1/me/settlement-statements"
@@ -1261,7 +1301,7 @@ class SettlementControllerTest : IntegrationTestSupport() {
                     invalid.statusCode() shouldBe 400
                 }
             }
-            test("탈퇴 회원의 기록을 일부 삭제한 정산은 목록의 내 송금 총액이 null이고 상세와 정산서의 hasDeletedRecords가 true다") {
+            test("탈퇴 회원의 기록을 일부 삭제한 정산도 목록에 내 송금 총액을 반환하고 상세와 정산서의 hasDeletedRecords가 true다") {
                 // given
                 val trip = createTrip()
                 val guestId = addTripMember(trip.tripId, null, "서연", "MEMBER", "GUEST")
@@ -1269,9 +1309,17 @@ class SettlementControllerTest : IntegrationTestSupport() {
                 includeInSettlement(
                     trip,
                     settlementId,
-                    insertExpenseWithShares(trip, "KRW", 12000, 12000, trip.adminId, listOf(Share(guestId, 12000, 12000))),
+                    insertExpenseWithShares(trip, "KRW", 12000, 12000, guestId, listOf(Share(trip.adminId, 12000, 12000))),
                 )
-                insertTransfer(trip, settlementId, guestId, trip.adminId, "KRW", 12000)
+                saveResult(
+                    settlementId,
+                    "KRW",
+                    total = 12000,
+                    expenseCount = 1,
+                    paid = mapOf(guestId to 12000L),
+                    shared = mapOf(trip.adminId to 12000L),
+                )
+                // 관리자가 보낼 송금 관계는 지워져 남아 있지 않습니다.
                 jdbc.update("UPDATE settlement SET records_deleted_at = now() WHERE id = ?", settlementId)
                 val token = accessToken(trip.adminMemberId)
                 val tripPath = "/api/v1/trips/${trip.tripId}/settlements"
@@ -1287,14 +1335,10 @@ class SettlementControllerTest : IntegrationTestSupport() {
                 // then
                 assertSoftly {
                     listOf(tripList, myList, detail, statement, myStatement).map { it.statusCode() } shouldBe List(5) { 200 }
-                    ((body(tripList)["data"] as List<*>).single() as Map<*, *>).let {
-                        it.containsKey("mySendTotals") shouldBe true
-                        it["mySendTotals"] shouldBe null
-                    }
-                    ((body(myList)["data"] as List<*>).single() as Map<*, *>).let {
-                        it.containsKey("mySendTotals") shouldBe true
-                        it["mySendTotals"] shouldBe null
-                    }
+                    ((body(tripList)["data"] as List<*>).single() as Map<*, *>)["mySendTotals"] shouldBe
+                        listOf(mapOf("currency" to "KRW", "amount" to "12000.00"))
+                    ((body(myList)["data"] as List<*>).single() as Map<*, *>)["mySendTotals"] shouldBe
+                        listOf(mapOf("currency" to "KRW", "amount" to "12000.00"))
                     (body(detail)["data"] as Map<*, *>)["hasDeletedRecords"] shouldBe true
                     (body(statement)["data"] as Map<*, *>)["hasDeletedRecords"] shouldBe true
                     (body(myStatement)["data"] as Map<*, *>)["hasDeletedRecords"] shouldBe true
@@ -1411,6 +1455,14 @@ class SettlementControllerTest : IntegrationTestSupport() {
                     settlementId,
                     insertExpenseWithShares(trip, "KRW", 12000, 12000, trip.adminId, listOf(Share(guestId, 12000, 12000))),
                 )
+                saveResult(
+                    settlementId,
+                    "KRW",
+                    total = 12000,
+                    expenseCount = 1,
+                    paid = mapOf(trip.adminId to 12000L),
+                    shared = mapOf(guestId to 12000L),
+                )
                 val transferId = insertTransfer(trip, settlementId, guestId, trip.adminId, "KRW", 12000)
 
                 // when
@@ -1473,6 +1525,14 @@ class SettlementControllerTest : IntegrationTestSupport() {
                 val settlementId = insertPublishedSettlement(trip, "IN_PROGRESS", "BY_CURRENCY", PUBLISHED_AT)
                 val expenseId = insertExpenseWithShares(trip, "USD", 1000, 14000, trip.adminId, listOf(Share(guestId, 1000, 14000)))
                 includeInSettlement(trip, settlementId, expenseId)
+                saveResult(
+                    settlementId,
+                    "USD",
+                    total = 1000,
+                    expenseCount = 1,
+                    paid = mapOf(trip.adminId to 1000L),
+                    shared = mapOf(guestId to 1000L),
+                )
                 val transferId = insertTransfer(trip, settlementId, guestId, trip.adminId, "USD", 1000)
 
                 // when
@@ -1553,6 +1613,14 @@ class SettlementControllerTest : IntegrationTestSupport() {
                     settlementId,
                     insertExpenseWithShares(trip, "KRW", 12000, 12000, trip.adminId, listOf(Share(trip.adminId, 12000, 12000))),
                 )
+                saveResult(
+                    settlementId,
+                    "KRW",
+                    total = 12000,
+                    expenseCount = 1,
+                    paid = mapOf(trip.adminId to 12000L),
+                    shared = mapOf(trip.adminId to 12000L),
+                )
 
                 // when
                 val response =
@@ -1629,6 +1697,24 @@ class SettlementControllerTest : IntegrationTestSupport() {
                 createdAt?.let { Timestamp.from(it) },
             ),
         )
+
+    /** 확정할 때처럼 정산 통화 하나의 총액과 참여자 ID별 결제액 [paid]와 부담액 [shared]를 저장합니다. 금액은 통화의 최소 단위 정수입니다. */
+    private fun saveResult(
+        settlementId: Long,
+        currency: String,
+        total: Long,
+        expenseCount: Int,
+        paid: Map<Long, Long>,
+        shared: Map<Long, Long>,
+    ) {
+        settlementRepository.saveSettlementResult(
+            totals = listOf(SettlementTotal(settlementId, currency, total, expenseCount)),
+            balances =
+                (paid.keys + shared.keys).map {
+                    SettlementBalance(settlementId, it, currency, paidAmount = paid[it] ?: 0, shareAmount = shared[it] ?: 0)
+                },
+        )
+    }
 
     /** 확정할 때처럼 지출과 부담액을 스냅샷으로 복사해 정산에 포함합니다. */
     private fun includeInSettlement(

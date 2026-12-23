@@ -115,15 +115,8 @@ interface SettlementJpaRepository : JpaRepository<Settlement, Long> {
         FROM Settlement s
         WHERE s.deletedAt IS NULL AND s.status IN :statuses
           AND EXISTS (
-              SELECT se.id FROM SettlementExpense se
-              WHERE se.settlementId = s.id
-                AND (
-                    se.payerTripMemberId IN :tripMemberIds
-                    OR EXISTS (
-                        SELECT sh.id FROM SettlementExpenseShare sh
-                        WHERE sh.settlementExpenseId = se.id AND sh.tripMemberId IN :tripMemberIds
-                    )
-                )
+              SELECT b.id FROM SettlementBalance b
+              WHERE b.settlementId = s.id AND b.tripMemberId IN :tripMemberIds
           )
         ORDER BY s.createdAt DESC, s.id DESC
         """,
@@ -140,15 +133,8 @@ interface SettlementJpaRepository : JpaRepository<Settlement, Long> {
         FROM Settlement s
         WHERE s.deletedAt IS NULL AND s.status IN :statuses
           AND EXISTS (
-              SELECT se.id FROM SettlementExpense se
-              WHERE se.settlementId = s.id
-                AND (
-                    se.payerTripMemberId IN :tripMemberIds
-                    OR EXISTS (
-                        SELECT sh.id FROM SettlementExpenseShare sh
-                        WHERE sh.settlementExpenseId = se.id AND sh.tripMemberId IN :tripMemberIds
-                    )
-                )
+              SELECT b.id FROM SettlementBalance b
+              WHERE b.settlementId = s.id AND b.tripMemberId IN :tripMemberIds
           )
         """,
     )
@@ -163,15 +149,8 @@ interface SettlementJpaRepository : JpaRepository<Settlement, Long> {
         FROM Settlement s
         WHERE s.deletedAt IS NULL AND s.status IN :statuses
           AND EXISTS (
-              SELECT se.id FROM SettlementExpense se
-              WHERE se.settlementId = s.id
-                AND (
-                    se.payerTripMemberId IN :tripMemberIds
-                    OR EXISTS (
-                        SELECT sh.id FROM SettlementExpenseShare sh
-                        WHERE sh.settlementExpenseId = se.id AND sh.tripMemberId IN :tripMemberIds
-                    )
-                )
+              SELECT b.id FROM SettlementBalance b
+              WHERE b.settlementId = s.id AND b.tripMemberId IN :tripMemberIds
           )
         GROUP BY s.tripId
         """,
@@ -187,7 +166,7 @@ interface SettlementJpaRepository : JpaRepository<Settlement, Long> {
     ): Boolean
 
     /**
-     * [tripMemberIds] 중 하나가 포함 지출의 결제자나 부담자이거나 송금 관계의 송금인이나 수령인인 [statuses] 정산과,
+     * [tripMemberIds] 중 하나의 정산 결과가 있거나 그 참여자가 송금 관계의 송금인이나 수령인인 [statuses] 정산과,
      * [tripIds] 여행의 [draftStatus] 정산을 정산 ID 오름차순으로 잠그며 조회합니다.
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
@@ -199,15 +178,8 @@ interface SettlementJpaRepository : JpaRepository<Settlement, Long> {
           AND (
               (s.status = :draftStatus AND s.tripId IN :tripIds)
               OR s.status IN :statuses AND EXISTS (
-                  SELECT se.id FROM SettlementExpense se
-                  WHERE se.settlementId = s.id
-                    AND (
-                        se.payerTripMemberId IN :tripMemberIds
-                        OR EXISTS (
-                            SELECT sh.id FROM SettlementExpenseShare sh
-                            WHERE sh.settlementExpenseId = se.id AND sh.tripMemberId IN :tripMemberIds
-                        )
-                    )
+                  SELECT b.id FROM SettlementBalance b
+                  WHERE b.settlementId = s.id AND b.tripMemberId IN :tripMemberIds
               )
               OR s.status IN :statuses AND EXISTS (
                   SELECT t.id FROM Transfer t
@@ -244,24 +216,25 @@ interface SettlementJpaRepository : JpaRepository<Settlement, Long> {
         WHERE s.deletedAt IS NULL
           AND tm.status = :withdrawnStatus
           AND (
-              s.status IN :closedStatuses
-              OR (s.status = :inProgressStatus AND CASE WHEN tm.memberId IS NULL THEN tm.updatedAt ELSE m.withdrawnAt END <= :cutoff)
-          )
-          AND (
-              EXISTS (
-                  SELECT se.id FROM SettlementExpense se
-                  WHERE se.settlementId = s.id
-                    AND (
-                        se.payerTripMemberId = tm.id
-                        OR EXISTS (
-                            SELECT sh.id FROM SettlementExpenseShare sh
-                            WHERE sh.settlementExpenseId = se.id AND sh.tripMemberId = tm.id
-                        )
-                    )
+              (
+                  (s.status IN :closedStatuses OR (s.status = :inProgressStatus AND CASE WHEN tm.memberId IS NULL THEN tm.updatedAt ELSE m.withdrawnAt END <= :cutoff))
+                  AND (
+                      EXISTS (SELECT b.id FROM SettlementBalance b WHERE b.settlementId = s.id AND b.tripMemberId = tm.id)
+                      OR EXISTS (
+                          SELECT sh.id FROM SettlementExpenseShare sh
+                          JOIN SettlementExpense shared ON shared.id = sh.settlementExpenseId
+                          WHERE shared.settlementId = s.id AND sh.tripMemberId = tm.id
+                      )
+                      OR EXISTS (
+                          SELECT t.id FROM Transfer t
+                          WHERE t.settlementId = s.id AND (t.senderTripMemberId = tm.id OR t.receiverTripMemberId = tm.id)
+                      )
+                  )
               )
-              OR EXISTS (
-                  SELECT t.id FROM Transfer t
-                  WHERE t.settlementId = s.id AND (t.senderTripMemberId = tm.id OR t.receiverTripMemberId = tm.id)
+              OR (
+                  (s.status IN :closedStatuses OR s.status = :inProgressStatus)
+                  AND CASE WHEN tm.memberId IS NULL THEN tm.updatedAt ELSE m.withdrawnAt END <= :cutoff
+                  AND EXISTS (SELECT se.id FROM SettlementExpense se WHERE se.settlementId = s.id AND se.payerTripMemberId = tm.id)
               )
           )
         ORDER BY s.id, tm.id
