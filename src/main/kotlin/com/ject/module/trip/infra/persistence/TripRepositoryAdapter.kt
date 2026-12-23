@@ -150,6 +150,7 @@ class TripRepositoryAdapter(
                 role = it.role,
                 status = it.status,
                 guestWithdrawnAt = it.guestWithdrawnAt,
+                leftAt = it.leftAt,
             )
         }
 

@@ -232,6 +232,68 @@ class NotificationUseCaseTest : IntegrationTestSupport() {
                 result.items.map { it.message } shouldBe listOf("[도쿄 여행] 탈퇴한 사용자 1님이 받았어요를 눌렀어요.")
             }
 
+            test("문구의 참여자가 여행을 나갔으면 먼저 나간 순서대로 '나간 회원 N'으로 부른다") {
+                // given
+                val trip = createTrip()
+                val settlementId = insertSettlement(trip.tripId)
+                val expenseId = insertExpense(trip.tripId, payerTripMemberId = trip.minji.tripMemberId, createdBy = trip.left.tripMemberId)
+                insertNotification(
+                    trip.minji.memberId,
+                    "TRANSFER_RECEIVED",
+                    trip.tripId,
+                    trip.jun.tripMemberId,
+                    settlementId,
+                    null,
+                    "2 hours",
+                )
+                insertNotification(trip.minji.memberId, "EXPENSE_CREATED", trip.tripId, trip.left.tripMemberId, null, expenseId, "1 hour")
+                // 하준이 먼저 나가고 준이 뒤에 나갔다.
+                leave(trip.left, "2026-11-09T00:00:00Z")
+                leave(trip.jun, "2026-11-10T00:00:00Z")
+
+                // when
+                val result = listNotificationsUseCase.list(trip.minji.memberId, page = 0, size = 20)
+
+                // then
+                result.items.map { it.message } shouldBe
+                    listOf("[도쿄 여행] 나간 회원 1님이 새 지출을 등록했어요.", "[도쿄 여행] 나간 회원 2님이 받았어요를 눌렀어요.")
+            }
+
+            test("문구의 참여자가 나간 뒤 탈퇴했으면 '탈퇴한 사용자 N'으로 부르고 뒤에 나간 회원의 번호는 바뀌지 않는다") {
+                // given
+                val trip = createTrip()
+                val settlementId = insertSettlement(trip.tripId)
+                insertNotification(
+                    trip.minji.memberId,
+                    "TRANSFER_RECEIVED",
+                    trip.tripId,
+                    trip.jun.tripMemberId,
+                    settlementId,
+                    null,
+                    "2 hours",
+                )
+                insertNotification(
+                    trip.minji.memberId,
+                    "TRANSFER_RECEIVED",
+                    trip.tripId,
+                    trip.left.tripMemberId,
+                    settlementId,
+                    null,
+                    "1 hour",
+                )
+                leave(trip.left, "2026-11-09T00:00:00Z")
+                leave(trip.jun, "2026-11-10T00:00:00Z")
+                // 탈퇴는 나간 시각을 지우지 않는다.
+                withdraw(trip.left)
+
+                // when
+                val result = listNotificationsUseCase.list(trip.minji.memberId, page = 0, size = 20)
+
+                // then
+                result.items.map { it.message } shouldBe
+                    listOf("[도쿄 여행] 탈퇴한 사용자 1님이 받았어요를 눌렀어요.", "[도쿄 여행] 나간 회원 2님이 받았어요를 눌렀어요.")
+            }
+
             test("나간 여행과 삭제된 여행의 알림도 조회하되 여행을 열 수 없다고 표시한다") {
                 // given
                 val leftTrip = createTrip()
@@ -341,7 +403,7 @@ class NotificationUseCaseTest : IntegrationTestSupport() {
             admin = participant(tripId, "관리자", "ADMIN", "MEMBER"),
             minji = participant(tripId, "민지", "MEMBER", "MEMBER"),
             jun = participant(tripId, "준", "MEMBER", "MEMBER"),
-            left = participant(tripId, "나간 회원", "MEMBER", "LEFT"),
+            left = participant(tripId, "하준", "MEMBER", "LEFT"),
             guestId = guestId,
         )
     }
@@ -396,6 +458,14 @@ class NotificationUseCaseTest : IntegrationTestSupport() {
             tripMemberIds = shares,
             items = null,
         )
+
+    /** [participant]를 [leftAt]에 여행을 나간 회원으로 바꿉니다. */
+    private fun leave(
+        participant: Participant,
+        leftAt: String,
+    ) {
+        jdbc.update("UPDATE trip_member SET status = 'LEFT', left_at = ?::timestamptz WHERE id = ?", leftAt, participant.tripMemberId)
+    }
 
     private fun withdraw(participant: Participant) {
         jdbc.update("UPDATE member SET status = 'WITHDRAWN', withdrawn_at = now() WHERE id = ?", participant.memberId)

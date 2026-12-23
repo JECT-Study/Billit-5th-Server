@@ -320,7 +320,7 @@ paths:
                         profileImageUrl: null
                       - tripMemberId: '504'
                         memberId: '14'
-                        tripNickname: 하준
+                        tripNickname: 나간 회원 1
                         role: MEMBER
                         participantStatus: LEFT
                         shareAmountKrw: '12000.00'
@@ -1732,7 +1732,7 @@ components:
           description: Billit 회원 계정 ID. 비로그인 참여자와 탈퇴 회원이면 null입니다.
         tripNickname:
           type: string
-          description: 참여자의 여행방 닉네임. 나간 회원은 나가기 전에 쓰던 닉네임이고, 탈퇴 회원은 같은 여행의 탈퇴 회원에게 먼저 탈퇴한 순서대로 1부터 붙인 '탈퇴한 사용자 N'입니다. 이름을 식별자로 사용하지 않습니다.
+          description: 참여자의 여행방 닉네임. 나간 회원은 나가기 전에 쓰던 닉네임 대신 같은 여행에서 먼저 나간 순서대로 1부터 붙인 '나간 회원 N'이고, 탈퇴 회원은 같은 여행의 탈퇴 회원에게 먼저 탈퇴한 순서대로 1부터 붙인 '탈퇴한 사용자 N'입니다. 두 번호는 따로 셉니다. 먼저 나간 회원이 탈퇴하면 그 회원은 '탈퇴한 사용자 N'이 되고 뒤에 나간 회원의 번호는 바뀌지 않아 번호가 비어 있을 수 있습니다. 나간 회원이 확정 전에 다시 참여하면 나가기 전에 쓰던 닉네임으로 돌아가고 뒤에 나간 회원의 번호가 당겨집니다. 이름을 식별자로 사용하지 않습니다.
           example: 민지
         role:
           "$ref": "./trip.yml#/components/schemas/TripRole"

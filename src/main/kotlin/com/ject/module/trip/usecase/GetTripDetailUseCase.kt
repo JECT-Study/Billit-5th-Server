@@ -4,6 +4,7 @@ import com.ject.global.error.BusinessException
 import com.ject.global.error.CommonErrorCode
 import com.ject.module.expense.domain.ExpenseRepository
 import com.ject.module.member.domain.MemberRepository
+import com.ject.module.trip.domain.LeftParticipantNamePolicy
 import com.ject.module.trip.domain.TripDetailResult
 import com.ject.module.trip.domain.TripMember
 import com.ject.module.trip.domain.TripMemberRole
@@ -35,6 +36,7 @@ class GetTripDetailUseCase(
      * 1. 여행이 없거나 삭제됐으면 404입니다.
      * 2. 요청한 회원이 이 여행에 참여 중(`MEMBER`)이 아니면 403입니다. 나간 회원도 403입니다.
      * 3. 참여자는 관리자, 로그인 참여자(참여한 순서), 비로그인 참여자(추가한 순서), 나간 회원(나간 순서), 탈퇴 회원(탈퇴한 순서) 순으로 둡니다.
+     *    나간 회원은 여행방 닉네임 대신 [LeftParticipantNamePolicy]에 따라 '나간 회원 N'으로 부르고 회원 ID는 그대로 담습니다.
      *    탈퇴 회원은 회원 ID를 숨기고 [WithdrawnParticipantNamePolicy]에 따라 '탈퇴한 사용자 N'으로 부릅니다.
      * 4. 참여자별 누적액은 결제 날짜와 관계없이 이 여행의 지출에서 그 참여자가 부담한 원화 금액을 모두 더합니다. 삭제된 지출은 더하지 않으며, 나간 회원과 탈퇴 회원의 부담액도 담습니다.
      * 5. 참여 중(`MEMBER`)인 회원이 프로필 이미지를 등록했으면 1시간 동안 열 수 있는 이미지 주소를 담습니다.
@@ -72,13 +74,25 @@ class GetTripDetailUseCase(
                     .filter { it.status == TripMemberStatus.WITHDRAWN }
                     .associate { checkNotNull(it.id) to (it.memberId?.let { memberId -> withdrawnAts[memberId] } ?: it.guestWithdrawnAt) },
             )
+        val leftNames =
+            LeftParticipantNamePolicy.names(
+                tripMembers.map { LeftParticipantNamePolicy.Participant(checkNotNull(it.id), it.status, it.leftAt) },
+            )
 
         val participants = mutableListOf<TripDetailResult.Participant>()
         for (tripMember in orderedMembers) {
             val isWithdrawn = tripMember.status == TripMemberStatus.WITHDRAWN
-            val tripNickname =
-                if (isWithdrawn) withdrawnNames.getValue(checkNotNull(tripMember.id)) else checkNotNull(tripMember.tripNickname)
             val tripMemberId = checkNotNull(tripMember.id)
+            val tripNickname =
+                when (tripMember.status) {
+                    TripMemberStatus.MEMBER,
+                    TripMemberStatus.GUEST,
+                    -> checkNotNull(tripMember.tripNickname)
+
+                    TripMemberStatus.LEFT -> leftNames.getValue(tripMemberId)
+
+                    TripMemberStatus.WITHDRAWN -> withdrawnNames.getValue(tripMemberId)
+                }
             val profileImageKey =
                 if (tripMember.status == TripMemberStatus.MEMBER) tripMember.memberId?.let { profileImageKeys[it] } else null
             val profileImageUrl = profileImageKey?.let { profileImageUrlPort.createUrl(it) }
@@ -110,7 +124,7 @@ class GetTripDetailUseCase(
         )
     }
 
-    /** 참여 중인 관리자를 맨 앞에 둡니다. 나간 관리자나 탈퇴한 관리자는 상태의 순서를 따라 탈퇴 번호가 탈퇴 순서와 어긋나지 않게 합니다. */
+    /** 참여 중인 관리자를 맨 앞에 둡니다. 나간 관리자나 탈퇴한 관리자는 상태의 순서를 따라 나간 번호와 탈퇴 번호가 각 순서와 어긋나지 않게 합니다. */
     private fun order(tripMember: TripMember): Int {
         if (tripMember.role == TripMemberRole.ADMIN && tripMember.status == TripMemberStatus.MEMBER) {
             return 0

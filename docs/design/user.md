@@ -108,6 +108,7 @@ sequenceDiagram
 - 관련 정산 행은 탈퇴 회원이 포함 지출의 결제자나 부담자이거나 송금 관계의 송금인이나 수령인인 발행 정산과, 탈퇴 회원이 관리자인 여행의 `DRAFT`다.
 - 서버 배치는 `withdrawn_on`이 한국 시간 오늘의 90일 전 날짜보다 이른 `withdrawal_reason` 행을 삭제한다. 사유 행에는 탈퇴 시각이 없으므로 날짜로 판단한다.
 - 서버는 탈퇴 회원의 `trip_nickname`을 다른 문구로 바꾸지 않고 NULL로 비운다. `탈퇴한 사용자 N`은 조회할 때 같은 여행 탈퇴 회원의 탈퇴 시각 순서로 정하므로 저장하지 않는다. 탈퇴 시각은 회원이면 `member.withdrawn_at`, 관리자 탈퇴로 탈퇴한 비로그인 참여자면 `trip_member.updated_at`이고, 시각이 같으면 여행 참여자 ID 순이다. 이후 다른 회원이 탈퇴해도 기존 번호는 바뀌지 않는다.
+- 나간 회원이 탈퇴하면 서버는 `trip_member.left_at`을 지우지 않고, 그 회원을 `탈퇴한 사용자 N`으로 표시하면서 `나간 회원 N`의 순서에는 계속 센다([여행 설계서](trip.md#처리-흐름)).
 - 관리자 탈퇴로 탈퇴한 비로그인 참여자의 정산 기록과 그 참여자가 결제한 지출도 위 표의 탈퇴 회원 행과 같은 시점과 범위로 삭제한다. 완료, 취소된 정산의 기록은 관리자 탈퇴 때 삭제하고, 90일 배치의 탈퇴일은 `trip_member.updated_at`이다. 이유: [ADR user-delete-guest-records-on-admin-withdrawal](../adr/2026-12-18-user-delete-guest-records-on-admin-withdrawal.md)
 - 공동 기록에서 탈퇴 회원은 참여자 상태 `WITHDRAWN`으로 구분한다. 표시 문구는 [공동 기록과 미완료 정산](https://github.com/JECT-Study/Billit-5th-Docs/blob/main/policy/user.md#공동-기록과-미완료-정산)을 따른다.
 - `UNIQUE (trip_id, trip_nickname)`은 NULL끼리 중복으로 보지 않으므로, 같은 여행에서 여러 회원이 탈퇴해도 서버는 제약 위반 없이 닉네임을 비운다. 제약은 [여행 설계서](trip.md#저장-데이터)를 따른다.

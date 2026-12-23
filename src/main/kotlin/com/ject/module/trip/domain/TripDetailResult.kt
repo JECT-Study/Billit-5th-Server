@@ -24,7 +24,7 @@ data class TripDetailResult(
     val participants: List<Participant>,
 ) {
     /**
-     * [memberId]는 비로그인 참여자와 탈퇴 회원이면 `null`이고, [tripNickname]은 탈퇴 회원이면 '탈퇴한 사용자 N'입니다.
+     * [memberId]는 비로그인 참여자와 탈퇴 회원이면 `null`이고, [tripNickname]은 나간 회원이면 '나간 회원 N', 탈퇴 회원이면 '탈퇴한 사용자 N'입니다.
      * [profileImageUrl]은 프로필 이미지를 1시간 동안 열 수 있는 주소이며, 참여 중인 회원이 프로필 이미지를 등록했고 주소를 만들었을 때만 값이 있습니다.
      */
     data class Participant(

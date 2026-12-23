@@ -5,6 +5,7 @@ import com.ject.module.notification.domain.NotificationListResult
 import com.ject.module.notification.domain.NotificationMessage
 import com.ject.module.notification.domain.NotificationRepository
 import com.ject.module.notification.implement.ParticipantNameResolver
+import com.ject.module.trip.domain.LeftParticipantNamePolicy
 import com.ject.module.trip.domain.TripMemberStatus
 import com.ject.module.trip.domain.TripRepository
 import com.ject.module.trip.domain.WithdrawnParticipantNamePolicy
@@ -26,6 +27,7 @@ class ListNotificationsUseCase(
      *    삭제 배치가 아직 지우지 않은 알림도 기간이 지났으면 뺍니다.
      * 2. 문구는 조회할 때의 여행 이름과 여행방 닉네임으로 만듭니다. 나간 여행과 삭제된 여행의 알림도 보여 줍니다.
      * 3. 문구의 `○○`이 탈퇴 회원이면 [WithdrawnParticipantNamePolicy]에 따라 여행의 탈퇴 회원 전체를 세어 '탈퇴한 사용자 N'으로 부릅니다.
+     *    나간 회원이면 [LeftParticipantNamePolicy]에 따라 여행에서 나간 순서대로 세어 '나간 회원 N'으로 부릅니다.
      * 4. 여행이 삭제됐거나 요청한 회원이 그 여행에 참여 중(`MEMBER`)이 아니면 여행을 열 수 없다고 표시합니다. 여행이 없는 마케팅 수신 동의 알림도 열 수 없다고 표시합니다.
      *
      * 전체 건수와 페이지 항목이 같은 시점의 데이터를 보도록 `REPEATABLE READ` 읽기 전용 트랜잭션 하나로 조회합니다.

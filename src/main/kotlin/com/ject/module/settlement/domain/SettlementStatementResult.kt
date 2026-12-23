@@ -32,7 +32,7 @@ data class SettlementStatementResult(
     val transfers: List<SettlementDetailResult.Transfer>,
     val expenses: List<Expense>,
 ) {
-    /** [tripNickname]은 탈퇴 회원이면 '탈퇴한 사용자 N'입니다. */
+    /** [tripNickname]은 나간 회원이면 '나간 회원 N', 탈퇴 회원이면 '탈퇴한 사용자 N'입니다. */
     data class Participant(
         val tripMemberId: Long,
         val tripNickname: String,
