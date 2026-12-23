@@ -140,8 +140,10 @@ class MemberRepositoryAdapter(
     override fun withdrawIfActive(
         memberId: Long,
         withdrawnAt: Instant,
+        joinedBefore: Instant?,
     ): MemberWithdrawalResult? {
         val member = memberJpaRepository.findByIdAndStatusForUpdate(memberId, MemberStatus.ACTIVE) ?: return null
+        if (joinedBefore != null && checkNotNull(member.createdAt) >= joinedBefore) return null
         memberJpaRepository.withdraw(memberId, MemberStatus.WITHDRAWN, withdrawnAt)
         return MemberWithdrawalResult(
             profileImageKey = member.profileImageKey,

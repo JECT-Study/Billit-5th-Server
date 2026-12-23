@@ -119,12 +119,14 @@ interface MemberRepository {
      * 선택 동의 시각과 프로필 이미지 객체 키를 지웁니다.
      *
      * - 반환값: 탈퇴 처리했으면 지우기 전 프로필 이미지 객체 키를 담아 반환하고, 회원이 없거나 가입을 마친 회원이 아니면 바꾸지 않고 `null`을 반환합니다.
+     * - [joinedBefore]를 지정하면 그 시각이나 그 뒤에 가입을 시작한 회원은 바꾸지 않고 `null`을 반환합니다.
      * - 같은 회원의 요청이 동시에 오면 늦은 요청은 앞 요청의 커밋을 기다린 뒤 `null`을 받습니다.
      * - 트랜잭션: 잠금과 변경이 호출하는 UseCase의 트랜잭션에 참여합니다.
      */
     fun withdrawIfActive(
         memberId: Long,
         withdrawnAt: Instant,
+        joinedBefore: Instant? = null,
     ): MemberWithdrawalResult?
 
     /**
