@@ -28,7 +28,7 @@ object LeftTripNamePolicy {
                 .mapNotNull { trip ->
                     val closed = closedEvent(trip) ?: return@mapNotNull null
                     val issuedAt = firstIssuedAt[trip.tripId] ?: return@mapNotNull null
-                    NumberedTrip(trip.tripId, closed.first, maxOf(closed.second, issuedAt))
+                    NumberedTrip(trip.tripId, closed.prefix, maxOf(closed.at, issuedAt))
                 }.groupBy { it.prefix }
                 .flatMap { (prefix, group) ->
                     group
@@ -39,15 +39,21 @@ object LeftTripNamePolicy {
     }
 
     /** 먼저 일어난 일을 기준으로 이름의 앞부분과 그 시각을 정합니다. 나간 시각과 삭제 시각이 같으면 나간 것으로 봅니다. */
-    private fun closedEvent(trip: MemberTripResult): Pair<String, Instant>? {
+    private fun closedEvent(trip: MemberTripResult): ClosedEvent? {
         val leftAt = trip.leftAt
         val deletedAt = trip.tripDeletedAt
         return when {
-            leftAt != null && (deletedAt == null || !leftAt.isAfter(deletedAt)) -> LEFT_NAME_PREFIX to leftAt
-            deletedAt != null -> DELETED_NAME_PREFIX to deletedAt
+            leftAt != null && (deletedAt == null || !leftAt.isAfter(deletedAt)) -> ClosedEvent(LEFT_NAME_PREFIX, leftAt)
+            deletedAt != null -> ClosedEvent(DELETED_NAME_PREFIX, deletedAt)
             else -> null
         }
     }
+
+    /** 회원이 여행을 볼 수 없게 된 일입니다. [prefix]는 표시 이름의 앞부분이고 [at]은 그 일이 일어난 시각입니다. */
+    private data class ClosedEvent(
+        val prefix: String,
+        val at: Instant,
+    )
 
     private data class NumberedTrip(
         val tripId: Long,
