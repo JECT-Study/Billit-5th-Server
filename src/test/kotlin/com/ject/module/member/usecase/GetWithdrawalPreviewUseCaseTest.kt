@@ -20,6 +20,12 @@ class GetWithdrawalPreviewUseCaseTest : IntegrationTestSupport() {
         afterEach {
             tripIds.forEach { id ->
                 jdbc.update("DELETE FROM transfer WHERE trip_id = ?", id)
+                jdbc.update(
+                    "DELETE FROM settlement_expense_share WHERE settlement_expense_id IN (SELECT id FROM settlement_expense WHERE trip_id = ?)",
+                    id,
+                )
+                jdbc.update("DELETE FROM settlement_expense WHERE trip_id = ?", id)
+                jdbc.update("DELETE FROM expense WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM settlement WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM trip_member WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM trip WHERE id = ?", id)
@@ -70,6 +76,35 @@ class GetWithdrawalPreviewUseCaseTest : IntegrationTestSupport() {
                             WithdrawalPreviewResult.IncompleteTrip(joined, "도쿄 여행", 1),
                         ),
                     affectedCreatedTripIds = listOf(created, settledOnly),
+                )
+        }
+
+        test("나갔거나 삭제된 여행은 원래 이름 대신 내 정산 목록과 같은 이름으로 반환한다") {
+            // given
+            val me = createMember("ACTIVE")
+            val other = createMember("ACTIVE")
+            val (left, deleted, joined) =
+                listOf("도쿄 여행", "파리 여행", "오사카 여행").map { name ->
+                    val trip = createTrip(name)
+                    val admin = addTripMember(trip, other, "ADMIN")
+                    val mine = addTripMember(trip, me, "MEMBER")
+                    val settlement = createSettlement(trip, "IN_PROGRESS")
+                    includeExpense(trip, settlement, payer = admin, share = mine)
+                    insertTransfer(trip, settlement, mine, admin, received = false)
+                    trip
+                }
+            jdbc.update("UPDATE trip_member SET status = 'LEFT', left_at = now() WHERE trip_id = ? AND member_id = ?", left, me)
+            jdbc.update("UPDATE trip SET deleted_at = now() WHERE id = ?", deleted)
+
+            // when
+            val result = getWithdrawalPreviewUseCase.get(me)
+
+            // then
+            result.incompleteTrips shouldBe
+                listOf(
+                    WithdrawalPreviewResult.IncompleteTrip(left, "나간 여행방 1", 1),
+                    WithdrawalPreviewResult.IncompleteTrip(deleted, "삭제된 여행방 1", 1),
+                    WithdrawalPreviewResult.IncompleteTrip(joined, "오사카 여행", 1),
                 )
         }
 
@@ -166,6 +201,43 @@ class GetWithdrawalPreviewUseCaseTest : IntegrationTestSupport() {
                 status,
             ),
         )
+
+    /** [payer]가 결제하고 [share]가 부담한 100원 지출을 넣고, 확정할 때처럼 정산의 포함 지출과 부담액 스냅샷으로 복사합니다. */
+    private fun includeExpense(
+        tripId: Long,
+        settlementId: Long,
+        payer: Long,
+        share: Long,
+    ) {
+        val expenseId =
+            jdbc.queryForObject(
+                "INSERT INTO expense (trip_id, idempotency_key, name, split_type, original_amount, discount_amount, amount, " +
+                    "currency, paid_date, payer_trip_member_id, created_by_trip_member_id, payment_method, exchange_rate, " +
+                    "exchange_rate_source, krw_amount, settlement_id, created_at, updated_at) " +
+                    "VALUES (?, ?, '식사', 'EQUAL', 100, 0, 100, 'KRW', '2026-11-05', ?, ?, 'CARD', 1, 'MANUAL', 100, ?, now(), now()) " +
+                    "RETURNING id",
+                Long::class.java,
+                tripId,
+                UUID.randomUUID(),
+                payer,
+                payer,
+                settlementId,
+            )
+        val settlementExpenseId =
+            jdbc.queryForObject(
+                "INSERT INTO settlement_expense (settlement_id, trip_id, expense_id, name, paid_date, payment_method, " +
+                    "payer_trip_member_id, currency, amount, exchange_rate, krw_amount, created_at, updated_at) " +
+                    "SELECT settlement_id, trip_id, id, name, paid_date, payment_method, payer_trip_member_id, currency, amount, " +
+                    "exchange_rate, krw_amount, now(), now() FROM expense WHERE id = ? RETURNING id",
+                Long::class.java,
+                expenseId,
+            )
+        jdbc.update(
+            "INSERT INTO settlement_expense_share (settlement_expense_id, trip_member_id, amount, krw_amount) VALUES (?, ?, 100, 100)",
+            settlementExpenseId,
+            share,
+        )
+    }
 
     private fun insertTransfer(
         tripId: Long,
