@@ -16,7 +16,7 @@ private val log = KotlinLogging.logger {}
 
 | 상황 | 기록할 내용 |
 | --- | --- |
-| 요청 완료 | 요청 ID, HTTP 메서드, 경로, 상태 코드, 처리 시간 |
+| 요청 완료 | 요청 ID, HTTP 메서드, 경로, 상태 코드, 처리 시간, 오류 응답의 오류 코드, 입력 오류가 난 필드 이름, 인증 실패 이유, 인증된 요청의 회원 ID |
 | 중요한 업무 처리 | 이벤트 이름, 필요한 최소 식별자, 결과 |
 | 장애 | 이벤트 이름, 실패 단계, 원인 예외 |
 
@@ -32,6 +32,8 @@ private val log = KotlinLogging.logger {}
 - 이메일과 전화번호 등 개인정보 원문
 
 외부 응답과 예외 메시지에도 민감정보가 포함될 수 있습니다. 객체 전체를 넘기지 않고 필요한 필드를 선택합니다.
+
+PostgreSQL은 제약 위반 오류의 상세 문구에 입력값을 담습니다. JDBC 설정 `logServerErrorDetail=false`로 상세 문구를 제외하고, 원인은 남아 있는 제약 이름으로 확인합니다.
 
 ### 업무 로그 예시
 
@@ -68,7 +70,7 @@ log.error(exception) { "event=operation_failed stage=database_write" }
 
 [HttpLoggingFilter](../../src/main/kotlin/com/ject/global/logging/HttpLoggingFilter.kt)가 요청 헤더 `X-Request-Id`를 확인합니다. 영문자, 숫자와 `._:-`로 구성된 1~128자 값만 사용하고, 없거나 형식이 맞지 않으면 UUID를 생성합니다. 요청 ID는 MDC의 `requestId`와 응답 헤더 `X-Request-Id`에 기록합니다.
 
-요청 완료 로그는 HTTP 메서드, URI, 상태 코드와 처리 시간을 포함합니다. MVC 라우트 패턴이 있으면 실제 경로 대신 패턴을 기록합니다. 쿼리 문자열과 요청, 응답 본문은 기록하지 않습니다. `/actuator`와 하위 경로는 요청 완료 로그에서 제외합니다.
+요청 완료 로그는 HTTP 메서드, URI, 상태 코드와 처리 시간을 포함합니다. MVC 라우트 패턴이 있으면 실제 경로 대신 패턴을 기록합니다. 쿼리 문자열과 요청, 응답 본문은 기록하지 않습니다. `/actuator`와 하위 경로, 상태 확인 경로 `/healthz`, `/readyz`는 요청 완료 로그에서 제외합니다.
 
 처리되지 않은 예외로 요청이 종료됐고 응답 상태가 오류로 설정되지 않았다면 완료 로그의 상태는 `500`으로 기록합니다. 예외 스택은 최종 예외 처리 경계에서 기록합니다.
 

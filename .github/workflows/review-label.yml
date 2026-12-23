@@ -1,0 +1,43 @@
+# 리뷰 포인트에 🔴이 있는 PR에 리뷰 라벨이 붙었는지 검사한다. 기준은 docs/contributing/git-workflow.md의 라벨과 검증을 따른다.
+name: Review Label
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, edited, labeled, unlabeled]
+
+permissions: {}
+
+concurrency:
+  group: review-label-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review-label:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check review label
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+        run: |
+          # 리뷰 포인트 섹션에서 `🔴 [파일명:줄](링크)` 형식의 줄만 찾는다. 인라인 코드의 주석 기호를 주석으로 읽지 않도록 코드를 먼저 지운다.
+          red_points="$(printf '%s' "$PR_BODY" | perl -0777 -ne '
+            s/\r//g;
+            s/^[ \t]*(`{3,}|~{3,}).*?^[ \t]*\1[^\n]*$//gms;
+            s/`[^`\n]+`//g;
+            s/<!--.*?-->//gs;
+            print "$1\n" if /^## 리뷰 포인트[ \t]*\n(.*?)(?=^## |\z)/ms;
+          ' | grep -E '^[[:space:]]*(([-*+]|[0-9]+[.)])[[:space:]]+)?🔴[[:space:]]*\[' || true)"
+
+          if [ -z "$red_points" ]; then
+            echo "리뷰 포인트에 🔴이 없어 통과합니다."
+          elif jq -e 'index("⏩skip-review")' <<< "$PR_LABELS" > /dev/null; then
+            echo "::warning::⏩skip-review 라벨이 있어 리뷰 없이 통과합니다."
+          elif jq -e 'index("🙏review-plz")' <<< "$PR_LABELS" > /dev/null; then
+            echo "🙏review-plz 라벨이 있어 통과합니다. 병합하려면 작성자 외 팀원 1명의 Approve가 필요합니다."
+          else
+            echo "::error::리뷰 포인트에 🔴이 있습니다. 🙏review-plz 라벨과 Reviewers를 지정하세요. 급한 PR이면 ⏩skip-review 라벨을 붙이세요."
+            printf '%s\n' "$red_points"
+            exit 1
+          fi

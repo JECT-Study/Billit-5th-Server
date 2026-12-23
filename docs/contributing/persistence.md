@@ -64,25 +64,37 @@ Flyway 이력이 없는 기존 DB에 적용할 때는 스키마, 보존 데이�
 
 타임스탬프는 버전 중복을 줄이는 수단이며 병합 순서와 SQL 충돌을 보장하지 않습니다. PR은 최신 대상 브랜치를 합친 결과로 검증하고, 대상 브랜치가 바뀌면 다시 검증합니다.
 
+## 스키마 문서
+
+[스키마 문서](../schema/README.md)는 migration을 적용한 DB에서 [tbls](https://github.com/k1LoW/tbls)로 생성한 테이블 정의와 ERD입니다. 직접 수정하지 않습니다. 생성 설정은 [`tbls.yml`](../../tbls.yml)에서 관리합니다.
+
+migration이나 `tbls.yml`을 변경하면 Docker를 실행한 상태로 저장소 루트에서 문서를 다시 생성하고 같은 PR에 포함합니다.
+
+```bash
+scripts/schema-docs.sh
+```
+
+- 테이블을 추가하면 `tbls.yml`의 `viewpoints`에서 소유 업무의 `tables`와 소유 그룹에 넣습니다. 다른 업무의 테이블을 외래 키로 참조하면 그 테이블을 `tables`와 `다른 업무` 그룹에 넣습니다.
+- PR의 `Schema Docs` 워크플로가 `scripts/schema-docs.sh check`로 문서가 migration 결과와 일치하는지 검사합니다.
+
 ## Base Entity
 
-생성, 수정, 삭제 시각을 공통으로 관리하는 Entity는 `@MappedSuperclass`로 선언한 추상 `BaseEntity`를 상속합니다. BaseEntity는 공통 필드와 생성, 수정 시각의 자동 기록을 담당합니다. 생성, 수정, 삭제의 업무 규칙과 상태 변경은 개별 Entity와 유스케이스에서 명시합니다. 공통 필드 전체가 필요하지 않은 Entity에 상속을 강제하지 않습니다.
+생성과 수정 시각을 공통으로 관리하는 Entity는 `@MappedSuperclass`로 선언한 추상 `BaseEntity`를 상속합니다. BaseEntity는 생성과 수정 시각의 자동 기록을 담당합니다. 삭제 시각과 삭제 여부 확인, 삭제의 업무 규칙과 상태 변경은 해당 업무의 Entity와 유스케이스에서 관리합니다. 공통 필드 전체가 필요하지 않은 Entity에 상속을 강제하지 않습니다.
 
 | 프로퍼티 | 컬럼 | 기준 |
 | --- | --- | --- |
 | `createdAt` | `created_at` | 최초 저장 시 기록하고 이후 변경하지 않습니다. |
 | `updatedAt` | `updated_at` | 최초 저장 시 생성 시각과 같은 값으로 기록하고 Entity 수정 시 갱신합니다. |
-| `deletedAt` | `deleted_at` | 기본값은 `null`이며 업무에서 삭제할 때 삭제 시각을 명시적으로 기록합니다. |
 
-세 시각은 `Instant`로 선언합니다. 타입과 DB 저장 형식은 [시간 처리](../operations/time.md)를 따릅니다. 외부 코드가 시각을 임의로 변경하지 못하도록 setter를 제한합니다. 저장 전 미설정 상태를 표현하려면 nullable 타입을 사용하고 임의의 과거 시각을 기본값으로 넣지 않습니다. 상속 Entity의 테이블에는 Flyway migration으로 공통 컬럼을 정의하며, `deleted_at`은 nullable `TIMESTAMPTZ`로 정의합니다.
+두 시각은 `Instant`로 선언합니다. 타입과 DB 저장 형식은 [시간 처리](../operations/time.md)를 따릅니다. 외부 코드가 시각을 임의로 변경하지 못하도록 setter를 제한합니다. 저장 전 미설정 상태를 표현하려면 nullable 타입을 사용하고 임의의 과거 시각을 기본값으로 넣지 않습니다. 상속 Entity의 테이블에는 Flyway migration으로 생성과 수정 시각 컬럼을 정의합니다. 논리 삭제를 사용하는 업무의 Entity에만 `deletedAt`을 선언하고, 해당 테이블의 `deleted_at`은 nullable `TIMESTAMPTZ`로 정의합니다.
 
 식별자와 생성 전략은 개별 Entity에서 정의합니다. 별도의 삭제 여부 플래그, 업무 상태와 `@Version`은 해당 업무의 요구사항에 따라 선언하고 Base Entity에 일괄 추가하지 않습니다. `equals`, `hashCode`와 `toString`도 공통 필드만으로 일괄 구현하지 않습니다.
 
 ### 삭제와 조회
 
-Entity의 삭제 여부는 `BaseEntity.isDeleted()`로 확인합니다. `deletedAt`이 `null`이 아니면 `true`를 반환합니다. 공통 필드에서 계산하는 상태 확인 메서드는 BaseEntity에 두고, 상태 변경이나 업무별 판단은 포함하지 않습니다.
+논리 삭제를 사용하는 Entity는 `isDeleted()`로 삭제 여부를 확인합니다. 해당 Entity의 `deletedAt`이 `null`이 아니면 `true`를 반환합니다.
 
-논리 삭제는 개별 Entity의 `delete(deletedAt: Instant)`처럼 의도를 드러내는 업무 메서드에서 `deletedAt`을 설정합니다. 유스케이스는 주입받은 `Clock`에서 시각을 구해 전달합니다. 삭제 가능 조건, 중복 삭제와 복구 정책은 해당 업무에서 정의하며 BaseEntity에 공통 삭제 동작을 넣지 않습니다.
+논리 삭제는 개별 Entity의 `delete(deletedAt: Instant)`처럼 의도를 드러내는 업무 메서드에서 `deletedAt`을 설정합니다. 수정 잠금이나 정산 점유처럼 다른 요청과 경합하는 조건을 지켜야 하는 논리 삭제는 [ExpenseRepository](../../src/main/kotlin/com/ject/module/expense/domain/ExpenseRepository.kt)의 `deleteExpenseIfUnlocked`처럼 조건부 UPDATE 한 번으로 `deleted_at`과 `updated_at`을 함께 기록하고, 변경된 행 수로 실패를 판별합니다. 유스케이스는 주입받은 `Clock`에서 시각을 구해 전달합니다. 삭제 가능 조건, 중복 삭제와 복구 정책은 해당 업무에서 정의하며 BaseEntity에 공통 삭제 동작을 넣지 않습니다.
 
 `@SQLDelete`, `@SQLRestriction`, `@Where`, `@SoftDelete`나 전역 필터로 삭제 동작과 조회 조건을 암묵적으로 적용하지 않습니다. 논리 삭제를 `Repository.delete()`나 `deleteById()`로 표현하지 않습니다. 물리 삭제는 해당 업무에서 명시적으로 허용한 경우에만 실행합니다.
 
@@ -168,6 +180,26 @@ JPA는 SQL 실행과 제약 위반이 flush나 commit 시점에 발생할 수 �
 
 DB 롤백이 외부 API 호출이나 다른 저장소의 변경까지 되돌리지는 않습니다. 트랜잭션 완료 전후의 부수 효과와 실패 결과를 구분합니다. 외부 부수 효과가 있는 유스케이스 전체를 멱등성 검토 없이 자동 재시도하지 않습니다.
 
+### 예외: Repository 메서드의 트랜잭션
+
+업무 실패로 응답하면서도 DB 변경은 반드시 남겨야 하는 경우와, 외부 API 호출을 사이에 둔 흐름에서 DB 트랜잭션을 열어 두지 않아야 하는 경우에만 UseCase가 아닌 단일 조건부 쿼리 메서드에 `@Transactional`을 둡니다. UseCase에 트랜잭션을 두면 실패 응답을 위해 던진 예외가 그 변경까지 롤백합니다. 이 경우 각 UPDATE는 조건부 UPDATE 한 번으로 끝나야 하며, 여러 변경을 하나로 묶어야 하는 흐름에는 쓰지 않습니다.
+
+| 위치 | 변경 | 이유 |
+| --- | --- | --- |
+| [AuthSessionJpaRepository](../../src/main/kotlin/com/ject/module/auth/infra/persistence/jpa/AuthSessionJpaRepository.kt)의 `revokeIfActive` | 이미 사용된 Refresh Token이 다시 제출됐을 때의 로그인 세션 종료 | 401로 응답하면서도 세션 종료는 반영돼야 탈취된 토큰을 막을 수 있습니다. |
+| [AppleRefreshTokenJpaRepository](../../src/main/kotlin/com/ject/module/auth/infra/persistence/jpa/AppleRefreshTokenJpaRepository.kt)의 `upsert`, `deleteByMemberIdAndEncryptedRefreshToken` | 애플 Refresh Token 저장·삭제 | [SocialLoginUseCase](../../src/main/kotlin/com/ject/module/auth/usecase/SocialLoginUseCase.kt)와 애플 연결 해제는 애플 토큰 API 호출을 사이에 두므로 DB 트랜잭션을 외부 호출 동안 열어 두지 않습니다. 각 쓰기는 조건부 쿼리 한 번이고, 하나가 실패해도 앞의 쓰기를 되돌릴 필요가 없습니다(다음 로그인에서 다시 저장합니다). |
+| [MemberJpaRepository](../../src/main/kotlin/com/ject/module/member/infra/persistence/jpa/MemberJpaRepository.kt)의 `updateRegistrationTokenIssuedAtByIdAndStatus` | 가입 중 회원의 마지막 가입 전용 토큰 발급 시각 기록 | 위 애플 Refresh Token 저장과 같은 [SocialLoginUseCase](../../src/main/kotlin/com/ject/module/auth/usecase/SocialLoginUseCase.kt) 흐름이며, 제공자 호출을 마친 뒤 쓰고 가입 중 회원 생성이 유니크 제약 위반으로 실패하면 다시 조회해야 하므로 UseCase에 트랜잭션을 두지 않습니다. 발급 시각은 가입 전용 토큰을 응답하기 전에 커밋돼야 [가입 중 회원 주기 삭제](../operations/configuration.md#가입-중-회원-주기-삭제)가 그 회원 행을 지우지 않습니다. 조건부 UPDATE 한 번이고, 바뀐 행이 없으면 회원을 다시 조회합니다. |
+| [ReferenceExchangeRateJpaRepository](../../src/main/kotlin/com/ject/module/exchangerate/infra/persistence/jpa/ReferenceExchangeRateJpaRepository.kt)의 `insertIfAbsent` | 고시 기관에서 받은 기준 환율 저장 | [GetReferenceExchangeRateUseCase](../../src/main/kotlin/com/ject/module/exchangerate/usecase/GetReferenceExchangeRateUseCase.kt)는 고시 기관 API 호출 뒤에 저장하므로 호출 동안 DB 트랜잭션을 열어 두지 않습니다. `INSERT ... ON CONFLICT DO NOTHING` 한 번으로 끝나며, 동시에 저장해도 한 행만 남고 늦은 요청은 오류 없이 받은 환율로 응답합니다. |
+
+### 예외: 유니크 제약 위반 뒤 다시 조회하는 저장
+
+같은 요청이 동시에 와서 늦은 요청이 유니크 제약 위반으로 실패할 때, 먼저 저장된 결과를 다시 조회해 응답해야 하는 경우에만 UseCase에 트랜잭션을 두지 않습니다. PostgreSQL은 오류가 난 트랜잭션에서 더 조회할 수 없기 때문입니다. 함께 저장할 변경은 `implement`의 협력 객체 메서드 하나에 `@Transactional`로 묶고, Repository Adapter가 SQLSTATE와 제약 이름으로 위반을 구분해 업무 예외로 바꿉니다. UseCase는 그 예외를 트랜잭션 밖에서 받아 새 조회로 결과를 찾습니다. 다른 제약 위반은 원래 실패를 유지합니다.
+
+| 위치 | 변경 | 이유 |
+| --- | --- | --- |
+| [TripCreator](../../src/main/kotlin/com/ject/module/trip/implement/TripCreator.kt)의 `create` | 여행, 여행 생성 고유키와 관리자 참여 정보 저장 | 같은 고유키의 생성 요청이 동시에 오면 늦은 요청은 `uq_trip_idempotency_key` 위반으로 롤백되고, [CreateTripUseCase](../../src/main/kotlin/com/ject/module/trip/usecase/CreateTripUseCase.kt)가 새 조회로 먼저 만든 여행을 찾아 같은 회원이면 그 여행을 반환합니다. 초대 코드가 겹쳐 `uq_trip_invite_code` 위반이 나면 새 코드로 다시 저장합니다. |
+| [ExpenseDraftCreator](../../src/main/kotlin/com/ject/module/expense/implement/ExpenseDraftCreator.kt)의 `create` | 지출 임시저장본과 지출 임시저장본 생성 고유키 저장 | 같은 고유키의 생성 요청이 동시에 오면 늦은 요청은 `uq_expense_draft_idempotency_key` 위반으로 롤백되고, [CreateExpenseDraftUseCase](../../src/main/kotlin/com/ject/module/expense/usecase/CreateExpenseDraftUseCase.kt)가 새 조회로 먼저 만든 지출 임시저장본을 찾아 같은 회원과 여행이면 그 지출 임시저장본을 반환합니다. 다시 조회할 때 지출 임시저장본이 이미 삭제됐으면 새로 저장하지 않고 409로 거절합니다. |
+
 ## 동시성과 제약조건
 
 사전 조회는 경쟁 요청 사이의 중복이나 상태 변경을 막지 못합니다. 업무 규칙에 따라 DB 제약조건, 조건부 UPDATE, 낙관적 잠금이나 비관적 잠금으로 변경을 보호합니다. 적용 방식은 충돌 시 업무 결과와 재시도 조건을 확인해 결정합니다.
@@ -179,6 +211,10 @@ DB 롤백이 외부 API 호출이나 다른 저장소의 변경까지 되돌리�
 DB 오류는 해당 업무에서 정의한 실패에 대응할 때만 변환합니다. 모든 무결성 오류를 중복으로 처리하거나 원인을 확인하지 않은 채 정상 결과로 바꾸지 않습니다.
 
 제약 위반을 변환할 때는 원인 예외, SQLSTATE와 제약 이름 등 식별 근거를 확인합니다. 예를 들어 PostgreSQL의 `23505`는 유니크 제약 위반을 나타내지만, 어떤 업무의 중복인지는 해당 제약을 확인해야 합니다. 다른 SQL 오류는 원래 실패를 유지합니다.
+
+유니크 제약 위반은 [violatedUniqueConstraint](../../src/main/kotlin/com/ject/global/persistence/DataIntegrityViolations.kt)로 위반한 제약 이름을 얻고, 업무의 Repository Adapter가 제약 이름별로 업무 예외로 바꿉니다. 같은 제약도 기능에 따라 다른 실패가 될 수 있으므로 제약 이름과 업무 오류를 전역에서 한꺼번에 대응시키지 않습니다. 비교할 이름은 migration에서 붙인 제약 이름 그대로 Adapter의 상수로 두고, 제약 이름을 바꾸면 상수도 함께 바꿉니다.
+
+Hibernate의 PostgreSQL dialect는 영어 오류 메시지에서 제약 이름을 읽습니다. DB의 `lc_messages`가 영어가 아니면 제약 이름을 알 수 없어 변환하지 못하고 원래 실패를 유지하므로, 모든 환경의 DB는 오류 메시지를 영어로 설정합니다.
 
 ## 검증
 

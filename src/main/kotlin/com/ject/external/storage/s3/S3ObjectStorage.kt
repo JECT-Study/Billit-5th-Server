@@ -8,6 +8,7 @@ import com.ject.external.storage.StorageAccessUrl
 import software.amazon.awssdk.core.exception.ApiCallAttemptTimeoutException
 import software.amazon.awssdk.core.exception.ApiCallTimeoutException
 import software.amazon.awssdk.core.exception.SdkClientException
+import software.amazon.awssdk.core.sync.RequestBody
 import software.amazon.awssdk.services.s3.S3Client
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest
 import software.amazon.awssdk.services.s3.model.GetObjectRequest
@@ -73,6 +74,28 @@ class S3ObjectStorage(
             return StorageAccessUrl(url = signed.url().toURI(), expiresAt = signed.expiration())
         } catch (exception: SdkClientException) {
             throw clientFailure("createDownloadUrl", exception)
+        }
+    }
+
+    override fun put(
+        key: String,
+        content: ByteArray,
+        contentType: String,
+    ) {
+        require(key.isNotBlank()) { "객체 키는 비어 있거나 공백으로만 구성될 수 없습니다." }
+        val request =
+            PutObjectRequest
+                .builder()
+                .bucket(bucket)
+                .key(key)
+                .contentType(contentType)
+                .build()
+        try {
+            client.putObject(request, RequestBody.fromBytes(content))
+        } catch (exception: S3Exception) {
+            throw storageFailure("put", exception)
+        } catch (exception: SdkClientException) {
+            throw clientFailure("put", exception)
         }
     }
 

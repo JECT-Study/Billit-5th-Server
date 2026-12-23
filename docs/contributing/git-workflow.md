@@ -6,12 +6,20 @@
 2. `develop`에서 작업 브랜치를 생성합니다. 의존 작업은 필요한 변경이 있는 브랜치에서 분기합니다. 브랜치 이름에 이슈 번호를 포함합니다.
 3. 의미 있는 변경 단위로 나누어 커밋합니다.
 4. 독립적인 작업은 `develop`, 의존 작업은 바로 아래 PR의 브랜치를 대상으로 PR을 생성합니다. 생성 전 확인, 이슈 연결과 본문 작성은 [이슈와 PR 작성 지침](issue-pr-writing.md)을 따릅니다.
-5. 작성자 외 팀원 1명의 Approve와 필수 CI 통과 후 머지합니다.
+5. 필수 CI 통과 후 머지합니다. `🙏review-plz` 라벨이 있는 PR은 작성자 외 팀원 1명의 Approve도 받습니다. 급한 PR의 예외는 [라벨과 검증](#라벨과-검증)을 따릅니다. 라벨이 없는 PR은 작성자가 직접 머지하며, 머지한 내용의 책임은 Assignee가 집니다.
 6. 일반 작업 PR은 Squash merge하고 후속 PR이 없는 작업 브랜치를 삭제합니다.
 
 기본 브랜치가 아닌 브랜치 대상 PR은 이슈 자동 종료 여부를 별도로 확인하고, 완료 기준 충족 후 이슈를 종료합니다.
 
 각 PR은 리뷰하고 검증할 수 있는 범위로 나눕니다. 기능, 리팩터링, 대규모 포맷 변경과 의존성 갱신은 가능한 한 별도 PR로 만듭니다.
+
+## 이슈와 PR 제목
+
+이슈와 PR 제목은 `type: 대상과 바꿀 내용` 형식으로 50자 이하로 작성합니다. 작업 유형에 맞는 접두어를 반드시 붙이며, 유형은 [커밋 메시지](#커밋-메시지)의 표를 따릅니다. PR은 Squash merge로 병합하므로 PR 제목이 커밋 제목이 됩니다. 제목의 세부 기준은 [이슈와 PR 작성 지침](issue-pr-writing.md)을 따릅니다.
+
+- `docs: 인증 API 명세`
+- `feat: 소셜 로그인`
+- `fix: 만료 토큰의 오류 응답 코드`
 
 ## 브랜치
 
@@ -66,8 +74,9 @@ feat: 정산 미리보기 화면 추가
 
 - 일반 작업 PR과 hotfix PR은 Squash merge합니다.
 - 릴리스는 `develop`에서 `main`으로 PR을 생성하고 Merge commit으로 머지한 뒤 `v0.1.0` 형식의 태그를 부여합니다.
-- 릴리스 PR에도 작성자 외 1명의 Approve와 필수 CI 통과를 적용합니다.
+- 릴리스 PR에는 `🙏review-plz` 라벨을 붙여 작성자 외 1명의 Approve를 받고, 필수 CI 통과를 적용합니다.
 - 후속 PR이 없는 작업 브랜치는 머지 후 삭제하고 `main`, `develop`은 유지합니다.
+- CodeRabbit은 자동으로 리뷰하지 않습니다. 리뷰가 필요하면 PR에 `@coderabbitai full review`를 코멘트합니다.
 - 모든 리뷰 대화를 해결한 뒤 병합합니다. AI 리뷰도 포함합니다.
 - 리뷰 뒤 변경 사항을 추가하면 다시 검토받습니다.
 
@@ -75,12 +84,15 @@ feat: 정산 미리보기 화면 추가
 
 - 조직에서 미리 구성한 기존 라벨을 사용합니다. 이슈와 PR에는 작업에 해당하는 라벨을 선택합니다.
 - 담당자는 Assignee로 지정하고 작업 유형은 라벨로 구분합니다.
+- PR의 `리뷰 포인트`에 [🔴](issue-pr-writing.md#리뷰-포인트-표기)이 하나라도 있으면 `🙏review-plz` 라벨을 붙이고 Reviewers를 지정합니다. 🔴이 없어도 다른 팀원의 판단이 필요하면 붙입니다. 이유: [ADR review-label-for-red-points](../adr/2026-12-22-review-label-for-red-points.md)
+- 리뷰를 기다릴 수 없는 급한 PR에는 `⏩skip-review` 라벨을 붙이고, `왜 필요한가`에 급한 이유를 씁니다. 이 PR은 🔴이 있어도 Approve 없이 병합할 수 있습니다.
+- 🔴이 있는데 `🙏review-plz`와 `⏩skip-review` 라벨이 모두 없으면 [Review Label](../../.github/workflows/review-label.yml) 검사가 실패합니다. 검사는 `🔴 [파일명:줄](링크)` 형식으로 시작하는 줄만 찾습니다.
 - PR에서 프로젝트가 요구하는 검사, 테스트와 빌드 결과를 확인합니다. 백엔드의 실행 명령은 [실행과 검증](../../AGENTS.md#실행과-검증)과 [Lint](../../.github/workflows/lint.yml), [Test](../../.github/workflows/test.yml)를 따릅니다.
 
 ## GitHub 저장소 설정
 
 - 기본 브랜치를 `develop`으로 지정합니다. `Closes #번호`를 통한 이슈 자동 종료는 기본 브랜치 대상 PR에서 동작하므로 이슈 자동 종료 설정도 활성화합니다.
-- `main`, `develop`에 브랜치 보호를 적용합니다. PR, Approve 1명과 필수 CI 통과를 요구하고 직접 push와 보호 규칙 우회를 허용하지 않습니다.
+- `main`, `develop`에 브랜치 보호를 적용합니다. PR과 필수 CI 통과를 요구하고 직접 push와 보호 규칙 우회를 허용하지 않습니다. 필수 Approve 수는 0명으로 두고, 리뷰는 `🙏review-plz` 라벨로 구분합니다. 두 브랜치 모두 `review-label`을 필수 검사로 지정합니다.
 - Squash merge와 Merge commit을 허용하고 Rebase merge는 비활성화합니다. Merge commit은 릴리스 PR에서만 사용합니다.
 - `main`에는 릴리스 Merge commit을 허용하도록 선형 이력 필수 설정을 적용하지 않습니다.
 - `Automatically delete head branches`를 활성화하고 `main`, `develop`은 보호 규칙으로 삭제를 방지합니다.
@@ -89,6 +101,4 @@ feat: 정산 미리보기 화면 추가
 
 ## 추후 결정 사항
 
-- 이슈 제목 형식
-- PR 제목 형식
-- PR 병합 시 커밋 제목과 본문 형식
+- PR 병합 시 커밋 본문 형식

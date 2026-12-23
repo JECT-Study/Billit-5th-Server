@@ -12,10 +12,23 @@ spring:
         fail-on-numbers-for-enums: true
         read-enums-using-to-string: false
         write-enums-using-to-string: false
+  servlet:
+    multipart:
+      max-file-size: 15MB
+      max-request-size: 16MB
+      file-size-threshold: 16MB
+      resolve-lazily: true
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
   datasource:
     url: jdbc:postgresql://invalid:5432/invalid
     username: invalid
     password: invalid
+    hikari:
+      connection-timeout: 5000
+      data-source-properties:
+        # 제약 위반 오류의 상세 문구에는 사용자가 입력한 값이 들어 있어 로그와 예외 메시지에서 뺍니다.
+        logServerErrorDetail: false
   data:
     redis:
       host: invalid
@@ -45,6 +58,11 @@ app:
   exchange-rate:
     frankfurter:
       source: ECB
+      base-url: https://api.frankfurter.dev
+      connect-timeout: 5s
+      read-timeout: 10s
+    collection:
+      cron: "0 0 * * * *"
   storage:
     enabled: false
     s3:
@@ -59,7 +77,101 @@ app:
     core-pool-size: ${EVENT_EXECUTOR_CORE_POOL_SIZE:2}
     max-pool-size: ${EVENT_EXECUTOR_MAX_POOL_SIZE:4}
     queue-capacity: ${EVENT_EXECUTOR_QUEUE_CAPACITY:100}
+  scheduling:
+    enabled: false
+  auth:
+    jwt:
+      secret: YmlsbGl0LXRlc3Qtb25seS1qd3Qtc2lnbmluZy1rZXktZG8tbm90LXVzZS1vbi1hbnktc2VydmVyLTAwMDAwMA==
+    refresh-token:
+      retry-grace-period: 30s
+    login-history:
+      cleanup-cron: "0 30 3 * * *"
+    apple-revoke-retry:
+      cron: "0 45 3 * * *"
+    social:
+      google:
+        client-id: test-google-client-id
+        jwk-set-uri: http://invalid/google/jwks
+      kakao:
+        native-app-key: test-kakao-native-app-key
+        jwk-set-uri: http://invalid/kakao/jwks
+        admin-key: ""
+        unlink-uri: http://invalid/kakao/unlink
+      apple:
+        client-id: test-apple-client-id
+        team-id: test-apple-team-id
+        key-id: test-apple-key-id
+        private-key-base64: ""
+        private-key-required: false
+        jwk-set-uri: http://invalid/apple/jwks
+        token-uri: http://invalid/apple/token
+        revoke-uri: http://invalid/apple/revoke
+        apple-endpoint-required: false
+    token-encryption:
+      key: YmlsbGl0LXRlc3Qtb25seS10b2tlbi1lbmMta2V5ISE=
+  member:
+    consent:
+      cleanup-cron: "0 40 3 * * *"
+    withdrawal-reason:
+      cleanup-cron: "0 10 3 * * *"
+    rewithdraw-member-ids: ""
+    policy:
+      content-base-url: https://terms.billit.test/terms
+  trip:
+    invitation:
+      base-url: https://billit.test/invitations
+    confirmation:
+      lock-timeout: 2s
+  settlement:
+    withdrawn-records:
+      cleanup-cron: "0 50 3 * * *"
+  notification:
+    cleanup-cron: "0 55 3 * * *"
+    push-receipt-cron: "0 */15 * * * *"
+  expo-push:
+    enabled: false
+    access-token: ""
+    base-url: http://invalid
+    connect-timeout: 2s
+    read-timeout: 10s
+    retry-delays: 1s,2s
+  expense:
+    receipt-recognition:
+      provider: gemini
+  gemini:
+    api-key: ""
+    models: gemini-test-model
+    base-url: http://invalid
+    connect-timeout: 2s
+    read-timeout: 20s
 
 logging:
   pattern:
     level: "%5p [requestId=%X{requestId:-}]"
+
+server:
+  port: 0
+  shutdown: graceful
+  forward-headers-strategy: native
+
+management:
+  server:
+    port: 0
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  metrics:
+    tags:
+      application: ${spring.application.name}
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,db,redis
+          additional-path: "server:/readyz"
+        liveness:
+          include: livenessState
+          additional-path: "server:/healthz"

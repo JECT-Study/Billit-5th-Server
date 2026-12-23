@@ -12,10 +12,23 @@ spring:
         fail-on-numbers-for-enums: true
         read-enums-using-to-string: false
         write-enums-using-to-string: false
+  servlet:
+    multipart:
+      max-file-size: 15MB
+      max-request-size: 16MB
+      file-size-threshold: 16MB
+      resolve-lazily: true
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/billit}
     username: ${DB_USERNAME:postgres}
     password: ${DB_PASSWORD:postgres}
+    hikari:
+      connection-timeout: 5000
+      data-source-properties:
+        # 제약 위반 오류의 상세 문구에는 사용자가 입력한 값이 들어 있어 로그와 예외 메시지에서 뺍니다.
+        logServerErrorDetail: false
   data:
     redis:
       host: ${REDIS_HOST:localhost}
@@ -45,6 +58,11 @@ app:
   exchange-rate:
     frankfurter:
       source: ${EXCHANGE_RATE_SOURCE:ECB}
+      base-url: https://api.frankfurter.dev
+      connect-timeout: 5s
+      read-timeout: 10s
+    collection:
+      cron: "0 0 * * * *"
   storage:
     enabled: ${STORAGE_ENABLED:false}
     s3:
@@ -59,7 +77,104 @@ app:
     core-pool-size: ${EVENT_EXECUTOR_CORE_POOL_SIZE:2}
     max-pool-size: ${EVENT_EXECUTOR_MAX_POOL_SIZE:4}
     queue-capacity: ${EVENT_EXECUTOR_QUEUE_CAPACITY:100}
+  scheduling:
+    enabled: true
+  auth:
+    jwt:
+      secret: ${JWT_SECRET:YmlsbGl0LWxvY2FsLW9ubHktand0LXNpZ25pbmcta2V5LWRvLW5vdC11c2Utb24tZGV2LW9yLXByb2QtMDAwMA==}
+    refresh-token:
+      retry-grace-period: 30s
+    login-history:
+      cleanup-cron: "0 30 3 * * *"
+    apple-revoke-retry:
+      cron: "0 45 3 * * *"
+    social:
+      google:
+        client-id: ${GOOGLE_CLIENT_ID:local-google-client-id}
+        jwk-set-uri: https://www.googleapis.com/oauth2/v3/certs
+      kakao:
+        native-app-key: ${KAKAO_NATIVE_APP_KEY:local-kakao-native-app-key}
+        jwk-set-uri: https://kauth.kakao.com/.well-known/jwks.json
+        admin-key: ${KAKAO_ADMIN_KEY:}
+        unlink-uri: https://kapi.kakao.com/v1/user/unlink
+      apple:
+        client-id: ${APPLE_CLIENT_ID:local-apple-client-id}
+        team-id: ${APPLE_TEAM_ID:local-apple-team-id}
+        key-id: ${APPLE_KEY_ID:local-apple-key-id}
+        private-key-base64: "${APPLE_PRIVATE_KEY_BASE64:}"
+        private-key-required: false
+        jwk-set-uri: https://appleid.apple.com/auth/keys
+        token-uri: https://appleid.apple.com/auth/token
+        revoke-uri: https://appleid.apple.com/auth/revoke
+        apple-endpoint-required: true
+    token-encryption:
+      key: ${AUTH_TOKEN_ENCRYPTION_KEY:YmlsbGl0LWxvY2FsLW9ubHktdG9rZW4tZW5jLWtleSE=}
+  member:
+    consent:
+      cleanup-cron: "0 40 3 * * *"
+    withdrawal-reason:
+      cleanup-cron: "0 10 3 * * *"
+    rewithdraw-member-ids: ${REWITHDRAW_MEMBER_IDS:}
+    policy:
+      content-base-url: ${POLICY_CONTENT_BASE_URL:http://localhost:8080/terms}
+  trip:
+    invitation:
+      base-url: ${TRIP_INVITATION_BASE_URL:http://localhost:3000/invitations}
+    confirmation:
+      lock-timeout: ${TRIP_CONFIRMATION_LOCK_TIMEOUT:2s}
+  settlement:
+    withdrawn-records:
+      cleanup-cron: "0 50 3 * * *"
+  notification:
+    cleanup-cron: "0 55 3 * * *"
+    push-receipt-cron: "0 */15 * * * *"
+  expo-push:
+    enabled: ${EXPO_PUSH_ENABLED:false}
+    access-token: "${EXPO_ACCESS_TOKEN:}"
+    base-url: ${EXPO_PUSH_BASE_URL:https://exp.host}
+    connect-timeout: ${EXPO_PUSH_CONNECT_TIMEOUT:2s}
+    read-timeout: ${EXPO_PUSH_READ_TIMEOUT:10s}
+    retry-delays: 1s,2s
+  expense:
+    receipt-recognition:
+      provider: ${RECEIPT_RECOGNITION_PROVIDER:gemini}
+  gemini:
+    api-key: "${GEMINI_API_KEY:}"
+    models: ${GEMINI_MODELS:gemini-3.8-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite}
+    base-url: ${GEMINI_BASE_URL:https://generativelanguage.googleapis.com}
+    connect-timeout: ${GEMINI_CONNECT_TIMEOUT:2s}
+    read-timeout: ${GEMINI_READ_TIMEOUT:15s}
 
 logging:
   pattern:
     level: "%5p [requestId=%X{requestId:-}]"
+
+server:
+  port: ${PORT:8080}
+  shutdown: graceful
+  forward-headers-strategy: native
+
+management:
+  server:
+    port: ${MANAGEMENT_PORT:8081}
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,db,redis
+          additional-path: "server:/readyz"
+        liveness:
+          include: livenessState
+          additional-path: "server:/healthz"

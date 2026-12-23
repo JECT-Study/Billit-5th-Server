@@ -20,6 +20,14 @@ val expiresAt = now.plus(ttl)
 
 `ttl`은 해당 업무 정책에서 정합니다. 테스트에서는 같은 코드에 고정된 `Clock`을 전달합니다.
 
+### 예외: DB에서 실행하는 작업
+
+pg_cron이 호출하는 DB 함수는 서버를 거치지 않으므로 DB의 `now()`를 기준 시각으로 씁니다. 서버 `Clock`으로 기록한 시각과 비교하면 서버와 DB의 시계 차이만큼 어긋날 수 있으므로, 기준 기간은 그 차이를 넘는 여유를 두고 정합니다.
+
+| 위치 | 비교 대상 |
+| --- | --- |
+| [가입 중 회원 주기 삭제](configuration.md#가입-중-회원-주기-삭제)의 `delete_expired_pending_members` | 서버가 기록한 `member.registration_token_issued_at` |
+
 ## 저장과 API
 
 | 대상 | 기준 |
