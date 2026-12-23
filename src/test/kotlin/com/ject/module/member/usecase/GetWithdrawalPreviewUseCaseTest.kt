@@ -79,12 +79,12 @@ class GetWithdrawalPreviewUseCaseTest : IntegrationTestSupport() {
                 )
         }
 
-        test("나갔거나 삭제된 여행은 원래 이름 대신 내 정산 목록과 같은 이름으로 반환한다") {
+        test("나갔거나 삭제된 여행은 정산이 끝난 여행까지 센 번호 이름으로 반환한다") {
             // given
             val me = createMember("ACTIVE")
             val other = createMember("ACTIVE")
-            val (left, deleted, joined) =
-                listOf("도쿄 여행", "파리 여행", "오사카 여행").map { name ->
+            val (left, deleted, joined, settledLeft) =
+                listOf("도쿄 여행", "파리 여행", "오사카 여행", "교토 여행").map { name ->
                     val trip = createTrip(name)
                     val admin = addTripMember(trip, other, "ADMIN")
                     val mine = addTripMember(trip, me, "MEMBER")
@@ -93,7 +93,11 @@ class GetWithdrawalPreviewUseCaseTest : IntegrationTestSupport() {
                     insertTransfer(trip, settlement, mine, admin, received = false)
                     trip
                 }
-            jdbc.update("UPDATE trip_member SET status = 'LEFT', left_at = now() WHERE trip_id = ? AND member_id = ?", left, me)
+            jdbc.update("UPDATE transfer SET received_at = now() WHERE trip_id = ?", settledLeft)
+            // 정산이 끝난 여행에서 먼저 나가 1번을 받으므로, 미완료 여행은 2번입니다.
+            listOf(settledLeft, left).forEach {
+                jdbc.update("UPDATE trip_member SET status = 'LEFT', left_at = now() WHERE trip_id = ? AND member_id = ?", it, me)
+            }
             jdbc.update("UPDATE trip SET deleted_at = now() WHERE id = ?", deleted)
 
             // when
@@ -102,7 +106,7 @@ class GetWithdrawalPreviewUseCaseTest : IntegrationTestSupport() {
             // then
             result.incompleteTrips shouldBe
                 listOf(
-                    WithdrawalPreviewResult.IncompleteTrip(left, "나간 여행방 1", 1),
+                    WithdrawalPreviewResult.IncompleteTrip(left, "나간 여행방 2", 1),
                     WithdrawalPreviewResult.IncompleteTrip(deleted, "삭제된 여행방 1", 1),
                     WithdrawalPreviewResult.IncompleteTrip(joined, "오사카 여행", 1),
                 )
