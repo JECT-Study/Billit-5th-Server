@@ -390,6 +390,43 @@ class GetSettlementStatementUseCaseTest : IntegrationTestSupport() {
                 result.transfers.all { !it.isReceivable } shouldBe true
             }
         }
+
+        test("정산서 참여자의 표시 이름은 나간 회원이면 먼저 나간 순서로 나간 회원 N이고, 먼저 나간 회원이 탈퇴해도 뒤에 나간 회원의 번호는 바뀌지 않는다") {
+            // given
+            val trip = createTrip()
+            // 번호는 여행에서 나간 회원 전체를 나간 시각 순으로 센다. 가장 먼저 나간 유나는 나간 뒤 탈퇴했다.
+            val laterLeftId = addTripMember(trip.tripId, createMember(), "하준", "LEFT", leftAt = Instant.parse("2026-11-11T00:00:00Z"))
+            val earlierLeftId = addTripMember(trip.tripId, createMember(), "서준", "LEFT", leftAt = Instant.parse("2026-11-10T00:00:00Z"))
+            val leftThenWithdrawnId =
+                addWithdrawnMember(trip, "유나", Instant.parse("2026-11-12T00:00:00Z"), leftAt = Instant.parse("2026-11-09T00:00:00Z"))
+            val settlementId = insertSettlement(trip, "IN_PROGRESS", "SINGLE_CURRENCY", PUBLISHED_AT)
+            includeExpense(trip, settlementId, "KRW", 10000, 10000, payer = laterLeftId, shares = listOf(Share(trip.guestId, 10000)))
+            includeExpense(trip, settlementId, "KRW", 20000, 20000, payer = earlierLeftId, shares = listOf(Share(trip.guestId, 20000)))
+            includeExpense(
+                trip,
+                settlementId,
+                "KRW",
+                30000,
+                30000,
+                payer = leftThenWithdrawnId,
+                shares = listOf(Share(trip.guestId, 30000)),
+            )
+            insertTransfer(trip, settlementId, sender = trip.guestId, receiver = laterLeftId, "KRW", 10000, received = false)
+            insertTransfer(trip, settlementId, sender = trip.guestId, receiver = earlierLeftId, "KRW", 20000, received = false)
+            insertTransfer(trip, settlementId, sender = trip.guestId, receiver = leftThenWithdrawnId, "KRW", 30000, received = false)
+
+            // when
+            val result = getSettlementStatementUseCase.get(trip.adminMemberId, trip.tripId, settlementId, trip.guestId)
+
+            // then
+            result.participants shouldContainExactly
+                listOf(
+                    SettlementStatementResult.Participant(trip.guestId, "서연", TripMemberStatus.GUEST),
+                    SettlementStatementResult.Participant(laterLeftId, "나간 회원 3", TripMemberStatus.LEFT),
+                    SettlementStatementResult.Participant(earlierLeftId, "나간 회원 2", TripMemberStatus.LEFT),
+                    SettlementStatementResult.Participant(leftThenWithdrawnId, "탈퇴한 사용자 1", TripMemberStatus.WITHDRAWN),
+                )
+        }
     }
 
     private fun insertSettlement(
@@ -546,11 +583,12 @@ class GetSettlementStatementUseCaseTest : IntegrationTestSupport() {
         return id
     }
 
-    /** [withdrawnAt]에 탈퇴한 회원을 넣고 여행 참여자를 탈퇴 회원으로 둡니다. */
+    /** [withdrawnAt]에 탈퇴한 회원을 넣고 여행 참여자를 탈퇴 회원으로 둡니다. 나간 뒤 탈퇴한 회원이면 [leftAt]에 나간 시각을 줍니다. */
     private fun addWithdrawnMember(
         trip: TripFixture,
         tripNickname: String,
         withdrawnAt: Instant,
+        leftAt: Instant? = null,
     ): Long {
         val memberId =
             checkNotNull(
@@ -562,16 +600,17 @@ class GetSettlementStatementUseCaseTest : IntegrationTestSupport() {
                 ),
             )
         memberIds.add(memberId)
-        return addTripMember(trip.tripId, memberId, tripNickname, "WITHDRAWN")
+        return addTripMember(trip.tripId, memberId, tripNickname, "WITHDRAWN", leftAt = leftAt)
     }
 
-    /** [memberId]가 없으면 비로그인 참여자입니다. 나간 회원(`LEFT`)은 나간 시각을 함께 넣습니다. */
+    /** [memberId]가 없으면 비로그인 참여자입니다. 나간 회원(`LEFT`)은 [leftAt]을 주지 않으면 지금을 나간 시각으로 넣습니다. */
     private fun addTripMember(
         tripId: Long,
         memberId: Long?,
         tripNickname: String,
         status: String,
         role: String = "MEMBER",
+        leftAt: Instant? = if (status == "LEFT") Instant.now() else null,
     ): Long =
         checkNotNull(
             jdbc.queryForObject(
@@ -583,7 +622,7 @@ class GetSettlementStatementUseCaseTest : IntegrationTestSupport() {
                 tripNickname,
                 role,
                 status,
-                if (status == "LEFT") Timestamp.from(Instant.now()) else null,
+                leftAt?.let(Timestamp::from),
             ),
         )
 

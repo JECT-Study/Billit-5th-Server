@@ -38,6 +38,12 @@ class GetTripDetailUseCaseTest : IntegrationTestSupport() {
     private lateinit var getTripDetailUseCase: GetTripDetailUseCase
 
     @Autowired
+    private lateinit var leaveTripUseCase: LeaveTripUseCase
+
+    @Autowired
+    private lateinit var joinTripUseCase: JoinTripUseCase
+
+    @Autowired
     private lateinit var deleteExpenseUseCase: DeleteExpenseUseCase
 
     @Autowired
@@ -68,7 +74,10 @@ class GetTripDetailUseCaseTest : IntegrationTestSupport() {
             memberIds.clear()
         }
 
-        test("참여자는 관리자, 로그인 참여자, 비로그인 참여자, 나간 회원, 탈퇴 회원 순이고 탈퇴 회원은 먼저 탈퇴한 순서로 '탈퇴한 사용자 N'이 된다") {
+        test(
+            "참여자는 관리자, 로그인 참여자, 비로그인 참여자, 나간 회원, 탈퇴 회원 순이고 나간 회원은 먼저 나간 순서로 '나간 회원 N', " +
+                "탈퇴 회원은 먼저 탈퇴한 순서로 '탈퇴한 사용자 N'이 된다",
+        ) {
             // given
             val adminId = createMember()
             val laterJoinedId = createMember()
@@ -103,13 +112,71 @@ class GetTripDetailUseCaseTest : IntegrationTestSupport() {
                         participant(laterJoined, laterJoinedId, "지훈", TripMemberRole.MEMBER, TripMemberStatus.MEMBER),
                         participant(earlierGuest, null, "서연", TripMemberRole.MEMBER, TripMemberStatus.GUEST),
                         participant(laterGuest, null, "지아", TripMemberRole.MEMBER, TripMemberStatus.GUEST),
-                        participant(earlierLeft, earlierLeftId, "예준", TripMemberRole.MEMBER, TripMemberStatus.LEFT),
-                        participant(laterLeft, laterLeftId, "하준", TripMemberRole.MEMBER, TripMemberStatus.LEFT),
+                        participant(earlierLeft, earlierLeftId, "나간 회원 1", TripMemberRole.MEMBER, TripMemberStatus.LEFT),
+                        participant(laterLeft, laterLeftId, "나간 회원 2", TripMemberRole.MEMBER, TripMemberStatus.LEFT),
                         participant(earlierWithdrawn, null, "탈퇴한 사용자 1", TripMemberRole.MEMBER, TripMemberStatus.WITHDRAWN),
                         participant(laterWithdrawn, null, "탈퇴한 사용자 2", TripMemberRole.MEMBER, TripMemberStatus.WITHDRAWN),
                     )
                 result.registeredMemberCount shouldBe 5
                 result.myRole shouldBe TripMemberRole.MEMBER
+            }
+        }
+
+        test("먼저 나간 회원이 나간 뒤 탈퇴했으면 '탈퇴한 사용자 N'이 되고 뒤에 나간 회원의 '나간 회원 N' 번호는 바뀌지 않는다") {
+            // given
+            val adminId = createMember()
+            val leftThenWithdrawnId = createMember(status = "WITHDRAWN", withdrawnAt = "2026-11-12T00:00:00Z")
+            val laterLeftId = createMember()
+            val tripId = createTrip()
+            val admin = addTripMember(tripId, adminId, "민지", role = "ADMIN", status = "MEMBER")
+            // 탈퇴는 나간 시각을 지우지 않으므로 나간 뒤 탈퇴한 회원의 행에는 나간 시각이 남습니다.
+            val leftThenWithdrawn =
+                addTripMember(tripId, leftThenWithdrawnId, "예준", role = "MEMBER", status = "WITHDRAWN", leftAt = "2026-11-09T00:00:00Z")
+            jdbc.update("UPDATE trip_member SET trip_nickname = NULL WHERE id = ?", leftThenWithdrawn)
+            val laterLeft = addTripMember(tripId, laterLeftId, "하준", role = "MEMBER", status = "LEFT", leftAt = "2026-11-10T00:00:00Z")
+
+            // when
+            val result = getTripDetailUseCase.get(adminId, tripId)
+
+            // then
+            result.participants shouldBe
+                listOf(
+                    participant(admin, adminId, "민지", TripMemberRole.ADMIN, TripMemberStatus.MEMBER),
+                    participant(laterLeft, laterLeftId, "나간 회원 2", TripMemberRole.MEMBER, TripMemberStatus.LEFT),
+                    participant(leftThenWithdrawn, null, "탈퇴한 사용자 1", TripMemberRole.MEMBER, TripMemberStatus.WITHDRAWN),
+                )
+        }
+
+        test("나간 회원이 다시 참여하면 나가기 전에 쓰던 여행방 닉네임으로 돌아가고 뒤에 나간 회원의 번호가 당겨진다") {
+            // given
+            val adminId = createMember()
+            val rejoiningId = createMember()
+            val laterLeftId = createMember()
+            val tripId = createTrip(status = "UNCONFIRMED")
+            val inviteCode = "R${tripId.toString().padStart(5, '0').takeLast(5)}"
+            jdbc.update("UPDATE trip SET invite_code = ? WHERE id = ?", inviteCode, tripId)
+            val admin = addTripMember(tripId, adminId, "민지", role = "ADMIN", status = "MEMBER")
+            val rejoining =
+                addTripMember(tripId, rejoiningId, "지훈", role = "MEMBER", status = "MEMBER", joinedAt = "2026-11-02T00:00:00Z")
+            val laterLeft =
+                addTripMember(tripId, laterLeftId, "하준", role = "MEMBER", status = "MEMBER", joinedAt = "2026-11-03T00:00:00Z")
+            leaveTripUseCase.leave(rejoiningId, tripId)
+            leaveTripUseCase.leave(laterLeftId, tripId)
+            val namesBeforeRejoin = getTripDetailUseCase.get(adminId, tripId).participants.associate { it.tripMemberId to it.tripNickname }
+
+            // when
+            joinTripUseCase.join(rejoiningId, inviteCode, "새닉네임")
+
+            // then
+            val result = getTripDetailUseCase.get(adminId, tripId)
+            assertSoftly {
+                namesBeforeRejoin shouldBe mapOf(admin to "민지", rejoining to "나간 회원 1", laterLeft to "나간 회원 2")
+                result.participants shouldBe
+                    listOf(
+                        participant(admin, adminId, "민지", TripMemberRole.ADMIN, TripMemberStatus.MEMBER),
+                        participant(rejoining, rejoiningId, "지훈", TripMemberRole.MEMBER, TripMemberStatus.MEMBER),
+                        participant(laterLeft, laterLeftId, "나간 회원 1", TripMemberRole.MEMBER, TripMemberStatus.LEFT),
+                    )
             }
         }
 
@@ -382,16 +449,20 @@ class GetTripDetailUseCaseTest : IntegrationTestSupport() {
         return id
     }
 
-    private fun createTrip(deletedAt: String? = null): Long {
+    private fun createTrip(
+        deletedAt: String? = null,
+        status: String = "CONFIRMED",
+    ): Long {
         val key = UUID.randomUUID()
         val id =
             checkNotNull(
                 jdbc.queryForObject(
                     "INSERT INTO trip (name, start_date, end_date, country_code, base_currency, member_capacity, status, " +
                         "invite_code, idempotency_key, deleted_at, created_at, updated_at) " +
-                        "VALUES ('도쿄 여행', '2026-11-05', '2026-11-07', 'JP', 'JPY', 10, 'CONFIRMED', ?, ?, ?::timestamptz, now(), now()) " +
-                        "RETURNING id",
+                        "VALUES ('도쿄 여행', '2026-11-05', '2026-11-07', 'JP', 'JPY', 10, ?::trip_status, ?, ?, ?::timestamptz, " +
+                        "now(), now()) RETURNING id",
                     Long::class.java,
+                    status,
                     key.toString().replace("-", "").take(20),
                     key,
                     deletedAt,

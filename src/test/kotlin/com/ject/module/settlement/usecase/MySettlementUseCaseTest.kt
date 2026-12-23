@@ -140,7 +140,7 @@ class MySettlementUseCaseTest : IntegrationTestSupport() {
             }
         }
 
-        test("여행을 나간 회원도 본인 정산서를 조회하고, 발행 전 준비와 여행에 없는 회원의 요청은 404다") {
+        test("여행을 나간 회원도 본인 정산서를 조회하며 본인의 표시 이름은 나간 회원 N이고, 발행 전 준비와 여행에 없는 회원의 요청은 404다") {
             // given
             val trip = createTrip()
             val settlementId = insertSettlement(trip, "IN_PROGRESS", "SINGLE_CURRENCY", PUBLISHED_AT)
@@ -162,6 +162,8 @@ class MySettlementUseCaseTest : IntegrationTestSupport() {
             assertSoftly {
                 list.items.map { it.summary.settlementId } shouldContainExactly listOf(settlementId)
                 statement.tripMemberId shouldBe trip.recorderId
+                statement.participants.map { it.tripMemberId to it.tripNickname } shouldContainExactly
+                    listOf(trip.adminId to "민지", trip.recorderId to "나간 회원 1")
                 errors shouldBe List(2) { CommonErrorCode.NOT_FOUND }
                 listMySettlementsUseCase.list(stranger, null, 0, 20).totalElements shouldBe 0
             }

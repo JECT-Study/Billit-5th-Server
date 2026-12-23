@@ -496,6 +496,34 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
             }
         }
 
+        test("나간 회원이 탈퇴하면 나간 시각을 남겨 탈퇴한 사용자 번호를 받고 뒤에 나간 회원의 나간 회원 번호는 바뀌지 않는다") {
+            // given
+            val adminMemberId = createMember("GOOGLE")
+            val earlierLeftMemberId = createMember("GOOGLE")
+            val laterLeftMemberId = createMember("GOOGLE")
+            val tripId = createTrip()
+            addTripMember(tripId, adminMemberId, "민지", "ADMIN", "MEMBER")
+            val earlierLeftId = addTripMember(tripId, earlierLeftMemberId, "지훈", "MEMBER", "LEFT")
+            val laterLeftId = addTripMember(tripId, laterLeftMemberId, "하준", "MEMBER", "LEFT")
+            jdbc.update("UPDATE trip_member SET left_at = '2026-11-09T00:00:00Z'::timestamptz WHERE id = ?", earlierLeftId)
+            jdbc.update("UPDATE trip_member SET left_at = '2026-11-10T00:00:00Z'::timestamptz WHERE id = ?", laterLeftId)
+            val namesBeforeWithdrawal = participantNameResolver.displayNames(listOf(tripRepository.findParticipants(tripId)))
+
+            // when
+            withdrawMemberUseCase.withdraw(earlierLeftMemberId, emptySet(), null)
+
+            // then
+            val names = participantNameResolver.displayNames(listOf(tripRepository.findParticipants(tripId)))
+            val leftAt = jdbc.queryForObject("SELECT left_at FROM trip_member WHERE id = ?", Timestamp::class.java, earlierLeftId)
+            assertSoftly {
+                namesBeforeWithdrawal[earlierLeftId] shouldBe "나간 회원 1"
+                namesBeforeWithdrawal[laterLeftId] shouldBe "나간 회원 2"
+                leftAt?.toInstant() shouldBe Instant.parse("2026-11-09T00:00:00Z")
+                names[earlierLeftId] shouldBe "탈퇴한 사용자 1"
+                names[laterLeftId] shouldBe "나간 회원 2"
+            }
+        }
+
         test("관리자가 탈퇴하면 그 여행의 완료 정산에서 비로그인 참여자의 기록도 지우고 정산중 정산의 기록은 남긴다") {
             // given
             val adminMemberId = createMember("GOOGLE")

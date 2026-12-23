@@ -49,7 +49,7 @@ class TripMember(
     var status: TripMemberStatus = status
         protected set
 
-    /** 여행을 나간 시각입니다. 나가지 않았으면 `null`이며, 나갔는지는 [status]로 판단합니다. */
+    /** 여행을 나간 시각입니다. 나가지 않았으면 `null`이며, 나갔는지는 [status]로 판단합니다. 나간 뒤 탈퇴한 회원은 값이 남습니다. */
     @field:Column(name = "left_at", nullable = true)
     var leftAt: Instant? = leftAt
         protected set

@@ -2583,7 +2583,7 @@ components:
           description: 여행 참여자 ID입니다.
         tripNickname:
           type: string
-          description: 여행방 닉네임입니다. 나간 회원은 나가기 전에 쓰던 닉네임이고, 탈퇴 회원은 여행 상세와 같은 '탈퇴한 사용자 N'입니다. 식별자로 쓰지 않습니다.
+          description: 여행방 닉네임입니다. 나간 회원은 여행 상세와 같은 '나간 회원 N'이고, 탈퇴 회원은 여행 상세와 같은 '탈퇴한 사용자 N'입니다. 식별자로 쓰지 않습니다.
           example: 민지
         participantStatus:
           "$ref": "./trip.yml#/components/schemas/ParticipantStatus"
