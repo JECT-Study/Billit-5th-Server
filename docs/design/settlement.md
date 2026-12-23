@@ -387,7 +387,7 @@ RETURNING id;
 - 서버는 스냅샷 컬럼을 확정할 때 한 번 저장하고, 지출을 수정하거나 삭제해도 스냅샷을 바꾸지 않는다.
 - 탈퇴 회원이 결제한 포함 지출은 서버가 `settlement_expense` 행과 그 행의 `settlement_expense_share` 행을 함께 삭제한다. 삭제 시점은 [유저 설계서](user.md#처리-흐름)를 따른다. 이유: [ADR user-delete-expense-lines-of-withdrawn-payer](../adr/2026-12-10-user-delete-expense-lines-of-withdrawn-payer.md)
 - 스냅샷에는 정산서에 보여 주지 않는 지출 품목, 수정 잠금과 생성 멱등 키를 복사하지 않는다.
-- 스냅샷에는 참여자 닉네임을 복사하지 않는다. 정산서는 조회할 때의 여행방 닉네임을 보여 준다.
+- 스냅샷에는 참여자 닉네임을 복사하지 않는다. 정산서는 조회할 때의 여행방 닉네임을 보여 주고, 나간 회원과 탈퇴 회원은 조회할 때 계산한 표시 이름을 보여 준다.
 - 여행 삭제, 나가기와 회원 탈퇴는 `trip_member` 행을 지우지 않는다.
 - 행을 지우는 비로그인 참여자 삭제는 여행 확정 전에만 하므로, 정산이 참조하는 `trip_member` 행은 지워지지 않는다([여행과 참여자](trip.md#처리-흐름)).
 - 서버는 금액 0원인 `transfer` 행을 저장하지 않는다.
@@ -792,6 +792,7 @@ sequenceDiagram
 - 송금인과 수령인의 `trip_member.status`가 모두 `WITHDRAWN`이면 서버는 그 송금 관계를 응답에서 뺀다.
 - 서버는 정산서 참여자, 그 참여자의 송금 상대와 포함 지출의 결제자를 정산서의 참여자 목록에 담는다.
 - 탈퇴한 참여자의 표시 이름은 여행 상세와 같은 기준으로 만든다([SettlementParticipant](../../src/main/resources/api-docs/domains/settlement.yml)).
+- 나간 회원의 표시 이름은 여행 상세와 같은 `나간 회원 N`으로 만든다([여행과 참여자](trip.md#처리-흐름)).
 
 ### 쿼리
 

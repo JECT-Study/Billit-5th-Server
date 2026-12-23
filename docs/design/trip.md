@@ -22,7 +22,7 @@
 | `trip_member.trip_nickname` | `VARCHAR(10)` | NULL | 로그인 참여자와 비로그인 참여자의 여행방 닉네임. NULL이면 탈퇴 회원 |
 | `trip_member.role` | `trip_member_role` | NOT NULL | 여행별 역할. `ADMIN`(관리자)과 `MEMBER` |
 | `trip_member.status` | `trip_member_status` | NOT NULL | 참여자 상태. `MEMBER`(로그인 참여자), `GUEST`(비로그인 참여자), `LEFT`(나간 회원), `WITHDRAWN`(탈퇴 회원) |
-| `trip_member.left_at` | `TIMESTAMPTZ` | NULL | 여행을 나간 시각. NULL이면 나간 적이 없음 |
+| `trip_member.left_at` | `TIMESTAMPTZ` | NULL | 여행을 나간 시각. NULL이면 나간 적이 없거나 다시 참여함 |
 
 - `trip`에는 `CHECK ((country_code = 'ETC') = (custom_country_name IS NOT NULL))` 제약을 둔다.
 - `trip_member`에는 `UNIQUE (trip_id, trip_nickname)` 제약과 `UNIQUE (trip_id, member_id)` 제약을 둔다.
@@ -67,6 +67,12 @@ sequenceDiagram
 - 회원이 여행을 나가면 서버는 `left_at`에 나간 시각을 기록한다.
 - 서버는 나간 회원의 행을 지출과 정산에서 계속 참조하므로 `deleted_at`으로 조회에서 제외하지 않는다.
 - 나간 회원이 확정 전에 다시 참여하면 서버는 새 행을 만들지 않고 기존 행을 다시 쓴다([재참여](https://github.com/JECT-Study/Billit-5th-Docs/blob/main/policy/trip.md#재참여)).
+- 서버는 나간 회원의 `trip_nickname`을 바꾸지 않고, 여행 상세를 조회할 때 여행방 닉네임 대신 `나간 회원 N`을 반환한다.
+- `나간 회원 N`의 번호는 같은 여행에서 `left_at`이 빠른 순서로 1부터 붙이고, 시각이 같으면 여행 참여자 ID 순이다.
+- 서버는 `나간 회원 N`의 번호를 `탈퇴한 사용자 N`의 번호([유저 설계서](user.md#처리-흐름))와 따로 센다.
+- 나간 회원이 탈퇴해도 서버는 `left_at`을 지우지 않고 그 회원을 나간 순서에 계속 세므로, 뒤에 나간 회원의 번호는 바뀌지 않는다.
+- 나간 회원이 다시 참여하면 서버는 `left_at`을 NULL로 비우고 나가기 전에 쓰던 여행방 닉네임을 다시 반환하며, 뒤에 나간 회원의 번호는 하나씩 당겨진다.
+- 서버는 조회하는 회원과 관계없이 같은 나간 회원에게 같은 `나간 회원 N`을 반환한다.
 - 관리자가 비로그인 참여자를 삭제하면 서버는 그 행을 지운다.
 - 대표 국가가 기타 국가이면 서버는 `country_code`에 `ETC`를, 입력한 국가명을 `custom_country_name`에 저장한다.
 - 회원이 계정 닉네임(`member.nickname`)을 바꿔도 서버는 `trip_nickname`을 바꾸지 않는다.
@@ -111,6 +117,9 @@ sequenceDiagram
 
 - 참여 중인 로그인 참여자가 프로필 이미지를 등록했으면 서버는 여행 상세에서 그 참여자의 `profileImageUrl`로 1시간 동안 유효한 이미지 URL을 반환한다.
 - 나간 회원이 프로필 이미지를 등록했어도 서버는 여행 상세에서 그 회원의 `profileImageUrl`을 null로 반환한다.
+- 나간 회원이 있는 여행 상세를 조회하면 서버는 그 회원의 `tripNickname`을 먼저 나간 순서대로 `나간 회원 1`, `나간 회원 2`로 반환한다.
+- 먼저 나간 회원이 탈퇴한 뒤 여행 상세를 조회하면 서버는 뒤에 나간 회원의 번호를 바꾸지 않고 반환한다.
+- 나간 회원이 다시 참여한 뒤 여행 상세를 조회하면 서버는 그 회원의 `tripNickname`으로 나가기 전에 쓰던 여행방 닉네임을 반환한다.
 - Object Storage를 쓸 수 없는 환경에서 여행 상세를 조회하면 서버는 이미지를 등록한 참여자의 `profileImageUrl`을 null로 반환한다.
 - 여행 상세에서 참여자 한 명의 읽기 서명에 실패하면 서버는 그 참여자의 `profileImageUrl`만 null로 반환한다.
 - Object Storage를 쓸 수 없거나 참여자의 읽기 서명에 실패해도 서버는 `200 OK`로 여행 상세를 반환한다.
