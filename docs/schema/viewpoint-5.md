@@ -2,7 +2,7 @@
 
 ## Description
 
-정산, 정산 대상 지출의 스냅숏과 송금 관계
+정산, 정산 대상 지출의 스냅숏, 정산 결과와 송금 관계
 
 ## Tables
 
@@ -16,6 +16,8 @@
 | [public.settlement_expense](public.settlement_expense.md)             | 14      |         | BASE TABLE |
 | [public.transfer](public.transfer.md)                                 | 10      |         | BASE TABLE |
 | [public.settlement_expense_share](public.settlement_expense_share.md) | 5       |         | BASE TABLE |
+| [public.settlement_total](public.settlement_total.md)                 | 5       |         | BASE TABLE |
+| [public.settlement_balance](public.settlement_balance.md)             | 6       |         | BASE TABLE |
 
 ### 다른 업무
 
@@ -50,6 +52,9 @@ erDiagram
 "public.transfer" }o--|| "public.settlement" : "FOREIGN KEY (settlement_id) REFERENCES settlement(id)"
 "public.settlement_expense_share" }o--|| "public.trip_member" : "FOREIGN KEY (trip_member_id) REFERENCES trip_member(id)"
 "public.settlement_expense_share" }o--|| "public.settlement_expense" : "FOREIGN KEY (settlement_expense_id) REFERENCES settlement_expense(id)"
+"public.settlement_total" }o--|| "public.settlement" : "FOREIGN KEY (settlement_id) REFERENCES settlement(id)"
+"public.settlement_balance" }o--|| "public.trip_member" : "FOREIGN KEY (trip_member_id) REFERENCES trip_member(id)"
+"public.settlement_balance" }o--|| "public.settlement" : "FOREIGN KEY (settlement_id) REFERENCES settlement(id)"
 
 "public.trip" {
   bigint id ""
@@ -157,6 +162,21 @@ erDiagram
   bigint trip_member_id ""
   bigint amount ""
   bigint krw_amount ""
+}
+"public.settlement_total" {
+  bigint id ""
+  bigint settlement_id ""
+  character_3_ currency ""
+  bigint amount ""
+  integer expense_count ""
+}
+"public.settlement_balance" {
+  bigint id ""
+  bigint settlement_id ""
+  bigint trip_member_id ""
+  character_3_ currency ""
+  bigint paid_amount ""
+  bigint share_amount ""
 }
 ```
 

@@ -3,7 +3,7 @@ package com.ject.module.trip.domain
 import java.time.Instant
 
 /**
- * 회원이 나갔거나 삭제된 여행의 표시 이름을 정합니다. 내 정산 목록과 내 정산서가 같은 여행을 같은 이름으로 부르게 합니다.
+ * 회원이 나갔거나 삭제된 여행의 표시 이름을 정합니다. 내 정산 목록, 내 정산서와 탈퇴 영향 조회가 같은 여행을 같은 이름으로 부르게 합니다.
  *
  * 회원이 직접 나간 여행은 '나간 여행방 N', 회원이 나가기 전에 삭제된 여행은 '삭제된 여행방 N'으로 부르고 번호는 종류별로 따로 셉니다.
  * 기준은 정책서의 [나간 여행방과 삭제된 여행방 이름](https://github.com/JECT-Study/Billit-5th-Docs/blob/main/policy/settlement.md#나간-여행방과-삭제된-여행방-이름)입니다.

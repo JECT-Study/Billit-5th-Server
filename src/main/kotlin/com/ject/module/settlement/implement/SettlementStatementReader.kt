@@ -7,7 +7,6 @@ import com.ject.module.settlement.domain.SettlementDetailResult
 import com.ject.module.settlement.domain.SettlementStatementRepository
 import com.ject.module.settlement.domain.SettlementStatementResult
 import com.ject.module.settlement.domain.SettlementStatus
-import com.ject.module.settlement.domain.SettlementTargetExpense
 import com.ject.module.trip.domain.LeftParticipantNamePolicy
 import com.ject.module.trip.domain.TripMemberStatus
 import com.ject.module.trip.domain.TripParticipantResult
@@ -20,15 +19,14 @@ import java.math.BigDecimal
 class SettlementStatementReader(
     private val memberRepository: MemberRepository,
     private val settlementStatementRepository: SettlementStatementRepository,
-    private val settlementCalculator: SettlementCalculator,
 ) {
     /**
      * [tripMemberId]가 포함 지출의 결제자도 부담자도 아니면 `null`입니다. 정산의 조회 권한은 호출하는 쪽이 먼저 확인합니다.
      *
-     * - 잔액은 포함 지출 스냅샷을 [SettlementCalculator]로 계산한 그 참여자의 통화별 값입니다.
+     * - 총액, 건수와 잔액은 확정할 때 저장한 값입니다. 탈퇴 회원의 송금 관계나 포함 지출을 지워도 바뀌지 않습니다.
      * - 송금 관계는 그 참여자가 보내거나 받는 관계이며 통화 순, 같으면 송금 관계 ID 순입니다.
      *   정산이 취소(`CANCELED`)됐거나 수령인이 참여 중인 회원(`MEMBER`)이 아니면 수령을 확인할 수 없고, 이미 확인한 시각은 그대로 담습니다.
-     * - 결제 상세는 포함 지출 전체를 결제 날짜 오름차순, 같으면 지출 ID 순으로 담으며 확정할 때의 지출 값을 씁니다.
+     * - 결제 상세는 남은 포함 지출 전체를 결제 날짜 오름차순, 같으면 지출 ID 순으로 담으며 확정할 때의 지출 값을 씁니다.
      * - 표시 이름은 그 참여자, 송금 상대와 포함 지출의 결제자에게 붙이며, 나간 회원은 '나간 회원 N', 탈퇴 회원은 '탈퇴한 사용자 N'입니다.
      *
      * [participants]는 [settlement]의 여행 참여자 전체입니다. 같은 시점을 보려면 호출하는 쪽이 `REPEATABLE READ` 트랜잭션에서 부릅니다.
@@ -42,28 +40,12 @@ class SettlementStatementReader(
         val settlementId = checkNotNull(settlement.id)
         val settlementMethod = checkNotNull(settlement.settlementMethod)
 
-        val expenses = settlementStatementRepository.findIncludedExpenses(settlementId)
-        val calculation =
-            settlementCalculator.calculateSnapshot(
-                settlementMethod,
-                expenses.map { expense ->
-                    SettlementTargetExpense(
-                        expenseId = expense.expenseId,
-                        currency = expense.currency,
-                        amount = expense.amount,
-                        krwAmount = expense.krwAmount,
-                        payerTripMemberId = expense.payerTripMemberId,
-                        shares =
-                            expense.shares.map {
-                                SettlementTargetExpense.Share(tripMemberId = it.tripMemberId, amount = it.amount, krwAmount = it.krwAmount)
-                            },
-                    )
-                },
-            )
-        val balances = calculation.balances.filter { it.tripMemberId == tripMemberId }
+        val balances = settlementStatementRepository.findBalances(listOf(settlementId)).filter { it.tripMemberId == tripMemberId }
         if (balances.isEmpty()) {
             return null
         }
+        val totals = settlementStatementRepository.findTotals(listOf(settlementId))
+        val expenses = settlementStatementRepository.findIncludedExpenses(settlementId)
         val transfers =
             settlementStatementRepository
                 .findTransfers(settlementId)
@@ -94,11 +76,16 @@ class SettlementStatementReader(
             tripName = tripName,
             status = settlement.status,
             settlementMethod = settlementMethod,
-            expenseCount = expenses.size,
+            expenseCount = totals.sumOf { it.expenseCount },
             createdAt = checkNotNull(settlement.createdAt),
             totals =
-                calculation.totals.map {
-                    SettlementDetailResult.Total(currency = it.currency, amount = amount(it.currency, it.amount))
+                totals.map {
+                    val currency = ExpenseCurrency.valueOf(it.currency)
+                    SettlementStatementResult.Total(
+                        currency = currency,
+                        amount = amount(currency, it.amount),
+                        expenseCount = it.expenseCount,
+                    )
                 },
             hasDeletedRecords = settlement.recordsDeletedAt != null,
             tripMemberId = tripMemberId,
@@ -122,11 +109,12 @@ class SettlementStatementReader(
                 },
             balances =
                 balances.map {
+                    val currency = ExpenseCurrency.valueOf(it.currency)
                     SettlementStatementResult.Balance(
-                        currency = it.currency,
-                        paidAmount = amount(it.currency, it.paidAmount),
-                        shareAmount = amount(it.currency, it.shareAmount),
-                        balance = amount(it.currency, it.balance),
+                        currency = currency,
+                        paidAmount = amount(currency, it.paidAmount),
+                        shareAmount = amount(currency, it.shareAmount),
+                        balance = amount(currency, it.balance),
                     )
                 },
             transfers =

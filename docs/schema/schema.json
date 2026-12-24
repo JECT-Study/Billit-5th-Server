@@ -2915,6 +2915,206 @@
           ]
         }
       ]
+    },
+    {
+      "name": "public.settlement_total",
+      "type": "BASE TABLE",
+      "columns": [
+        {
+          "name": "id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "settlement_id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "currency",
+          "type": "character(3)",
+          "nullable": false
+        },
+        {
+          "name": "amount",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "expense_count",
+          "type": "integer",
+          "nullable": false
+        }
+      ],
+      "indexes": [
+        {
+          "name": "pk_settlement_total",
+          "def": "CREATE UNIQUE INDEX pk_settlement_total ON public.settlement_total USING btree (id)",
+          "table": "public.settlement_total",
+          "columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "uq_settlement_total_settlement_id_currency",
+          "def": "CREATE UNIQUE INDEX uq_settlement_total_settlement_id_currency ON public.settlement_total USING btree (settlement_id, currency)",
+          "table": "public.settlement_total",
+          "columns": [
+            "settlement_id",
+            "currency"
+          ]
+        }
+      ],
+      "constraints": [
+        {
+          "name": "fk_settlement_total_settlement_id",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (settlement_id) REFERENCES settlement(id)",
+          "table": "public.settlement_total",
+          "referenced_table": "public.settlement",
+          "columns": [
+            "settlement_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "pk_settlement_total",
+          "type": "PRIMARY KEY",
+          "def": "PRIMARY KEY (id)",
+          "table": "public.settlement_total",
+          "referenced_table": "",
+          "columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "uq_settlement_total_settlement_id_currency",
+          "type": "UNIQUE",
+          "def": "UNIQUE (settlement_id, currency)",
+          "table": "public.settlement_total",
+          "referenced_table": "",
+          "columns": [
+            "settlement_id",
+            "currency"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "public.settlement_balance",
+      "type": "BASE TABLE",
+      "columns": [
+        {
+          "name": "id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "settlement_id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "trip_member_id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "currency",
+          "type": "character(3)",
+          "nullable": false
+        },
+        {
+          "name": "paid_amount",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "share_amount",
+          "type": "bigint",
+          "nullable": false
+        }
+      ],
+      "indexes": [
+        {
+          "name": "pk_settlement_balance",
+          "def": "CREATE UNIQUE INDEX pk_settlement_balance ON public.settlement_balance USING btree (id)",
+          "table": "public.settlement_balance",
+          "columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "uq_settlement_balance_settlement_id_trip_member_id_currency",
+          "def": "CREATE UNIQUE INDEX uq_settlement_balance_settlement_id_trip_member_id_currency ON public.settlement_balance USING btree (settlement_id, trip_member_id, currency)",
+          "table": "public.settlement_balance",
+          "columns": [
+            "settlement_id",
+            "trip_member_id",
+            "currency"
+          ]
+        },
+        {
+          "name": "idx_settlement_balance_trip_member_id",
+          "def": "CREATE INDEX idx_settlement_balance_trip_member_id ON public.settlement_balance USING btree (trip_member_id)",
+          "table": "public.settlement_balance",
+          "columns": [
+            "trip_member_id"
+          ]
+        }
+      ],
+      "constraints": [
+        {
+          "name": "fk_settlement_balance_trip_member_id",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (trip_member_id) REFERENCES trip_member(id)",
+          "table": "public.settlement_balance",
+          "referenced_table": "public.trip_member",
+          "columns": [
+            "trip_member_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "fk_settlement_balance_settlement_id",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (settlement_id) REFERENCES settlement(id)",
+          "table": "public.settlement_balance",
+          "referenced_table": "public.settlement",
+          "columns": [
+            "settlement_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "pk_settlement_balance",
+          "type": "PRIMARY KEY",
+          "def": "PRIMARY KEY (id)",
+          "table": "public.settlement_balance",
+          "referenced_table": "",
+          "columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "uq_settlement_balance_settlement_id_trip_member_id_currency",
+          "type": "UNIQUE",
+          "def": "UNIQUE (settlement_id, trip_member_id, currency)",
+          "table": "public.settlement_balance",
+          "referenced_table": "",
+          "columns": [
+            "settlement_id",
+            "trip_member_id",
+            "currency"
+          ]
+        }
+      ]
     }
   ],
   "relations": [
@@ -3476,6 +3676,45 @@
       ],
       "parent_cardinality": "zero_or_one",
       "def": "FOREIGN KEY (settlement_id) REFERENCES settlement(id)"
+    },
+    {
+      "table": "public.settlement_total",
+      "columns": [
+        "settlement_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.settlement",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (settlement_id) REFERENCES settlement(id)"
+    },
+    {
+      "table": "public.settlement_balance",
+      "columns": [
+        "trip_member_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.trip_member",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (trip_member_id) REFERENCES trip_member(id)"
+    },
+    {
+      "table": "public.settlement_balance",
+      "columns": [
+        "settlement_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.settlement",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (settlement_id) REFERENCES settlement(id)"
     }
   ],
   "functions": [
@@ -3779,11 +4018,13 @@
     },
     {
       "name": "정산",
-      "desc": "정산, 정산 대상 지출의 스냅숏과 송금 관계",
+      "desc": "정산, 정산 대상 지출의 스냅숏, 정산 결과와 송금 관계",
       "tables": [
         "public.settlement",
         "public.settlement_expense",
         "public.settlement_expense_share",
+        "public.settlement_total",
+        "public.settlement_balance",
         "public.transfer",
         "public.trip",
         "public.trip_member",
@@ -3797,6 +4038,8 @@
             "public.settlement",
             "public.settlement_expense",
             "public.settlement_expense_share",
+            "public.settlement_total",
+            "public.settlement_balance",
             "public.transfer"
           ]
         },

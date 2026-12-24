@@ -29,7 +29,11 @@ internal fun SettlementStatementResult.toResponse(): SettlementStatementResponse
         createdAt = statement.createdAt,
         totals =
             statement.totals.map {
-                SettlementDetailResponse.Total(currency = it.currency, amount = amount(it.amount))
+                SettlementStatementResponse.Total(
+                    currency = it.currency,
+                    amount = amount(it.amount),
+                    expenseCount = it.expenseCount,
+                )
             },
         hasDeletedRecords = statement.hasDeletedRecords,
         tripMemberId = statement.tripMemberId.toString(),

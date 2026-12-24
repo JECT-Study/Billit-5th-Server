@@ -2,14 +2,18 @@ package com.ject.module.settlement.infra.persistence
 
 import com.ject.module.settlement.domain.IncompleteTransferCountResult
 import com.ject.module.settlement.domain.Settlement
+import com.ject.module.settlement.domain.SettlementBalance
 import com.ject.module.settlement.domain.SettlementMethod
 import com.ject.module.settlement.domain.SettlementRepository
 import com.ject.module.settlement.domain.SettlementStatus
+import com.ject.module.settlement.domain.SettlementTotal
 import com.ject.module.settlement.domain.Transfer
 import com.ject.module.settlement.domain.WithdrawnSettlementRecordResult
+import com.ject.module.settlement.infra.persistence.jpa.SettlementBalanceJpaRepository
 import com.ject.module.settlement.infra.persistence.jpa.SettlementExpenseJpaRepository
 import com.ject.module.settlement.infra.persistence.jpa.SettlementExpenseShareJpaRepository
 import com.ject.module.settlement.infra.persistence.jpa.SettlementJpaRepository
+import com.ject.module.settlement.infra.persistence.jpa.SettlementTotalJpaRepository
 import com.ject.module.settlement.infra.persistence.jpa.TransferJpaRepository
 import com.ject.module.trip.domain.TripMemberStatus
 import org.springframework.data.repository.findByIdOrNull
@@ -21,6 +25,8 @@ class SettlementRepositoryAdapter(
     private val settlementJpaRepository: SettlementJpaRepository,
     private val settlementExpenseJpaRepository: SettlementExpenseJpaRepository,
     private val settlementExpenseShareJpaRepository: SettlementExpenseShareJpaRepository,
+    private val settlementTotalJpaRepository: SettlementTotalJpaRepository,
+    private val settlementBalanceJpaRepository: SettlementBalanceJpaRepository,
     private val transferJpaRepository: TransferJpaRepository,
 ) : SettlementRepository {
     override fun saveSettlement(settlement: Settlement): Long = checkNotNull(settlementJpaRepository.save(settlement).id)
@@ -73,6 +79,14 @@ class SettlementRepositoryAdapter(
         val inserted = settlementExpenseJpaRepository.insertAll(settlementId, tripId, expenseIds.toTypedArray(), now)
         check(inserted == expenseIds.size) { "포함 지출 스냅샷을 모두 저장하지 못했습니다: $settlementId" }
         settlementExpenseJpaRepository.insertShares(settlementId)
+    }
+
+    override fun saveSettlementResult(
+        totals: List<SettlementTotal>,
+        balances: List<SettlementBalance>,
+    ) {
+        settlementTotalJpaRepository.saveAllAndFlush(totals)
+        settlementBalanceJpaRepository.saveAllAndFlush(balances)
     }
 
     override fun saveTransfers(transfers: List<Transfer>): List<Long> {
@@ -206,14 +220,27 @@ class SettlementRepositoryAdapter(
         }
     }
 
-    /** 지운 행 수의 합을 반환합니다. */
+    override fun deleteWithdrawnPayerExpenses(
+        settlementId: Long,
+        tripMemberIds: Collection<Long>,
+        now: Instant,
+    ) {
+        val deleted =
+            settlementExpenseShareJpaRepository.deleteByPayers(listOf(settlementId), tripMemberIds) +
+                settlementExpenseJpaRepository.deleteByPayers(listOf(settlementId), tripMemberIds)
+        if (deleted > 0) {
+            settlementJpaRepository.recordRecordsDeleted(listOf(settlementId), now)
+        }
+    }
+
+    /** 송금 관계, 본인 부담액과 본인의 정산 결과를 지우고 지운 행 수의 합을 반환합니다. 결제한 포함 지출은 지우지 않습니다. */
     private fun deleteRecords(
         settlementIds: Collection<Long>,
         tripMemberIds: Collection<Long>,
     ): Int =
         transferJpaRepository.deleteByParticipants(settlementIds, tripMemberIds) +
             settlementExpenseShareJpaRepository.deleteByParticipants(settlementIds, tripMemberIds) +
-            settlementExpenseJpaRepository.deleteByPayers(settlementIds, tripMemberIds)
+            settlementBalanceJpaRepository.deleteByParticipants(settlementIds, tripMemberIds)
 
     companion object {
         private val PUBLISHED_STATUSES = listOf(SettlementStatus.IN_PROGRESS, SettlementStatus.COMPLETED, SettlementStatus.CANCELED)

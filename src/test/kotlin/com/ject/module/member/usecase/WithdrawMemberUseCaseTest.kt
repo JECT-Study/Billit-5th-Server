@@ -15,7 +15,10 @@ import com.ject.module.expense.usecase.CreateExpenseDraftUseCase
 import com.ject.module.member.domain.WithdrawalReasonType
 import com.ject.module.notification.implement.ParticipantNameResolver
 import com.ject.module.notification.usecase.RegisterPushTokenUseCase
+import com.ject.module.settlement.domain.SettlementBalance
+import com.ject.module.settlement.domain.SettlementRepository
 import com.ject.module.settlement.domain.SettlementStatus
+import com.ject.module.settlement.domain.SettlementTotal
 import com.ject.module.settlement.usecase.GetSettlementDetailUseCase
 import com.ject.module.settlement.usecase.GetSettlementStatementUseCase
 import com.ject.module.settlement.usecase.ListMySettlementsUseCase
@@ -25,8 +28,8 @@ import com.ject.support.IntegrationTestSupport
 import com.nimbusds.jwt.SignedJWT
 import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
-import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import org.mockito.ArgumentMatchers.anyCollection
@@ -47,6 +50,9 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
+    @Autowired
+    private lateinit var settlementRepository: SettlementRepository
+
     @Autowired
     private lateinit var withdrawMemberUseCase: WithdrawMemberUseCase
 
@@ -114,6 +120,8 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
                 )
                 jdbc.update("DELETE FROM settlement_expense WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM expense WHERE trip_id = ?", id)
+                jdbc.update("DELETE FROM settlement_total WHERE settlement_id IN (SELECT id FROM settlement WHERE trip_id = ?)", id)
+                jdbc.update("DELETE FROM settlement_balance WHERE settlement_id IN (SELECT id FROM settlement WHERE trip_id = ?)", id)
                 jdbc.update("DELETE FROM settlement WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM manual_exchange_rate WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM expense_draft WHERE trip_id = ?", id)
@@ -234,7 +242,7 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
             }
         }
 
-        test("탈퇴하면 완료·취소 정산에서 회원의 송금 관계, 부담액과 결제한 포함 지출을 지우고 삭제 시각을 기록하며 정산중 정산은 그대로 둔다") {
+        test("탈퇴하면 완료·취소 정산에서 회원의 송금 관계와 부담액을 지우고 삭제 시각을 기록하며 결제한 포함 지출과 정산중 정산은 그대로 둔다") {
             // given
             val memberId = createMember("GOOGLE")
             val tripId = createTrip()
@@ -246,19 +254,51 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
             val completed = createSettlement(tripId, "COMPLETED", other)
             val myExpense = includeExpense(tripId, completed, payer = me, shares = listOf(me, other))
             val otherExpense = includeExpense(tripId, completed, payer = other, shares = listOf(me, other, third))
+            saveResult(
+                completed,
+                "KRW",
+                total = 500,
+                expenseCount = 2,
+                paid = mapOf(me to 200L, other to 300L),
+                shared = mapOf(me to 200L, other to 200L, third to 100L),
+            )
             insertTransfer(tripId, completed, sender = other, receiver = me)
             val keptTransfer = insertTransfer(tripId, completed, sender = third, receiver = other)
 
             val canceled = createSettlement(tripId, "CANCELED", other)
             val canceledExpense = includeExpense(tripId, canceled, payer = other, shares = listOf(other, third))
+            saveResult(
+                canceled,
+                "KRW",
+                total = 200,
+                expenseCount = 1,
+                paid = mapOf(other to 200L),
+                shared = mapOf(other to 100L, third to 100L),
+            )
             insertTransfer(tripId, canceled, sender = me, receiver = other)
 
             val inProgress = createSettlement(tripId, "IN_PROGRESS", other)
             val inProgressExpense = includeExpense(tripId, inProgress, payer = me, shares = listOf(me, other))
+            saveResult(
+                inProgress,
+                "KRW",
+                total = 200,
+                expenseCount = 1,
+                paid = mapOf(me to 200L),
+                shared = mapOf(me to 100L, other to 100L),
+            )
             val inProgressTransfer = insertTransfer(tripId, inProgress, sender = other, receiver = me)
 
             val unrelated = createSettlement(tripId, "COMPLETED", other)
             val unrelatedExpense = includeExpense(tripId, unrelated, payer = other, shares = listOf(other, third))
+            saveResult(
+                unrelated,
+                "KRW",
+                total = 200,
+                expenseCount = 1,
+                paid = mapOf(other to 200L),
+                shared = mapOf(other to 100L, third to 100L),
+            )
             val unrelatedTransfer = insertTransfer(tripId, unrelated, sender = third, receiver = other)
 
             // when
@@ -275,6 +315,7 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
             assertSoftly {
                 findShares(tripId) shouldContainExactlyInAnyOrder
                     listOf(
+                        myExpense to other,
                         otherExpense to other,
                         otherExpense to third,
                         canceledExpense to other,
@@ -284,15 +325,61 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
                         unrelatedExpense to other,
                         unrelatedExpense to third,
                     )
-                findSnapshotExpenseIds(tripId) shouldNotContain myExpense
+                findSnapshotExpenseIds(tripId) shouldContain myExpense
                 findTransferIds(tripId) shouldContainExactlyInAnyOrder listOf(keptTransfer, inProgressTransfer, unrelatedTransfer)
                 findRecordsDeletedAt(completed) shouldBe withdrawnAt
                 findRecordsDeletedAt(canceled) shouldBe withdrawnAt
                 findRecordsDeletedAt(inProgress) shouldBe null
                 findRecordsDeletedAt(unrelated) shouldBe null
-                // 부담액 합계가 결제액과 달라진 정산도 조회할 수 있어야 한다.
-                getSettlementDetailUseCase.get(otherMemberId, tripId, completed).settlementId shouldBe completed
-                getSettlementStatementUseCase.get(otherMemberId, tripId, completed, other).tripMemberId shouldBe other
+                findBalanceMemberIds(completed) shouldContainExactlyInAnyOrder listOf(other, third)
+                findBalanceMemberIds(inProgress) shouldContainExactlyInAnyOrder listOf(me, other)
+            }
+        }
+
+        test("완료된 정산의 유일한 결제자가 탈퇴해도 남은 참여자의 정산 목록, 상세와 정산서는 탈퇴 전과 같은 금액을 반환한다") {
+            // given
+            val payerMemberId = createMember("GOOGLE")
+            val tripId = createTrip()
+            val payer = addTripMember(tripId, payerMemberId, "민지", "MEMBER", "MEMBER")
+            val otherMemberId = createMember("GOOGLE")
+            val other = addTripMember(tripId, otherMemberId, "지훈", "ADMIN", "MEMBER")
+            val completed = createSettlement(tripId, "COMPLETED", other)
+            val expense = includeExpense(tripId, completed, payer = payer, shares = listOf(payer, other))
+            saveResult(
+                completed,
+                "KRW",
+                total = 200,
+                expenseCount = 1,
+                paid = mapOf(payer to 200L),
+                shared = mapOf(payer to 100L, other to 100L),
+            )
+            insertTransfer(tripId, completed, sender = other, receiver = payer)
+            val listBefore = listMySettlementsUseCase.list(otherMemberId, null, 0, 20)
+            val detailBefore = getSettlementDetailUseCase.get(otherMemberId, tripId, completed)
+            val statementBefore = getSettlementStatementUseCase.get(otherMemberId, tripId, completed, other)
+
+            // when
+            withdrawMemberUseCase.withdraw(payerMemberId, emptySet(), null)
+
+            // then
+            val detail = getSettlementDetailUseCase.get(otherMemberId, tripId, completed)
+            val statement = getSettlementStatementUseCase.get(otherMemberId, tripId, completed, other)
+            assertSoftly {
+                listMySettlementsUseCase.list(otherMemberId, null, 0, 20) shouldBe listBefore
+                listBefore.items
+                    .single()
+                    .summary.mySendTotals
+                    .single()
+                    .amount
+                    .toLong() shouldBe 100L
+                detail.totals shouldBe detailBefore.totals
+                detail.expenseCount shouldBe 1
+                detail.tripMemberIds shouldBe listOf(other)
+                statement.totals shouldBe statementBefore.totals
+                statement.balances shouldBe statementBefore.balances
+                statement.transfers shouldBe emptyList()
+                statement.expenses.map { it.expenseId } shouldBe listOf(expense)
+                statement.participants.map { it.tripNickname } shouldContain "탈퇴한 사용자 1"
             }
         }
 
@@ -390,6 +477,14 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
             val draftExpense = occupyExpense(tripId, draft, payer = other)
             val inProgress = createSettlement(tripId, "IN_PROGRESS", me)
             val inProgressExpense = includeExpense(tripId, inProgress, payer = other, shares = listOf(me, other))
+            saveResult(
+                inProgress,
+                "KRW",
+                total = 200,
+                expenseCount = 1,
+                paid = mapOf(other to 200L),
+                shared = mapOf(other to 100L, me to 100L),
+            )
             val joinedTripId = createTrip()
             val joinedTripAdmin = addTripMember(joinedTripId, otherMemberId, "지훈", "ADMIN", "MEMBER")
             addTripMember(joinedTripId, memberId, "민지", "MEMBER", "MEMBER")
@@ -524,7 +619,7 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
             }
         }
 
-        test("관리자가 탈퇴하면 그 여행의 완료 정산에서 비로그인 참여자의 기록도 지우고 정산중 정산의 기록은 남긴다") {
+        test("관리자가 탈퇴하면 그 여행의 완료 정산에서 비로그인 참여자의 송금 관계와 부담액도 지우고 결제한 포함 지출과 정산중 정산의 기록은 남긴다") {
             // given
             val adminMemberId = createMember("GOOGLE")
             val tripId = createTrip()
@@ -535,10 +630,26 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
             val completed = createSettlement(tripId, "COMPLETED", admin)
             val guestExpense = includeExpense(tripId, completed, payer = guest, shares = listOf(guest, member))
             val memberExpense = includeExpense(tripId, completed, payer = member, shares = listOf(guest, member))
+            saveResult(
+                completed,
+                "KRW",
+                total = 400,
+                expenseCount = 2,
+                paid = mapOf(guest to 200L, member to 200L),
+                shared = mapOf(guest to 200L, member to 200L),
+            )
             insertTransfer(tripId, completed, sender = guest, receiver = member)
 
             val inProgress = createSettlement(tripId, "IN_PROGRESS", admin)
             val inProgressExpense = includeExpense(tripId, inProgress, payer = guest, shares = listOf(guest, member))
+            saveResult(
+                inProgress,
+                "KRW",
+                total = 200,
+                expenseCount = 1,
+                paid = mapOf(guest to 200L),
+                shared = mapOf(guest to 100L, member to 100L),
+            )
             val inProgressTransfer = insertTransfer(tripId, inProgress, sender = member, receiver = guest)
 
             // when
@@ -547,8 +658,8 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
             // then
             assertSoftly {
                 findShares(tripId) shouldContainExactlyInAnyOrder
-                    listOf(memberExpense to member, inProgressExpense to guest, inProgressExpense to member)
-                findSnapshotExpenseIds(tripId) shouldNotContain guestExpense
+                    listOf(guestExpense to member, memberExpense to member, inProgressExpense to guest, inProgressExpense to member)
+                findSnapshotExpenseIds(tripId) shouldContain guestExpense
                 findTransferIds(tripId) shouldContainExactlyInAnyOrder listOf(inProgressTransfer)
                 findRecordsDeletedAt(completed) shouldNotBe null
                 findRecordsDeletedAt(inProgress) shouldBe null
@@ -895,6 +1006,24 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
             ),
         )
 
+    /** 확정할 때처럼 정산 통화 하나의 총액과 참여자 ID별 결제액 [paid]와 부담액 [shared]를 저장합니다. 금액은 통화의 최소 단위 정수입니다. */
+    private fun saveResult(
+        settlementId: Long,
+        currency: String,
+        total: Long,
+        expenseCount: Int,
+        paid: Map<Long, Long>,
+        shared: Map<Long, Long>,
+    ) {
+        settlementRepository.saveSettlementResult(
+            totals = listOf(SettlementTotal(settlementId, currency, total, expenseCount)),
+            balances =
+                (paid.keys + shared.keys).map {
+                    SettlementBalance(settlementId, it, currency, paidAmount = paid[it] ?: 0, shareAmount = shared[it] ?: 0)
+                },
+        )
+    }
+
     /** [payer]가 결제하고 [shares]가 100원씩 부담한 지출을 넣고, 확정할 때처럼 정산의 포함 지출과 부담액 스냅샷으로 복사합니다. */
     private fun includeExpense(
         tripId: Long,
@@ -1006,6 +1135,9 @@ class WithdrawMemberUseCaseTest : IntegrationTestSupport() {
 
     private fun findTransferIds(tripId: Long): List<Long?> =
         jdbc.queryForList("SELECT id FROM transfer WHERE trip_id = ?", Long::class.java, tripId)
+
+    private fun findBalanceMemberIds(settlementId: Long): List<Long?> =
+        jdbc.queryForList("SELECT trip_member_id FROM settlement_balance WHERE settlement_id = ?", Long::class.java, settlementId)
 
     private fun findRecordsDeletedAt(settlementId: Long): Instant? =
         jdbc.queryForObject("SELECT records_deleted_at FROM settlement WHERE id = ?", Timestamp::class.java, settlementId)?.toInstant()

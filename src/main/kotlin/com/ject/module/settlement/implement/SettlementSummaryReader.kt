@@ -3,7 +3,6 @@ package com.ject.module.settlement.implement
 import com.ject.module.expense.domain.ExpenseCurrency
 import com.ject.module.settlement.domain.Settlement
 import com.ject.module.settlement.domain.SettlementListResult
-import com.ject.module.settlement.domain.SettlementMethod
 import com.ject.module.settlement.domain.SettlementStatementRepository
 import org.springframework.stereotype.Component
 import java.math.BigDecimal
@@ -14,9 +13,9 @@ class SettlementSummaryReader(
     private val settlementStatementRepository: SettlementStatementRepository,
 ) {
     /**
-     * [settlements]의 순서대로 건수, 총액과 송금 총액을 만듭니다. 송금 총액은 송금인이 [senderTripMemberIds] 중 하나인 송금 관계를 더하며, 일부 기록을 삭제한 정산이면 `null`입니다.
+     * [settlements]의 순서대로 건수, 총액과 송금 총액을 만듭니다. 송금 총액은 [senderTripMemberIds]의 잔액 중 보낼 금액입니다.
      *
-     * 총액은 포함 지출 스냅샷으로 계산하며, 원화 통합이면 원화 환산액을 더한 KRW 하나, 통화별이면 결제 통화마다 결제액을 더합니다.
+     * 모두 확정할 때 저장한 값이라 탈퇴 회원의 기록을 지워도 바뀌지 않습니다.
      * 정산 수와 관계없이 조회는 두 번입니다. 같은 시점을 보려면 호출하는 쪽이 `REPEATABLE READ` 트랜잭션에서 부릅니다.
      */
     fun read(
@@ -24,47 +23,34 @@ class SettlementSummaryReader(
         senderTripMemberIds: Collection<Long>,
     ): List<SettlementListResult.Item> {
         val settlementIds = settlements.map { checkNotNull(it.id) }
-        val expenseTotals = settlementStatementRepository.findIncludedExpenseTotals(settlementIds).groupBy { it.settlementId }
-        val sendTotals = settlementStatementRepository.findSendTotals(settlementIds, senderTripMemberIds).groupBy { it.settlementId }
+        val totals = settlementStatementRepository.findTotals(settlementIds).groupBy { it.settlementId }
+        val balances =
+            settlementStatementRepository
+                .findBalances(settlementIds)
+                .filter { it.tripMemberId in senderTripMemberIds }
+                .groupBy { it.settlementId }
 
         return settlements.map { settlement ->
             val settlementId = checkNotNull(settlement.id)
-            val settlementMethod = checkNotNull(settlement.settlementMethod)
-            val currencyTotals = expenseTotals[settlementId].orEmpty()
-            val totals =
-                when (settlementMethod) {
-                    SettlementMethod.SINGLE_CURRENCY -> {
-                        listOf(amount(ExpenseCurrency.KRW, currencyTotals.sumOf { it.krwAmount }))
-                    }
-
-                    SettlementMethod.BY_CURRENCY -> {
-                        currencyTotals.map { amount(ExpenseCurrency.valueOf(it.currency), it.amount) }.sortedBy { it.currency }
-                    }
-                }
+            val settlementTotals = totals[settlementId].orEmpty()
             SettlementListResult.Item(
                 settlementId = settlementId,
                 tripId = settlement.tripId,
                 status = settlement.status,
-                settlementMethod = settlementMethod,
-                expenseCount = currencyTotals.sumOf { it.expenseCount }.toInt(),
+                settlementMethod = checkNotNull(settlement.settlementMethod),
+                expenseCount = settlementTotals.sumOf { it.expenseCount },
                 createdAt = checkNotNull(settlement.createdAt),
-                totals = totals,
-                mySendTotals =
-                    if (settlement.recordsDeletedAt != null) {
-                        null
-                    } else {
-                        sendTotals[settlementId]
-                            .orEmpty()
-                            .map { amount(ExpenseCurrency.valueOf(it.currency), it.amount) }
-                            .sortedBy { it.currency }
-                    },
+                totals = settlementTotals.map { amount(it.currency, it.amount) },
+                mySendTotals = balances[settlementId].orEmpty().filter { it.balance < 0 }.map { amount(it.currency, -it.balance) },
             )
         }
     }
 
     private fun amount(
-        currency: ExpenseCurrency,
+        currencyCode: String,
         amount: Long,
-    ): SettlementListResult.CurrencyAmount =
-        SettlementListResult.CurrencyAmount(currency = currency, amount = BigDecimal.valueOf(amount, currency.fractionDigits))
+    ): SettlementListResult.CurrencyAmount {
+        val currency = ExpenseCurrency.valueOf(currencyCode)
+        return SettlementListResult.CurrencyAmount(currency = currency, amount = BigDecimal.valueOf(amount, currency.fractionDigits))
+    }
 }

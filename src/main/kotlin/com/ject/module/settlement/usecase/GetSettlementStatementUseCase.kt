@@ -15,7 +15,7 @@ import org.springframework.transaction.annotation.Transactional
 /**
  * 발행한 정산에서 여행 참여자 한 명의 정산서를 조회합니다. 비로그인 참여자의 정산서도 조회할 수 있습니다.
  *
- * 개인 정산서는 저장하지 않으므로 포함 지출 스냅샷으로 잔액을 다시 계산하고, 송금 관계는 저장한 값을 읽습니다.
+ * 총액, 건수와 잔액은 확정할 때 저장한 정산 결과를, 결제 상세와 송금 관계는 남아 있는 기록을 읽습니다.
  */
 @Service
 class GetSettlementStatementUseCase(

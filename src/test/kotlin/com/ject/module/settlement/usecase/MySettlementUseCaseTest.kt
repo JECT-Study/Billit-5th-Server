@@ -3,7 +3,10 @@ package com.ject.module.settlement.usecase
 import com.ject.global.error.BusinessException
 import com.ject.global.error.CommonErrorCode
 import com.ject.module.expense.domain.ExpenseCurrency
+import com.ject.module.settlement.domain.SettlementBalance
+import com.ject.module.settlement.domain.SettlementRepository
 import com.ject.module.settlement.domain.SettlementStatus
+import com.ject.module.settlement.domain.SettlementTotal
 import com.ject.module.trip.usecase.DeleteTripUseCase
 import com.ject.support.IntegrationTestSupport
 import io.kotest.assertions.assertSoftly
@@ -18,6 +21,9 @@ import java.time.LocalDate
 import java.util.UUID
 
 class MySettlementUseCaseTest : IntegrationTestSupport() {
+    @Autowired
+    private lateinit var settlementRepository: SettlementRepository
+
     @Autowired
     private lateinit var listMySettlementsUseCase: ListMySettlementsUseCase
 
@@ -41,6 +47,8 @@ class MySettlementUseCaseTest : IntegrationTestSupport() {
                 jdbc.update("DELETE FROM settlement_expense WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM expense_share_amount WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM expense WHERE trip_id = ?", id)
+                jdbc.update("DELETE FROM settlement_total WHERE settlement_id IN (SELECT id FROM settlement WHERE trip_id = ?)", id)
+                jdbc.update("DELETE FROM settlement_balance WHERE settlement_id IN (SELECT id FROM settlement WHERE trip_id = ?)", id)
                 jdbc.update("DELETE FROM settlement WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM trip_member WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM trip WHERE id = ?", id)
@@ -56,11 +64,35 @@ class MySettlementUseCaseTest : IntegrationTestSupport() {
             val older = insertSettlement(trip, "COMPLETED", "SINGLE_CURRENCY", PUBLISHED_AT)
             // 관리자가 결제하고 혼자 부담해 보내거나 받을 돈이 없는 정산
             includeExpense(trip, older, "KRW", 10000, 10000, payer = trip.adminId, shares = listOf(Share(trip.adminId, 10000)))
+            saveResult(
+                older,
+                "KRW",
+                total = 10000,
+                expenseCount = 1,
+                paid = mapOf(trip.adminId to 10000L),
+                shared = mapOf(trip.adminId to 10000L),
+            )
             val newer = insertSettlement(trip, "IN_PROGRESS", "SINGLE_CURRENCY", PUBLISHED_AT.plusSeconds(60))
             includeExpense(trip, newer, "KRW", 20000, 20000, payer = trip.recorderId, shares = listOf(Share(trip.adminId, 20000)))
+            saveResult(
+                newer,
+                "KRW",
+                total = 20000,
+                expenseCount = 1,
+                paid = mapOf(trip.recorderId to 20000L),
+                shared = mapOf(trip.adminId to 20000L),
+            )
             insertTransfer(trip, newer, sender = trip.adminId, receiver = trip.recorderId, "KRW", 20000, received = true)
             val others = insertSettlement(trip, "IN_PROGRESS", "SINGLE_CURRENCY", PUBLISHED_AT.plusSeconds(120))
             includeExpense(trip, others, "KRW", 30000, 30000, payer = trip.recorderId, shares = listOf(Share(trip.guestId, 30000)))
+            saveResult(
+                others,
+                "KRW",
+                total = 30000,
+                expenseCount = 1,
+                paid = mapOf(trip.recorderId to 30000L),
+                shared = mapOf(trip.guestId to 30000L),
+            )
 
             // when
             val all = listMySettlementsUseCase.list(trip.adminMemberId, null, 0, 20)
@@ -75,7 +107,7 @@ class MySettlementUseCaseTest : IntegrationTestSupport() {
                 all.totalElements shouldBe 2
                 all.items.first().tripMemberId shouldBe trip.adminId
                 all.items.first().tripName shouldBe "도쿄 여행"
-                all.items.map { item -> item.summary.mySendTotals?.map { it.currency to it.amount } } shouldContainExactly
+                all.items.map { item -> item.summary.mySendTotals.map { it.currency to it.amount } } shouldContainExactly
                     listOf(listOf(ExpenseCurrency.KRW to BigDecimal("20000")), emptyList())
                 completed.items.map { it.summary.settlementId } shouldContainExactly listOf(older)
                 secondPage.items.map { it.summary.settlementId } shouldContainExactly listOf(older)
@@ -89,8 +121,24 @@ class MySettlementUseCaseTest : IntegrationTestSupport() {
             val tokyo = createTrip()
             val tokyoCompleted = insertSettlement(tokyo, "COMPLETED", "SINGLE_CURRENCY", PUBLISHED_AT)
             includeExpense(tokyo, tokyoCompleted, "KRW", 10000, 10000, payer = tokyo.adminId, shares = listOf(Share(tokyo.adminId, 10000)))
+            saveResult(
+                tokyoCompleted,
+                "KRW",
+                total = 10000,
+                expenseCount = 1,
+                paid = mapOf(tokyo.adminId to 10000L),
+                shared = mapOf(tokyo.adminId to 10000L),
+            )
             val tokyoInProgress = insertSettlement(tokyo, "IN_PROGRESS", "SINGLE_CURRENCY", PUBLISHED_AT.plusSeconds(60))
             includeExpense(tokyo, tokyoInProgress, "KRW", 20000, 20000, payer = tokyo.adminId, shares = listOf(Share(tokyo.adminId, 20000)))
+            saveResult(
+                tokyoInProgress,
+                "KRW",
+                total = 20000,
+                expenseCount = 1,
+                paid = mapOf(tokyo.adminId to 20000L),
+                shared = mapOf(tokyo.adminId to 20000L),
+            )
             val osaka = createTrip()
             val osakaTripMemberId = addTripMember(osaka.tripId, tokyo.adminMemberId, "도윤", "MEMBER")
             val osakaSettlement = insertSettlement(osaka, "IN_PROGRESS", "SINGLE_CURRENCY", PUBLISHED_AT.plusSeconds(120))
@@ -103,6 +151,14 @@ class MySettlementUseCaseTest : IntegrationTestSupport() {
                 payer = osakaTripMemberId,
                 shares = listOf(Share(osakaTripMemberId, 30000)),
             )
+            saveResult(
+                osakaSettlement,
+                "KRW",
+                total = 30000,
+                expenseCount = 1,
+                paid = mapOf(osakaTripMemberId to 30000L),
+                shared = mapOf(osakaTripMemberId to 30000L),
+            )
             val strangerTrip = createTrip()
             val strangerSettlement = insertSettlement(strangerTrip, "IN_PROGRESS", "SINGLE_CURRENCY", PUBLISHED_AT)
             includeExpense(
@@ -113,6 +169,14 @@ class MySettlementUseCaseTest : IntegrationTestSupport() {
                 40000,
                 payer = strangerTrip.recorderId,
                 shares = listOf(Share(strangerTrip.recorderId, 40000)),
+            )
+            saveResult(
+                strangerSettlement,
+                "KRW",
+                total = 40000,
+                expenseCount = 1,
+                paid = mapOf(strangerTrip.recorderId to 40000L),
+                shared = mapOf(strangerTrip.recorderId to 40000L),
             )
 
             // when
@@ -145,6 +209,14 @@ class MySettlementUseCaseTest : IntegrationTestSupport() {
             val trip = createTrip()
             val settlementId = insertSettlement(trip, "IN_PROGRESS", "SINGLE_CURRENCY", PUBLISHED_AT)
             includeExpense(trip, settlementId, "KRW", 30000, 30000, payer = trip.adminId, shares = listOf(Share(trip.recorderId, 30000)))
+            saveResult(
+                settlementId,
+                "KRW",
+                total = 30000,
+                expenseCount = 1,
+                paid = mapOf(trip.adminId to 30000L),
+                shared = mapOf(trip.recorderId to 30000L),
+            )
             val draftId = insertSettlement(trip, "DRAFT", null, null)
             jdbc.update("UPDATE trip_member SET status = 'LEFT', left_at = now() WHERE id = ?", trip.recorderId)
             val stranger = createMember()
@@ -183,13 +255,45 @@ class MySettlementUseCaseTest : IntegrationTestSupport() {
             val berlinMemberId = addTripMember(berlin.tripId, memberId, "도윤", "MEMBER")
             val activeSettlement = insertSettlement(active, "IN_PROGRESS", "SINGLE_CURRENCY", PUBLISHED_AT)
             includeExpense(active, activeSettlement, "KRW", 10000, 10000, active.adminId, listOf(Share(active.recorderId, 10000)))
+            saveResult(
+                activeSettlement,
+                "KRW",
+                total = 10000,
+                expenseCount = 1,
+                paid = mapOf(active.adminId to 10000L),
+                shared = mapOf(active.recorderId to 10000L),
+            )
             val tokyoSettlement = insertSettlement(tokyo, "COMPLETED", "SINGLE_CURRENCY", PUBLISHED_AT.plusSeconds(60))
             includeExpense(tokyo, tokyoSettlement, "KRW", 20000, 20000, tokyo.adminId, listOf(Share(tokyoMemberId, 20000)))
+            saveResult(
+                tokyoSettlement,
+                "KRW",
+                total = 20000,
+                expenseCount = 1,
+                paid = mapOf(tokyo.adminId to 20000L),
+                shared = mapOf(tokyoMemberId to 20000L),
+            )
             val parisSettlement = insertSettlement(paris, "CANCELED", "SINGLE_CURRENCY", PUBLISHED_AT.plusSeconds(120))
             includeExpense(paris, parisSettlement, "KRW", 30000, 30000, paris.adminId, listOf(Share(parisMemberId, 30000)))
+            saveResult(
+                parisSettlement,
+                "KRW",
+                total = 30000,
+                expenseCount = 1,
+                paid = mapOf(paris.adminId to 30000L),
+                shared = mapOf(parisMemberId to 30000L),
+            )
             // 오사카는 나간 뒤에 첫 정산서가 생깁니다.
             val osakaSettlement = insertSettlement(osaka, "IN_PROGRESS", "SINGLE_CURRENCY", PUBLISHED_AT.plusSeconds(3 * HOUR))
             includeExpense(osaka, osakaSettlement, "KRW", 40000, 40000, osaka.adminId, listOf(Share(osakaMemberId, 40000)))
+            saveResult(
+                osakaSettlement,
+                "KRW",
+                total = 40000,
+                expenseCount = 1,
+                paid = mapOf(osaka.adminId to 40000L),
+                shared = mapOf(osakaMemberId to 40000L),
+            )
             // 베를린은 가장 먼저 나갔지만 내가 포함된 정산서가 없어 번호를 세지 않습니다.
             leave(berlinMemberId, PUBLISHED_AT.plusSeconds(600))
             leave(osakaMemberId, PUBLISHED_AT.plusSeconds(1 * HOUR))
@@ -241,6 +345,14 @@ class MySettlementUseCaseTest : IntegrationTestSupport() {
                     payer = trip.adminId,
                     shares = listOf(Share(trip.recorderId, 30000)),
                 )
+            saveResult(
+                settlementId,
+                "KRW",
+                total = 30000,
+                expenseCount = 1,
+                paid = mapOf(trip.adminId to 30000L),
+                shared = mapOf(trip.recorderId to 30000L),
+            )
             insertTransfer(trip, settlementId, sender = trip.recorderId, receiver = trip.adminId, "KRW", 30000, received = false)
             jdbc.update("UPDATE expense SET settlement_id = NULL, deleted_at = now() WHERE id = ?", expenseId)
             val before = getMySettlementStatementUseCase.get(trip.recorderMemberId, settlementId)
@@ -301,6 +413,24 @@ class MySettlementUseCaseTest : IntegrationTestSupport() {
                 if (deleted) Timestamp.from(Instant.now()) else null,
             ),
         )
+
+    /** 확정할 때처럼 정산 통화 하나의 총액과 참여자 ID별 결제액 [paid]와 부담액 [shared]를 저장합니다. 금액은 통화의 최소 단위 정수입니다. */
+    private fun saveResult(
+        settlementId: Long,
+        currency: String,
+        total: Long,
+        expenseCount: Int,
+        paid: Map<Long, Long>,
+        shared: Map<Long, Long>,
+    ) {
+        settlementRepository.saveSettlementResult(
+            totals = listOf(SettlementTotal(settlementId, currency, total, expenseCount)),
+            balances =
+                (paid.keys + shared.keys).map {
+                    SettlementBalance(settlementId, it, currency, paidAmount = paid[it] ?: 0, shareAmount = shared[it] ?: 0)
+                },
+        )
+    }
 
     /**
      * [payer]가 결제하고 [shares]가 나눠 부담한 지출을 넣고 정산에 포함합니다. 금액은 통화의 최소 단위 정수입니다.

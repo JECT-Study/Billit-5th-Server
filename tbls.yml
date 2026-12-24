@@ -103,11 +103,13 @@ viewpoints:
           - trip
           - trip_member
   - name: 정산
-    desc: 정산, 정산 대상 지출의 스냅숏과 송금 관계
+    desc: 정산, 정산 대상 지출의 스냅숏, 정산 결과와 송금 관계
     tables:
       - settlement
       - settlement_expense
       - settlement_expense_share
+      - settlement_total
+      - settlement_balance
       - transfer
       - trip
       - trip_member
@@ -119,6 +121,8 @@ viewpoints:
           - settlement
           - settlement_expense
           - settlement_expense_share
+          - settlement_total
+          - settlement_balance
           - transfer
       - name: 다른 업무
         desc: 외래 키로 참조하는 다른 업무의 테이블
