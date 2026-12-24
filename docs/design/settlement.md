@@ -785,6 +785,7 @@ sequenceDiagram
 | --- | --- |
 | 포함 지출 건수 | 정산의 `settlement_total.expense_count` 합계 |
 | 총액 | `settlement_total.amount`. 원화 통합이면 KRW 한 행, 통화별이면 결제 통화마다 한 행 |
+| 정산서의 통화별 지출 건수 | 총액과 같은 `settlement_total` 행의 `expense_count` |
 | 결제액과 부담액 | 참여자의 `settlement_balance.paid_amount`와 `share_amount` |
 | 송금 관계 | 저장한 `transfer` 행 |
 | 내 송금 총액 | 요청자의 `settlement_balance`에서 부담액이 결제액보다 큰 통화의 차액 |

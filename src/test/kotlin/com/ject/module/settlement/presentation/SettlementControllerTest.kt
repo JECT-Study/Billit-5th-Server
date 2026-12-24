@@ -1553,7 +1553,7 @@ class SettlementControllerTest : IntegrationTestSupport() {
                                     "settlementMethod" to "BY_CURRENCY",
                                     "expenseCount" to 1,
                                     "createdAt" to PUBLISHED_AT.toString(),
-                                    "totals" to listOf(mapOf("currency" to "USD", "amount" to "10.00")),
+                                    "totals" to listOf(mapOf("currency" to "USD", "amount" to "10.00", "expenseCount" to 1)),
                                     "hasDeletedRecords" to false,
                                     "tripMemberId" to guestId.toString(),
                                     "participants" to

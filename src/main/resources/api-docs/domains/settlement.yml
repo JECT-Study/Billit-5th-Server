@@ -1313,6 +1313,94 @@ paths:
                 properties:
                   data:
                     "$ref": "./settlement.yml#/components/schemas/Statement"
+              examples:
+                success:
+                  summary: 통화별 정산의 내 정산서
+                  value:
+                    data:
+                      settlementId: '901'
+                      tripId: '10'
+                      tripName: 도쿄 우정 여행
+                      status: IN_PROGRESS
+                      settlementMethod: BY_CURRENCY
+                      expenseCount: 3
+                      createdAt: '2026-11-07T03:04:00Z'
+                      totals:
+                      - currency: JPY
+                        amount: '1000.00'
+                        expenseCount: 1
+                      - currency: USD
+                        amount: '88.00'
+                        expenseCount: 2
+                      hasDeletedRecords: false
+                      tripMemberId: '202'
+                      participants:
+                      - tripMemberId: '201'
+                        tripNickname: 민지
+                        participantStatus: MEMBER
+                      - tripMemberId: '202'
+                        tripNickname: 지훈
+                        participantStatus: MEMBER
+                      balances:
+                      - tripMemberId: '202'
+                        currency: JPY
+                        paidAmount: '0.00'
+                        shareAmount: '500.00'
+                        balance: '-500.00'
+                      - tripMemberId: '202'
+                        currency: USD
+                        paidAmount: '0.00'
+                        shareAmount: '44.00'
+                        balance: '-44.00'
+                      transfers:
+                      - transferId: '701'
+                        senderTripMemberId: '202'
+                        receiverTripMemberId: '201'
+                        currency: JPY
+                        amount: '500.00'
+                        receivedAt: null
+                        isReceivable: true
+                      - transferId: '702'
+                        senderTripMemberId: '202'
+                        receiverTripMemberId: '201'
+                        currency: USD
+                        amount: '44.00'
+                        receivedAt: null
+                        isReceivable: true
+                      expenses:
+                      - expenseId: '103'
+                        name: 지하철 패스
+                        paidDate: '2026-11-05'
+                        paymentMethod: CARD
+                        currency: JPY
+                        exchangeRate: '9.12'
+                        amount: '1000.00'
+                        shareAmount: '500.00'
+                        amountKrw: '9120.00'
+                        shareAmountKrw: '4560.00'
+                        payerTripMemberId: '201'
+                      - expenseId: '104'
+                        name: 점심 식사
+                        paidDate: '2026-11-06'
+                        paymentMethod: CARD
+                        currency: USD
+                        exchangeRate: '1400.00'
+                        amount: '40.00'
+                        shareAmount: '20.00'
+                        amountKrw: '56000.00'
+                        shareAmountKrw: '28000.00'
+                        payerTripMemberId: '201'
+                      - expenseId: '105'
+                        name: 입장권
+                        paidDate: '2026-11-07'
+                        paymentMethod: CARD
+                        currency: USD
+                        exchangeRate: '1400.00'
+                        amount: '48.00'
+                        shareAmount: '24.00'
+                        amountKrw: '67200.00'
+                        shareAmountKrw: '33600.00'
+                        payerTripMemberId: '201'
         '400':
           description: |
             settlementId가 숫자 ID가 아닙니다.
@@ -1739,6 +1827,7 @@ paths:
                       totals:
                       - currency: KRW
                         amount: '24000.00'
+                        expenseCount: 2
                       hasDeletedRecords: false
                       tripMemberId: '202'
                       participants:
@@ -2666,10 +2755,10 @@ components:
           example: '2026-11-05T03:04:00Z'
         totals:
           type: array
-          description: 정산 전체의 통화별 총액입니다. KRW, JPY, USD, EUR, CNY 순이며, 원화 통합이면 KRW 하나입니다.
+          description: 정산 전체의 통화별 총액과 지출 건수입니다. KRW, JPY, USD, EUR, CNY 순이며, 원화 통합이면 KRW 하나입니다. 통화별 지출 건수는 expenses를 세지 말고 각 항목의 expenseCount로 표시합니다. 탈퇴 회원의 지출이 삭제되면 expenses를 센 값은 정산을 확정할 때의 건수보다 적을 수 있습니다.
           minItems: 1
           items:
-            "$ref": "./settlement.yml#/components/schemas/CurrencyTotal"
+            "$ref": "./settlement.yml#/components/schemas/StatementTotal"
         hasDeletedRecords:
           type: boolean
           description: 탈퇴 회원의 정산서 스냅샷이나 송금 관계를 일부 삭제한 정산이면 true입니다. true이면 앱은 일부 기록이 삭제됐다고 안내합니다. 삭제해도 총액, 지출 건수와 남은 참여자의 금액은 정산을 확정할 때와 같습니다.
@@ -2700,6 +2789,28 @@ components:
           description: 정산에 포함한 지출입니다. 결제 날짜 오름차순이며 같으면 지출 ID 오름차순입니다. 탈퇴 회원이 결제한 지출은 탈퇴일로부터 90일이 지나면 삭제하므로 expenseCount보다 적을 수 있고, 모두 삭제했으면 빈 배열입니다.
           items:
             "$ref": "./settlement.yml#/components/schemas/StatementExpense"
+    StatementTotal:
+      type: object
+      description: 정산서의 한 통화 정산 총액과 지출 건수입니다.
+      required:
+      - currency
+      - amount
+      - expenseCount
+      additionalProperties: false
+      properties:
+        currency:
+          allOf:
+          - "$ref": "./expense.yml#/components/schemas/ExpenseCurrency"
+          description: 총액의 통화입니다. 원화 통합이면 KRW, 통화별이면 지출의 결제 통화입니다.
+        amount:
+          allOf:
+          - "$ref": "../common/components.yml#/schemas/DecimalString"
+          description: 그 통화의 총액입니다. 원화 통합이면 모든 지출의 원화 환산액 합계이고, 통화별이면 그 통화로 결제한 지출의 결제액 합계입니다. 0 이상이고 KRW와 JPY는 소수 부분이 .00입니다.
+        expenseCount:
+          type: integer
+          minimum: 1
+          description: 정산을 확정할 때 그 통화의 총액에 들어간 지출 건수입니다. 원화 통합이면 정산에 포함한 지출 전체의 건수입니다. 지출이 삭제되어도 바뀌지 않습니다.
+          example: 2
     StatementExpense:
       type: object
       description: 정산서의 결제 상세 한 건입니다. 지출에 저장한 적용 환율과 원화 금액을 씁니다.

@@ -81,7 +81,11 @@ class SettlementStatementReader(
             totals =
                 totals.map {
                     val currency = ExpenseCurrency.valueOf(it.currency)
-                    SettlementDetailResult.Total(currency = currency, amount = amount(currency, it.amount))
+                    SettlementStatementResult.Total(
+                        currency = currency,
+                        amount = amount(currency, it.amount),
+                        expenseCount = it.expenseCount,
+                    )
                 },
             hasDeletedRecords = settlement.recordsDeletedAt != null,
             tripMemberId = tripMemberId,

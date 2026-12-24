@@ -414,14 +414,50 @@ class GetSettlementStatementUseCaseTest : IntegrationTestSupport() {
                 shares = listOf(Share(trip.guestId, 1000, 14000)),
                 exchangeRate = "1400",
             )
+            // 같은 통화별 정산에 관리자가 5.00달러와 1,000엔을 더 결제하고 서연이 모두 부담
+            val deletedId =
+                includeExpense(
+                    trip,
+                    byCurrencyId,
+                    "USD",
+                    500,
+                    7000,
+                    payer = trip.adminId,
+                    shares = listOf(Share(trip.guestId, 500, 7000)),
+                    exchangeRate = "1400",
+                )
+            includeExpense(
+                trip,
+                byCurrencyId,
+                "JPY",
+                1000,
+                9000,
+                payer = trip.adminId,
+                shares = listOf(Share(trip.guestId, 1000, 9000)),
+                exchangeRate = "9",
+            )
             saveResult(
                 byCurrencyId,
-                "USD",
+                "JPY",
                 total = 1000,
                 expenseCount = 1,
                 paid = mapOf(trip.adminId to 1000L),
                 shared = mapOf(trip.guestId to 1000L),
             )
+            saveResult(
+                byCurrencyId,
+                "USD",
+                total = 1500,
+                expenseCount = 2,
+                paid = mapOf(trip.adminId to 1500L),
+                shared = mapOf(trip.guestId to 1500L),
+            )
+            // 5.00달러 지출은 탈퇴한 결제자의 지출처럼 정산의 포함 지출에서 삭제
+            jdbc.update(
+                "DELETE FROM settlement_expense_share WHERE settlement_expense_id IN (SELECT id FROM settlement_expense WHERE expense_id = ?)",
+                deletedId,
+            )
+            jdbc.update("DELETE FROM settlement_expense WHERE expense_id = ?", deletedId)
 
             // when
             val single = getSettlementStatementUseCase.get(trip.adminMemberId, trip.tripId, singleId, trip.guestId)
@@ -433,19 +469,34 @@ class GetSettlementStatementUseCaseTest : IntegrationTestSupport() {
                     listOf(
                         SettlementStatementResult.Balance(ExpenseCurrency.KRW, BigDecimal("0"), BigDecimal("14000"), BigDecimal("-14000")),
                     )
+                single.totals shouldContainExactly
+                    listOf(SettlementStatementResult.Total(ExpenseCurrency.KRW, BigDecimal("14000"), expenseCount = 1))
+                byCurrency.totals shouldContainExactly
+                    listOf(
+                        SettlementStatementResult.Total(ExpenseCurrency.JPY, BigDecimal("1000"), expenseCount = 1),
+                        SettlementStatementResult.Total(ExpenseCurrency.USD, BigDecimal("15.00"), expenseCount = 2),
+                    )
                 byCurrency.balances shouldContainExactly
                     listOf(
                         SettlementStatementResult.Balance(
+                            ExpenseCurrency.JPY,
+                            BigDecimal("0"),
+                            BigDecimal("1000"),
+                            BigDecimal("-1000"),
+                        ),
+                        SettlementStatementResult.Balance(
                             ExpenseCurrency.USD,
                             BigDecimal("0.00"),
-                            BigDecimal("10.00"),
-                            BigDecimal("-10.00"),
+                            BigDecimal("15.00"),
+                            BigDecimal("-15.00"),
                         ),
                     )
-                byCurrency.expenses.single().amount shouldBe BigDecimal("10.00")
-                byCurrency.expenses.single().amountKrw shouldBe BigDecimal("14000")
+                byCurrency.expenseCount shouldBe 3
+                byCurrency.expenses.map { it.currency } shouldContainExactly listOf(ExpenseCurrency.USD, ExpenseCurrency.JPY)
+                byCurrency.expenses.first().amount shouldBe BigDecimal("10.00")
+                byCurrency.expenses.first().amountKrw shouldBe BigDecimal("14000")
                 byCurrency.expenses
-                    .single()
+                    .first()
                     .exchangeRate
                     .compareTo(BigDecimal("1400")) shouldBe 0
             }
