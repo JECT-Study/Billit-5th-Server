@@ -17,7 +17,7 @@ data class SettlementStatementResponse(
     val settlementMethod: SettlementMethodType,
     val expenseCount: Int,
     val createdAt: Instant,
-    val totals: List<SettlementDetailResponse.Total>,
+    val totals: List<Total>,
     val hasDeletedRecords: Boolean,
     val tripMemberId: String,
     val participants: List<Participant>,
@@ -25,6 +25,13 @@ data class SettlementStatementResponse(
     val transfers: List<SettlementDetailResponse.Transfer>,
     val expenses: List<Expense>,
 ) {
+    /** 명세의 `StatementTotal`입니다. */
+    data class Total(
+        val currency: ExpenseCurrency,
+        val amount: String,
+        val expenseCount: Int,
+    )
+
     /** 명세의 `SettlementParticipant`입니다. */
     data class Participant(
         val tripMemberId: String,

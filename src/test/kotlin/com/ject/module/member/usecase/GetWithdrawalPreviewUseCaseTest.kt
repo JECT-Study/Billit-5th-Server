@@ -3,6 +3,9 @@ package com.ject.module.member.usecase
 import com.ject.global.error.BusinessException
 import com.ject.global.error.CommonErrorCode
 import com.ject.module.member.domain.WithdrawalPreviewResult
+import com.ject.module.settlement.domain.SettlementBalance
+import com.ject.module.settlement.domain.SettlementRepository
+import com.ject.module.settlement.domain.SettlementTotal
 import com.ject.support.IntegrationTestSupport
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
@@ -10,6 +13,9 @@ import org.springframework.beans.factory.annotation.Autowired
 import java.util.UUID
 
 class GetWithdrawalPreviewUseCaseTest : IntegrationTestSupport() {
+    @Autowired
+    private lateinit var settlementRepository: SettlementRepository
+
     @Autowired
     private lateinit var getWithdrawalPreviewUseCase: GetWithdrawalPreviewUseCase
 
@@ -26,6 +32,8 @@ class GetWithdrawalPreviewUseCaseTest : IntegrationTestSupport() {
                 )
                 jdbc.update("DELETE FROM settlement_expense WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM expense WHERE trip_id = ?", id)
+                jdbc.update("DELETE FROM settlement_total WHERE settlement_id IN (SELECT id FROM settlement WHERE trip_id = ?)", id)
+                jdbc.update("DELETE FROM settlement_balance WHERE settlement_id IN (SELECT id FROM settlement WHERE trip_id = ?)", id)
                 jdbc.update("DELETE FROM settlement WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM trip_member WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM trip WHERE id = ?", id)
@@ -90,6 +98,7 @@ class GetWithdrawalPreviewUseCaseTest : IntegrationTestSupport() {
                     val mine = addTripMember(trip, me, "MEMBER")
                     val settlement = createSettlement(trip, "IN_PROGRESS")
                     includeExpense(trip, settlement, payer = admin, share = mine)
+                    saveResult(settlement, "KRW", total = 100, expenseCount = 1, paid = mapOf(admin to 100L), shared = mapOf(mine to 100L))
                     insertTransfer(trip, settlement, mine, admin, received = false)
                     trip
                 }
@@ -205,6 +214,24 @@ class GetWithdrawalPreviewUseCaseTest : IntegrationTestSupport() {
                 status,
             ),
         )
+
+    /** 확정할 때처럼 정산 통화 하나의 총액과 참여자 ID별 결제액 [paid]와 부담액 [shared]를 저장합니다. 금액은 통화의 최소 단위 정수입니다. */
+    private fun saveResult(
+        settlementId: Long,
+        currency: String,
+        total: Long,
+        expenseCount: Int,
+        paid: Map<Long, Long>,
+        shared: Map<Long, Long>,
+    ) {
+        settlementRepository.saveSettlementResult(
+            totals = listOf(SettlementTotal(settlementId, currency, total, expenseCount)),
+            balances =
+                (paid.keys + shared.keys).map {
+                    SettlementBalance(settlementId, it, currency, paidAmount = paid[it] ?: 0, shareAmount = shared[it] ?: 0)
+                },
+        )
+    }
 
     /** [payer]가 결제하고 [share]가 부담한 100원 지출을 넣고, 확정할 때처럼 정산의 포함 지출과 부담액 스냅샷으로 복사합니다. */
     private fun includeExpense(

@@ -17,6 +17,7 @@ import com.ject.module.trip.domain.TripRepository
 import com.ject.support.IntegrationTestSupport
 import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.comparables.shouldBeGreaterThan
 import io.kotest.matchers.comparables.shouldBeGreaterThanOrEqualTo
 import io.kotest.matchers.comparables.shouldBeLessThanOrEqualTo
@@ -103,6 +104,8 @@ class ConfirmSettlementUseCaseTest : IntegrationTestSupport() {
                 jdbc.update("DELETE FROM settlement_expense WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM expense_share_amount WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM expense WHERE trip_id = ?", id)
+                jdbc.update("DELETE FROM settlement_total WHERE settlement_id IN (SELECT id FROM settlement WHERE trip_id = ?)", id)
+                jdbc.update("DELETE FROM settlement_balance WHERE settlement_id IN (SELECT id FROM settlement WHERE trip_id = ?)", id)
                 jdbc.update("DELETE FROM settlement WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM trip_member WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM trip WHERE id = ?", id)
@@ -207,6 +210,14 @@ class ConfirmSettlementUseCaseTest : IntegrationTestSupport() {
                     )
                 listOf(krwExpenseId, usdExpenseId, jpyExpenseId).map { findExpenseSettlementId(it) } shouldBe
                     listOf(settlementId, settlementId, settlementId)
+                findSettlementTotals(settlementId) shouldBe listOf(listOf("KRW", 99000L, 3))
+                findSettlementBalances(settlementId) shouldContainExactlyInAnyOrder
+                    listOf(
+                        listOf(trip.adminId, "KRW", 30000L, 0L),
+                        listOf(trip.recorderId, "KRW", 42000L, 24000L),
+                        listOf(trip.guestId, "KRW", 0L, 20000L),
+                        listOf(trip.leftId, "KRW", 27000L, 55000L),
+                    )
             }
         }
 
@@ -299,6 +310,18 @@ class ConfirmSettlementUseCaseTest : IntegrationTestSupport() {
                         listOf(trip.tripId, trip.leftId, trip.recorderId, "USD", 1000L, null),
                     )
                 findSettlementExpenses(settlementId).size shouldBe 3
+                findSettlementTotals(settlementId) shouldContainExactlyInAnyOrder
+                    listOf(listOf("KRW", 30000L, 1), listOf("USD", 3000L, 1), listOf("JPY", 3000L, 1))
+                findSettlementBalances(settlementId) shouldContainExactlyInAnyOrder
+                    listOf(
+                        listOf(trip.adminId, "KRW", 30000L, 10000L),
+                        listOf(trip.adminId, "USD", 0L, 1000L),
+                        listOf(trip.recorderId, "KRW", 0L, 10000L),
+                        listOf(trip.recorderId, "USD", 3000L, 1000L),
+                        listOf(trip.guestId, "KRW", 0L, 10000L),
+                        listOf(trip.leftId, "USD", 0L, 1000L),
+                        listOf(trip.leftId, "JPY", 3000L, 3000L),
+                    )
             }
         }
 
@@ -1416,6 +1439,24 @@ class ConfirmSettlementUseCaseTest : IntegrationTestSupport() {
             "SELECT trip_id, sender_trip_member_id, receiver_trip_member_id, currency, amount, received_at " +
                 "FROM transfer WHERE settlement_id = ? ORDER BY id",
             { rs, _ -> listOf(rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getString(4), rs.getLong(5), rs.getTimestamp(6)) },
+            settlementId,
+        )
+
+    /** 저장한 정산 총액을 (통화, 총액, 지출 건수)로 조회합니다. */
+    private fun findSettlementTotals(settlementId: Long): List<List<Any?>> =
+        jdbc.query(
+            "SELECT currency, amount, expense_count FROM settlement_total WHERE settlement_id = ?",
+            { rs, _ -> listOf(rs.getString("currency"), rs.getLong("amount"), rs.getInt("expense_count")) },
+            settlementId,
+        )
+
+    /** 저장한 참여자별 정산 결과를 (여행 참여자 ID, 통화, 결제액, 부담액)으로 조회합니다. */
+    private fun findSettlementBalances(settlementId: Long): List<List<Any?>> =
+        jdbc.query(
+            "SELECT trip_member_id, currency, paid_amount, share_amount FROM settlement_balance WHERE settlement_id = ?",
+            { rs, _ ->
+                listOf(rs.getLong("trip_member_id"), rs.getString("currency"), rs.getLong("paid_amount"), rs.getLong("share_amount"))
+            },
             settlementId,
         )
 

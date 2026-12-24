@@ -95,7 +95,7 @@ class SettlementController(
                                     )
                                 },
                             mySendTotals =
-                                item.mySendTotals?.map {
+                                item.mySendTotals.map {
                                     SettlementSummaryResponse.CurrencyTotal(currency = it.currency, amount = amount(it.amount))
                                 },
                         )

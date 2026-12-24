@@ -91,13 +91,13 @@ sequenceDiagram
 | `trip` | 탈퇴 회원이 관리자인 여행 | 탈퇴 즉시 | `deleted_at`을 기록함 |
 | `expense_draft` | 탈퇴 회원이 저장한 지출 임시저장본과 탈퇴 회원이 관리자인 여행의 모든 지출 임시저장본 | 탈퇴 즉시 | `trip.deleted_at`을 기록한 뒤에 행을 삭제함 |
 | `settlement` | 탈퇴 회원이 관리자인 여행의 `DRAFT` | 탈퇴 즉시 | 지출 점유를 풀고 `deleted_at`을 기록함 |
-| `settlement_expense`, `settlement_expense_share` | `COMPLETED`, `CANCELED` 정산에서 탈퇴 회원이 결제한 포함 지출 | 탈퇴 즉시 | 포함 지출 행과 그 부담액 행을 삭제함 |
-| `settlement_expense_share` | `COMPLETED`, `CANCELED` 정산에서 다른 참여자가 결제한 포함 지출의 탈퇴 회원 부담액 | 탈퇴 즉시 | 행을 삭제함 |
+| `settlement_expense_share`, `settlement_balance` | `COMPLETED`, `CANCELED` 정산에서 탈퇴 회원의 부담액과 결제액, 부담액 합계 | 탈퇴 즉시 | 행을 삭제함 |
 | `transfer` | `COMPLETED`, `CANCELED` 정산에서 탈퇴 회원이 송금인이나 수령인인 송금 관계 | 탈퇴 즉시 | 행을 삭제함 |
 | `transfer` | `IN_PROGRESS` 정산에서 탈퇴 회원과 이미 탈퇴한 상대 사이의 송금 관계, 관리자 탈퇴로 함께 탈퇴한 비로그인 참여자가 한쪽이나 양쪽인 관계 중 상대도 탈퇴한 관계 | 탈퇴 즉시 | 행을 삭제하고, 지운 행이 있는 정산의 `records_deleted_at`이 비어 있으면 기록함. 비로그인 참여자를 탈퇴로 바꾼 뒤에 지움 |
 | `withdrawal_reason` | 회원이 고른 사유 | 탈퇴 즉시 | 사유마다 행을 저장함 |
 | `apple_refresh_token` | Apple 로그인 회원의 토큰 | 탈퇴를 커밋한 뒤 | Apple이 해지를 성공으로 응답하면 행을 삭제함 |
-| `settlement_expense`, `settlement_expense_share`, `transfer` | `IN_PROGRESS` 정산의 탈퇴 회원 기록 | 정산이 완료될 때 즉시, 또는 탈퇴일로부터 90일이 지난 뒤의 배치 | 탈퇴 즉시 삭제하는 행과 같은 범위를 삭제함 |
+| `settlement_expense_share`, `settlement_balance`, `transfer` | `IN_PROGRESS` 정산에서 탈퇴 회원의 부담액, 결제액과 부담액 합계, 송금 관계 | 정산이 완료될 때 즉시, 정산이 취소된 뒤의 배치, 또는 탈퇴일로부터 90일이 지난 뒤의 배치 | 행을 삭제함 |
+| `settlement_expense`, `settlement_expense_share` | 발행 정산에서 탈퇴 회원이 결제한 포함 지출과 그 지출의 모든 부담액 | 정산 상태와 관계없이 탈퇴일로부터 90일이 지난 뒤의 배치 | 행을 삭제함 |
 | `expense_item`, `expense_item_member` | 탈퇴 회원이 결제한 지출의 품목 | 그 지출을 포함한 정산이 완료되거나 탈퇴일로부터 90일이 지난 뒤의 배치 | 품목 행을 삭제함 |
 | `expense`, `expense_share_amount` | 탈퇴 회원이 결제한 지출 | 탈퇴일로부터 90일이 지난 뒤의 배치 | 지출 행과 남은 하위 행을 삭제함 |
 | `expense`, `expense_share_amount`, `expense_item`, `expense_item_member`, `manual_exchange_rate` | 탈퇴 회원이 관리자인 여행에서 정산 스냅샷이 참조하지 않는 행 | 관리자의 탈퇴일로부터 90일이 지난 뒤의 배치 | 행을 삭제함 |
@@ -112,15 +112,16 @@ sequenceDiagram
 - 관리자 탈퇴로 탈퇴한 비로그인 참여자의 정산 기록과 그 참여자가 결제한 지출도 위 표의 탈퇴 회원 행과 같은 시점과 범위로 삭제한다. 완료, 취소된 정산의 기록은 관리자 탈퇴 때 삭제하고, 90일 배치의 탈퇴일은 `trip_member.updated_at`이다. 이유: [ADR user-delete-guest-records-on-admin-withdrawal](../adr/2026-12-18-user-delete-guest-records-on-admin-withdrawal.md)
 - 공동 기록에서 탈퇴 회원은 참여자 상태 `WITHDRAWN`으로 구분한다. 표시 문구는 [공동 기록과 미완료 정산](https://github.com/JECT-Study/Billit-5th-Docs/blob/main/policy/user.md#공동-기록과-미완료-정산)을 따른다.
 - `UNIQUE (trip_id, trip_nickname)`은 NULL끼리 중복으로 보지 않으므로, 같은 여행에서 여러 회원이 탈퇴해도 서버는 제약 위반 없이 닉네임을 비운다. 제약은 [여행 설계서](trip.md#저장-데이터)를 따른다.
-- 서버는 탈퇴 회원이 결제한 포함 지출을 정산서 스냅샷에서 삭제할 때 결제자 연결만 끊지 않고 그 지출의 부담액 행까지 삭제한다. 이유: [ADR user-delete-expense-lines-of-withdrawn-payer](../adr/2026-12-10-user-delete-expense-lines-of-withdrawn-payer.md)
+- 서버는 탈퇴 회원이 결제한 포함 지출을 정산서 스냅샷에서 삭제할 때 결제자 연결만 끊지 않고 그 지출의 부담액 행까지 삭제한다.
+- 서버는 탈퇴 회원의 기록을 삭제해도 `settlement_total`과 남은 참여자의 `settlement_balance`를 바꾸지 않는다. 이유: [ADR settlement-store-result-on-confirm](../adr/2026-12-23-settlement-store-result-on-confirm.md)
 - 서버는 정산서 스냅샷이나 송금 관계를 삭제한 정산에 `settlement.records_deleted_at`을 기록한다. 컬럼은 [정산서 조회](settlement.md#정산서-조회)를 따른다.
-- 수령 확인으로 정산이 완료되면 서버는 같은 트랜잭션에서 그 정산의 탈퇴 회원 기록을 삭제하고 `records_deleted_at`을 기록한다.
+- 수령 확인으로 정산이 완료되면 서버는 같은 트랜잭션에서 그 정산의 탈퇴 회원 송금 관계, 부담액과 `settlement_balance` 행을 삭제하고 `records_deleted_at`을 기록한다.
 - 서버는 조회할 때 보존 기간을 계산하지 않는다. 탈퇴일로부터 90일이 지난 기록은 그 뒤 첫 배치가 삭제하므로, 배치 전까지 하루 안의 기간 동안 응답에 남을 수 있다.
 - 서버 배치는 보존 기간이 끝난 기록을 매일 삭제한다.
 - Apple 로그인 회원이 탈퇴하면 서버는 저장한 Apple Refresh Token으로 Apple 토큰 해지 API(`/auth/revoke`)를 호출한다. 토큰의 저장 구조는 [소셜 로그인](authentication.md#소셜-로그인)을 따른다.
 - Kakao 로그인 회원이 탈퇴하면 서버는 탈퇴 직전의 `member.social_provider_user_id`인 Kakao 회원번호로 Kakao 연결 끊기 API를 한 번 호출한다. Kakao 어드민 키가 설정되지 않은 환경에서는 서버가 Kakao를 호출하지 않고 경고 로그만 남긴 뒤 탈퇴를 이어 간다. 탈퇴 즉시 이 컬럼을 비우므로 서버는 탈퇴 트랜잭션이 돌려준 회원번호를 메모리로 넘기고, 저장하지 않는다.
 - 프로필 이미지를 등록한 회원이 탈퇴하면 서버는 탈퇴 직전의 `member.profile_image_key`가 가리키던 파일을 Object Storage에서 삭제한다.
-- 서버는 개인 정산서를 저장하지 않고, 정산과 송금 데이터로 조회할 때마다 만든다.
+- 서버는 개인 정산서를 저장하지 않고, 저장한 정산 결과, 스냅샷과 송금 데이터로 조회할 때마다 만든다.
 - 서버는 탈퇴 회원의 개인 정산서를 [공동 기록 표시 기준](https://github.com/JECT-Study/Billit-5th-Docs/blob/main/policy/user.md#공동-기록과-미완료-정산)에 따라 다른 참여자에게 반환하지 않는다.
 
 ### 트랜잭션과 동시성
@@ -137,7 +138,7 @@ sequenceDiagram
 - 탈퇴 트랜잭션은 탈퇴 회원이 관리자인 여행의 `trip.deleted_at`을 기록한 뒤에 `expense_draft` 행을 삭제한다. 다른 참여자의 지출 임시저장본 생성이 `trip` 행을 `FOR SHARE`로 잠그기 때문이다.
 - 이때 서버는 그 여행의 `expense_draft` 행과 탈퇴 회원이 저장한 `expense_draft` 행을 한 쿼리로 지출 임시저장본 ID 오름차순으로 잠가 삭제한다. 두 범위를 나눠 삭제하면 두 관리자의 동시 탈퇴가 교착하기 때문이다.
 - 배치는 정산 하나의 탈퇴 회원 기록 삭제와 `records_deleted_at` 기록을 한 트랜잭션에서 한다.
-- 배치가 `IN_PROGRESS` 정산의 기록을 삭제한 뒤 확인하지 않은 송금 관계가 남지 않으면, 서버는 같은 트랜잭션에서 그 정산을 `COMPLETED`로 바꾸고 남은 탈퇴 회원 기록도 삭제한다.
+- 배치가 `IN_PROGRESS` 정산의 기록을 삭제한 뒤 확인하지 않은 송금 관계가 남지 않으면, 서버는 같은 트랜잭션에서 그 정산을 `COMPLETED`로 바꾸고 남은 탈퇴 회원의 송금 관계, 부담액과 `settlement_balance` 행도 삭제한다.
 - 배치는 정산 행을 잠근 뒤 그 정산의 스냅샷과 송금 관계를 삭제한다.
 - 배치는 탈퇴 회원이 결제한 지출의 포함 지출 행을 지출 행보다 먼저 삭제한다.
 - 배치는 지출 행을 삭제하기 전에 그 지출을 참조하는 `notification` 행을 삭제한다. 저장 구조는 [알림 설계서](notification.md#알림-발송과-알림함)를 따른다.
@@ -160,12 +161,12 @@ sequenceDiagram
 
 ### 검증
 
-- 회원이 탈퇴하면 서버는 그 회원이 결제한 `COMPLETED` 정산의 포함 지출 행과 부담액 행을 삭제한다.
+- 완료된 정산의 결제자가 탈퇴해도 서버는 남은 참여자에게 탈퇴 전과 같은 총액, 지출 건수, 결제액과 부담액을 반환한다.
 - 회원이 탈퇴하면 서버는 `COMPLETED` 정산에서 다른 참여자가 결제한 포함 지출의 그 회원 부담액 행을 삭제한다.
 - 회원이 탈퇴하면 서버는 그 회원이 송금인이나 수령인인 `CANCELED` 정산의 송금 관계를 삭제한다.
 - 탈퇴 회원의 기록을 삭제한 정산에는 서버가 `records_deleted_at`을 기록한다.
-- 탈퇴일로부터 90일이 지나지 않은 동안 서버는 `IN_PROGRESS` 정산에서 탈퇴 회원이 결제한 포함 지출 행을 유지한다.
-- 수령 확인으로 정산이 완료되면 서버는 그 정산의 탈퇴 회원 기록을 같은 요청에서 삭제한다.
+- 탈퇴일로부터 90일이 지나지 않은 동안 서버는 정산 상태와 관계없이 탈퇴 회원이 결제한 포함 지출 행을 유지한다.
+- 수령 확인으로 정산이 완료되면 서버는 그 정산의 탈퇴 회원 송금 관계와 부담액을 같은 요청에서 삭제한다.
 - 배치가 마지막 미확인 송금 관계를 삭제하면 서버는 그 정산을 `COMPLETED`로 바꾼다.
 - 회원이 사유를 골라 탈퇴하면 서버는 사유 행에 탈퇴 시각이 아닌 탈퇴 날짜를 저장한다.
 - 회원이 탈퇴하면 서버는 그 회원이 저장한 `expense_draft` 행을 모두 삭제한다.

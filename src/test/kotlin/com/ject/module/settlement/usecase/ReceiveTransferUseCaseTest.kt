@@ -3,8 +3,11 @@ package com.ject.module.settlement.usecase
 import com.ject.global.error.BusinessException
 import com.ject.global.error.CommonErrorCode
 import com.ject.module.settlement.domain.ReceiptConfirmationResult
+import com.ject.module.settlement.domain.SettlementBalance
 import com.ject.module.settlement.domain.SettlementErrorCode
+import com.ject.module.settlement.domain.SettlementRepository
 import com.ject.module.settlement.domain.SettlementStatus
+import com.ject.module.settlement.domain.SettlementTotal
 import com.ject.support.IntegrationTestSupport
 import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.throwables.shouldThrow
@@ -23,6 +26,9 @@ import java.util.concurrent.TimeUnit
 import javax.sql.DataSource
 
 class ReceiveTransferUseCaseTest : IntegrationTestSupport() {
+    @Autowired
+    private lateinit var settlementRepository: SettlementRepository
+
     @Autowired
     private lateinit var receiveTransferUseCase: ReceiveTransferUseCase
 
@@ -46,6 +52,8 @@ class ReceiveTransferUseCaseTest : IntegrationTestSupport() {
                 )
                 jdbc.update("DELETE FROM settlement_expense WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM expense WHERE trip_id = ?", id)
+                jdbc.update("DELETE FROM settlement_total WHERE settlement_id IN (SELECT id FROM settlement WHERE trip_id = ?)", id)
+                jdbc.update("DELETE FROM settlement_balance WHERE settlement_id IN (SELECT id FROM settlement WHERE trip_id = ?)", id)
                 jdbc.update("DELETE FROM settlement WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM trip_member WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM trip WHERE id = ?", id)
@@ -116,13 +124,22 @@ class ReceiveTransferUseCaseTest : IntegrationTestSupport() {
             }
         }
 
-        test("탈퇴 회원이 있는 정산을 완료하면 같은 요청에서 탈퇴 회원의 송금 관계와 금액을 지우고 정산서에서 뺀다") {
+        test("탈퇴 회원이 있는 정산을 완료하면 같은 요청에서 탈퇴 회원의 송금 관계와 부담액을 지우고 결제한 지출은 정산서에 남긴다") {
             // given
             val trip = createTrip()
             val withdrawnId = addTripMember(trip.tripId, createMember(), "하준", "MEMBER", "WITHDRAWN")
             val settlementId = insertSettlement(trip.tripId, "IN_PROGRESS")
-            includeExpense(trip.tripId, settlementId, payer = withdrawnId, shares = listOf(withdrawnId, trip.adminId))
+            val withdrawnExpenseId =
+                includeExpense(trip.tripId, settlementId, payer = withdrawnId, shares = listOf(withdrawnId, trip.adminId))
             val adminExpenseId = includeExpense(trip.tripId, settlementId, payer = trip.adminId, shares = listOf(trip.adminId, withdrawnId))
+            saveResult(
+                settlementId,
+                "KRW",
+                total = 400,
+                expenseCount = 2,
+                paid = mapOf(withdrawnId to 200L, trip.adminId to 200L),
+                shared = mapOf(withdrawnId to 200L, trip.adminId to 200L),
+            )
             insertTransfer(trip.tripId, settlementId, trip.adminId, withdrawnId)
             val transferId = insertTransfer(trip.tripId, settlementId, trip.recorderId, trip.adminId)
 
@@ -134,9 +151,10 @@ class ReceiveTransferUseCaseTest : IntegrationTestSupport() {
             assertSoftly {
                 result.status shouldBe SettlementStatus.COMPLETED
                 findTransferIds(trip.tripId) shouldBe listOf(transferId)
-                findShares(trip.tripId) shouldBe listOf(adminExpenseId to trip.adminId)
+                findShares(trip.tripId) shouldContainExactlyInAnyOrder
+                    listOf(withdrawnExpenseId to trip.adminId, adminExpenseId to trip.adminId)
                 findRecordsDeletedAt(settlementId) shouldBe result.receivedAt
-                statement.expenses.map { it.expenseId } shouldBe listOf(adminExpenseId)
+                statement.expenses.map { it.expenseId } shouldBe listOf(withdrawnExpenseId, adminExpenseId)
                 statement.transfers.map { it.transferId } shouldBe listOf(transferId)
             }
         }
@@ -481,6 +499,24 @@ class ReceiveTransferUseCaseTest : IntegrationTestSupport() {
 
     private fun findRecordsDeletedAt(settlementId: Long): Instant? =
         jdbc.queryForObject("SELECT records_deleted_at FROM settlement WHERE id = ?", Timestamp::class.java, settlementId)?.toInstant()
+
+    /** 확정할 때처럼 정산 통화 하나의 총액과 참여자 ID별 결제액 [paid]와 부담액 [shared]를 저장합니다. 금액은 통화의 최소 단위 정수입니다. */
+    private fun saveResult(
+        settlementId: Long,
+        currency: String,
+        total: Long,
+        expenseCount: Int,
+        paid: Map<Long, Long>,
+        shared: Map<Long, Long>,
+    ) {
+        settlementRepository.saveSettlementResult(
+            totals = listOf(SettlementTotal(settlementId, currency, total, expenseCount)),
+            balances =
+                (paid.keys + shared.keys).map {
+                    SettlementBalance(settlementId, it, currency, paidAmount = paid[it] ?: 0, shareAmount = shared[it] ?: 0)
+                },
+        )
+    }
 
     /** [payer]가 결제하고 [shares]가 100원씩 부담한 원화 지출을 넣고, 확정할 때처럼 정산의 포함 지출과 부담액 스냅샷으로 복사합니다. */
     private fun includeExpense(

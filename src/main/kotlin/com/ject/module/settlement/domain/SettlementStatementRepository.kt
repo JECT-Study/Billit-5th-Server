@@ -1,7 +1,7 @@
 package com.ject.module.settlement.domain
 
 /**
- * 발행한 정산의 목록, 포함 지출 스냅샷, 송금 관계와 송금 합계를 조회합니다. 정산 목록, 발행 정산 상세와 정산서 조회가 씁니다.
+ * 발행한 정산의 목록, 저장한 정산 결과, 포함 지출 스냅샷과 송금 관계를 조회합니다. 정산 목록, 발행 정산 상세와 정산서 조회가 씁니다.
  *
  * 행을 잠그지 않습니다. 여러 조회가 같은 시점을 보려면 호출하는 쪽이 `REPEATABLE READ` 트랜잭션에서 부릅니다.
  */
@@ -28,28 +28,21 @@ interface SettlementStatementRepository {
     fun findTransfers(settlementId: Long): List<Transfer>
 
     /**
-     * [settlementIds]의 정산마다 송금인이 [senderTripMemberIds] 중 하나인 송금 관계의 금액을 통화별로 더합니다. 수령 확인 여부와 관계없이 더합니다.
-     *
-     * 더할 송금 관계가 없는 정산과 통화는 결과에 없으며 순서는 보장하지 않습니다. 둘 중 하나가 빈 목록이면 조회하지 않습니다.
-     */
-    fun findSendTotals(
-        settlementIds: Collection<Long>,
-        senderTripMemberIds: Collection<Long>,
-    ): List<SettlementSendTotalResult>
-
-    /**
      * [settlementId]의 정산에 저장한 포함 지출과 부담액 스냅샷을 결제 날짜 오름차순, 같으면 지출 ID 순으로 조회합니다.
      *
      * 지출 원본을 읽지 않으므로 원본을 수정하거나 삭제해도 결과가 같습니다.
      */
     fun findIncludedExpenses(settlementId: Long): List<IncludedExpenseResult>
 
+    /** [settlementIds]의 정산에 확정할 때 저장한 정산 통화별 총액을 정산 ID 순, 같으면 통화 순으로 조회합니다. 빈 목록이면 조회하지 않습니다. */
+    fun findTotals(settlementIds: Collection<Long>): List<SettlementTotal>
+
     /**
-     * [settlementIds]의 정산마다 포함 지출 스냅샷의 건수와 합계를 결제 통화별로 조회합니다.
+     * [settlementIds]의 정산에 확정할 때 저장한 참여자별 결제액과 부담액을 정산 ID, 여행 참여자 ID 순, 같으면 통화 순으로 조회합니다.
      *
-     * 순서는 보장하지 않으며, [settlementIds]가 빈 목록이면 조회하지 않습니다.
+     * 탈퇴해 기록을 지운 참여자는 결과에 없습니다. 빈 목록이면 조회하지 않습니다.
      */
-    fun findIncludedExpenseTotals(settlementIds: Collection<Long>): List<IncludedExpenseTotalResult>
+    fun findBalances(settlementIds: Collection<Long>): List<SettlementBalance>
 
     /**
      * [tripMemberIds] 중 하나가 포함 지출의 결제자이거나 부담자인 발행한 정산을 발행 시각의 역순, 같으면 정산 ID의 역순으로 [offset]부터 [limit]개 조회합니다.

@@ -3,6 +3,9 @@ package com.ject.module.settlement.usecase
 import com.ject.global.error.BusinessException
 import com.ject.global.error.CommonErrorCode
 import com.ject.module.expense.domain.ExpenseCurrency
+import com.ject.module.settlement.domain.SettlementBalance
+import com.ject.module.settlement.domain.SettlementRepository
+import com.ject.module.settlement.domain.SettlementTotal
 import com.ject.support.IntegrationTestSupport
 import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.throwables.shouldThrow
@@ -14,6 +17,9 @@ import java.time.Instant
 import java.util.UUID
 
 class GetSettlementDetailUseCaseTest : IntegrationTestSupport() {
+    @Autowired
+    private lateinit var settlementRepository: SettlementRepository
+
     @Autowired
     private lateinit var getSettlementDetailUseCase: GetSettlementDetailUseCase
 
@@ -31,6 +37,8 @@ class GetSettlementDetailUseCaseTest : IntegrationTestSupport() {
                 jdbc.update("DELETE FROM settlement_expense WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM expense_share_amount WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM expense WHERE trip_id = ?", id)
+                jdbc.update("DELETE FROM settlement_total WHERE settlement_id IN (SELECT id FROM settlement WHERE trip_id = ?)", id)
+                jdbc.update("DELETE FROM settlement_balance WHERE settlement_id IN (SELECT id FROM settlement WHERE trip_id = ?)", id)
                 jdbc.update("DELETE FROM settlement WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM trip_member WHERE trip_id = ?", id)
                 jdbc.update("DELETE FROM trip WHERE id = ?", id)
@@ -47,8 +55,24 @@ class GetSettlementDetailUseCaseTest : IntegrationTestSupport() {
             val draftId = insertSettlement(trip, "DRAFT", null, null)
             val deletedId = insertSettlement(trip, "COMPLETED", "SINGLE_CURRENCY", PUBLISHED_AT, deleted = true)
             includeExpense(trip, deletedId, "KRW", 12000, 12000, payer = trip.adminId, sharer = trip.recorderId)
+            saveResult(
+                deletedId,
+                "KRW",
+                total = 12000,
+                expenseCount = 1,
+                paid = mapOf(trip.adminId to 12000L),
+                shared = mapOf(trip.recorderId to 12000L),
+            )
             val otherTripSettlementId = insertSettlement(otherTrip, "IN_PROGRESS", "SINGLE_CURRENCY", PUBLISHED_AT)
             includeExpense(otherTrip, otherTripSettlementId, "KRW", 12000, 12000, payer = otherTrip.adminId, sharer = otherTrip.recorderId)
+            saveResult(
+                otherTripSettlementId,
+                "KRW",
+                total = 12000,
+                expenseCount = 1,
+                paid = mapOf(otherTrip.adminId to 12000L),
+                shared = mapOf(otherTrip.recorderId to 12000L),
+            )
 
             // when
             val draft = shouldThrow<BusinessException> { getSettlementDetailUseCase.get(trip.adminMemberId, trip.tripId, draftId) }
@@ -73,6 +97,14 @@ class GetSettlementDetailUseCaseTest : IntegrationTestSupport() {
             includeExpense(trip, settlementId, "KRW", 10000, 10000, payer = trip.guestId, sharer = trip.guestId)
             // 탈퇴한 하준이 결제하고 지훈이 부담
             includeExpense(trip, settlementId, "KRW", 20000, 20000, payer = withdrawnId, sharer = trip.recorderId)
+            saveResult(
+                settlementId,
+                "KRW",
+                total = 30000,
+                expenseCount = 2,
+                paid = mapOf(trip.guestId to 10000L, withdrawnId to 20000L),
+                shared = mapOf(trip.guestId to 10000L, trip.recorderId to 20000L),
+            )
             insertTransfer(trip, settlementId, sender = trip.recorderId, receiver = withdrawnId, "KRW", 20000, received = false)
 
             // when
@@ -94,6 +126,14 @@ class GetSettlementDetailUseCaseTest : IntegrationTestSupport() {
             val settlementId = insertSettlement(trip, "IN_PROGRESS", "SINGLE_CURRENCY", PUBLISHED_AT)
             includeExpense(trip, settlementId, "KRW", 20000, 20000, payer = withdrawnPayerId, sharer = withdrawnSharerId)
             includeExpense(trip, settlementId, "KRW", 10000, 10000, payer = trip.adminId, sharer = trip.recorderId)
+            saveResult(
+                settlementId,
+                "KRW",
+                total = 30000,
+                expenseCount = 2,
+                paid = mapOf(withdrawnPayerId to 20000L, trip.adminId to 10000L),
+                shared = mapOf(withdrawnSharerId to 20000L, trip.recorderId to 10000L),
+            )
             insertTransfer(trip, settlementId, sender = withdrawnSharerId, receiver = withdrawnPayerId, "KRW", 20000, received = false)
             val keptId =
                 insertTransfer(trip, settlementId, sender = trip.recorderId, receiver = trip.adminId, "KRW", 10000, received = false)
@@ -114,6 +154,14 @@ class GetSettlementDetailUseCaseTest : IntegrationTestSupport() {
             includeExpense(trip, settlementId, "KRW", 10000, 10000, payer = leftId, sharer = trip.recorderId)
             includeExpense(trip, settlementId, "KRW", 20000, 20000, payer = withdrawnId, sharer = trip.recorderId)
             includeExpense(trip, settlementId, "KRW", 30000, 30000, payer = trip.adminId, sharer = trip.recorderId)
+            saveResult(
+                settlementId,
+                "KRW",
+                total = 60000,
+                expenseCount = 3,
+                paid = mapOf(leftId to 10000L, withdrawnId to 20000L, trip.adminId to 30000L),
+                shared = mapOf(trip.recorderId to 60000L),
+            )
             val toLeftId = insertTransfer(trip, settlementId, sender = trip.recorderId, receiver = leftId, "KRW", 10000, received = false)
             val toWithdrawnId =
                 insertTransfer(trip, settlementId, sender = trip.recorderId, receiver = withdrawnId, "KRW", 20000, received = true)
@@ -142,6 +190,38 @@ class GetSettlementDetailUseCaseTest : IntegrationTestSupport() {
             includeExpense(trip, settlementId, "USD", 1000, 14000, payer = trip.adminId, sharer = trip.recorderId)
             includeExpense(trip, settlementId, "CNY", 1000, 2000, payer = trip.adminId, sharer = trip.recorderId)
             includeExpense(trip, settlementId, "JPY", 3000, 27000, payer = trip.adminId, sharer = trip.guestId)
+            saveResult(
+                settlementId,
+                "KRW",
+                total = 30000,
+                expenseCount = 1,
+                paid = mapOf(trip.adminId to 30000L),
+                shared = mapOf(trip.recorderId to 30000L),
+            )
+            saveResult(
+                settlementId,
+                "USD",
+                total = 1000,
+                expenseCount = 1,
+                paid = mapOf(trip.adminId to 1000L),
+                shared = mapOf(trip.recorderId to 1000L),
+            )
+            saveResult(
+                settlementId,
+                "CNY",
+                total = 1000,
+                expenseCount = 1,
+                paid = mapOf(trip.adminId to 1000L),
+                shared = mapOf(trip.recorderId to 1000L),
+            )
+            saveResult(
+                settlementId,
+                "JPY",
+                total = 3000,
+                expenseCount = 1,
+                paid = mapOf(trip.adminId to 3000L),
+                shared = mapOf(trip.guestId to 3000L),
+            )
             // 문자열 순서(CNY, JPY, KRW, USD)와 다르게 저장
             val cnyId = insertTransfer(trip, settlementId, sender = trip.recorderId, receiver = trip.adminId, "CNY", 1000, received = false)
             val usdId = insertTransfer(trip, settlementId, sender = trip.recorderId, receiver = trip.adminId, "USD", 1000, received = false)
@@ -183,6 +263,24 @@ class GetSettlementDetailUseCaseTest : IntegrationTestSupport() {
                 if (deleted) Timestamp.from(Instant.now()) else null,
             ),
         )
+
+    /** 확정할 때처럼 정산 통화 하나의 총액과 참여자 ID별 결제액 [paid]와 부담액 [shared]를 저장합니다. 금액은 통화의 최소 단위 정수입니다. */
+    private fun saveResult(
+        settlementId: Long,
+        currency: String,
+        total: Long,
+        expenseCount: Int,
+        paid: Map<Long, Long>,
+        shared: Map<Long, Long>,
+    ) {
+        settlementRepository.saveSettlementResult(
+            totals = listOf(SettlementTotal(settlementId, currency, total, expenseCount)),
+            balances =
+                (paid.keys + shared.keys).map {
+                    SettlementBalance(settlementId, it, currency, paidAmount = paid[it] ?: 0, shareAmount = shared[it] ?: 0)
+                },
+        )
+    }
 
     /** [payer]가 결제하고 [sharer] 혼자 부담한 지출을 넣고 정산에 포함합니다. 금액은 통화의 최소 단위 정수입니다. */
     private fun includeExpense(

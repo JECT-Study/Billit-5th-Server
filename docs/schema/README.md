@@ -9,7 +9,7 @@
 | [여행](viewpoint-2.md) | 여행과 여행 참여자                                     |
 | [지출](viewpoint-3.md) | 지출, 지출 항목, 참여자별 부담 금액과 지출 임시저장본  |
 | [환율](viewpoint-4.md) | 수동 환율과 기준 환율                                  |
-| [정산](viewpoint-5.md) | 정산, 정산 대상 지출의 스냅숏과 송금 관계              |
+| [정산](viewpoint-5.md) | 정산, 정산 대상 지출의 스냅숏, 정산 결과와 송금 관계   |
 | [알림](viewpoint-6.md) | 기기별 푸시 토큰, 알림 설정, 알림함과 푸시 영수증 확인 |
 
 ## Tables
@@ -40,6 +40,8 @@
 | [public.notification_setting](public.notification_setting.md)         | 5       |         | BASE TABLE |
 | [public.notification](public.notification.md)                         | 9       |         | BASE TABLE |
 | [public.push_ticket](public.push_ticket.md)                           | 3       |         | BASE TABLE |
+| [public.settlement_total](public.settlement_total.md)                 | 5       |         | BASE TABLE |
+| [public.settlement_balance](public.settlement_balance.md)             | 6       |         | BASE TABLE |
 
 ## Stored procedures and functions
 
@@ -118,6 +120,9 @@ erDiagram
 "public.notification" }o--o| "public.trip_member" : "FOREIGN KEY (actor_trip_member_id) REFERENCES trip_member(id)"
 "public.notification" }o--o| "public.expense" : "FOREIGN KEY (expense_id) REFERENCES expense(id)"
 "public.notification" }o--o| "public.settlement" : "FOREIGN KEY (settlement_id) REFERENCES settlement(id)"
+"public.settlement_total" }o--|| "public.settlement" : "FOREIGN KEY (settlement_id) REFERENCES settlement(id)"
+"public.settlement_balance" }o--|| "public.trip_member" : "FOREIGN KEY (trip_member_id) REFERENCES trip_member(id)"
+"public.settlement_balance" }o--|| "public.settlement" : "FOREIGN KEY (settlement_id) REFERENCES settlement(id)"
 
 "public.member" {
   bigint id ""
@@ -395,6 +400,21 @@ erDiagram
   varchar_64_ id ""
   varchar_255_ push_token ""
   timestamp_with_time_zone created_at ""
+}
+"public.settlement_total" {
+  bigint id ""
+  bigint settlement_id FK ""
+  character_3_ currency ""
+  bigint amount ""
+  integer expense_count ""
+}
+"public.settlement_balance" {
+  bigint id ""
+  bigint settlement_id FK ""
+  bigint trip_member_id FK ""
+  character_3_ currency ""
+  bigint paid_amount ""
+  bigint share_amount ""
 }
 ```
 

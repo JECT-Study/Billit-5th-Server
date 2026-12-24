@@ -24,7 +24,7 @@ data class SettlementStatementResult(
     val settlementMethod: SettlementMethod,
     val expenseCount: Int,
     val createdAt: Instant,
-    val totals: List<SettlementDetailResult.Total>,
+    val totals: List<Total>,
     val hasDeletedRecords: Boolean,
     val tripMemberId: Long,
     val participants: List<Participant>,
@@ -32,6 +32,13 @@ data class SettlementStatementResult(
     val transfers: List<SettlementDetailResult.Transfer>,
     val expenses: List<Expense>,
 ) {
+    /** [expenseCount]는 정산을 확정할 때 [currency]의 총액에 들어간 지출 건수입니다. */
+    data class Total(
+        val currency: ExpenseCurrency,
+        val amount: BigDecimal,
+        val expenseCount: Int,
+    )
+
     /** [tripNickname]은 나간 회원이면 '나간 회원 N', 탈퇴 회원이면 '탈퇴한 사용자 N'입니다. */
     data class Participant(
         val tripMemberId: Long,

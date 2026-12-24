@@ -1,5 +1,7 @@
 # 탈퇴 회원이 결제한 정산 지출은 부담액까지 함께 지운다
 
+대체됨: 2026-12-23-settlement-store-result-on-confirm.md
+
 2026-12-10, ghdtjdwn
 
 ## 배경
