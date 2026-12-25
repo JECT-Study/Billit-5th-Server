@@ -76,7 +76,7 @@ interface TripMemberJpaRepository : JpaRepository<TripMember, Long> {
         @Param("withdrawnAt") withdrawnAt: Instant,
     ): Int
 
-    @Modifying(clearAutomatically = true)
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(
         """
         UPDATE TripMember tm

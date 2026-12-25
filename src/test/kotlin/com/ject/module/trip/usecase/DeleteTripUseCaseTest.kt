@@ -142,6 +142,39 @@ class DeleteTripUseCaseTest : IntegrationTestSupport() {
             }
         }
 
+        test("여행을 삭제하면 비로그인 참여자의 이름을 지우고 회원의 여행방 닉네임은 남긴다") {
+            // given
+            val trip = confirmedTrip()
+            val guestId =
+                checkNotNull(
+                    jdbc.queryForObject(
+                        "INSERT INTO trip_member (trip_id, trip_nickname, role, status, created_at, updated_at) " +
+                            "VALUES (?, '지훈', 'MEMBER', 'GUEST', now(), now()) RETURNING id",
+                        Long::class.java,
+                        trip.tripId,
+                    ),
+                )
+
+            // when
+            deleteTripUseCase.delete(trip.adminMemberId, trip.tripId)
+
+            // then
+            val guest = jdbc.queryForMap("SELECT status::text AS status, trip_nickname FROM trip_member WHERE id = ?", guestId)
+            val adminNickname =
+                jdbc.queryForObject(
+                    "SELECT trip_nickname FROM trip_member WHERE trip_id = ? AND member_id = ?",
+                    String::class.java,
+                    trip.tripId,
+                    trip.adminMemberId,
+                )
+            assertSoftly {
+                findDeletedAt(trip.tripId) shouldNotBe null
+                guest["status"] shouldBe "WITHDRAWN"
+                guest["trip_nickname"] shouldBe null
+                adminNickname shouldBe "민지"
+            }
+        }
+
         test("지출이 없고 CANCELED 정산만 있는 여행은 삭제할 수 있고 정산은 남는다") {
             // given
             val trip = confirmedTrip()

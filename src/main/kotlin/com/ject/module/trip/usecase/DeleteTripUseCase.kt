@@ -34,7 +34,8 @@ class DeleteTripUseCase(
      * 2. 요청한 회원이 이 여행의 관리자가 아니면 403입니다.
      * 3. 삭제되지 않은 지출이 있거나 진행 중이거나 완료한 정산(`IN_PROGRESS`, `COMPLETED`)이 있으면 409 `TRIP_RECORDS_EXIST`입니다.
      *    발행 뒤 취소한 `CANCELED` 정산과 논리 삭제한 `DRAFT`는 정산 기록으로 세지 않으며, 취소한 정산의 행은 여행을 삭제해도 남깁니다.
-     * 4. 여행을 삭제하고 모든 참여자가 이 여행에 저장한 지출 임시저장본을 지웁니다.
+     * 4. 여행을 삭제하고 비로그인 참여자의 이름과 모든 참여자가 이 여행에 저장한 지출 임시저장본을 지웁니다.
+     *    취소한 정산서는 이름을 지운 비로그인 참여자를 '탈퇴한 사용자 N'으로 부릅니다.
      */
     @Transactional
     fun delete(
@@ -49,7 +50,9 @@ class DeleteTripUseCase(
             throw BusinessException(TripErrorCode.RECORDS_EXIST)
         }
 
-        trip.delete(clock.instant())
+        val now = clock.instant()
+        trip.delete(now)
+        tripRepository.withdrawGuests(listOf(tripId), now)
         expenseDraftRepository.deleteTripDrafts(tripId)
     }
 }
