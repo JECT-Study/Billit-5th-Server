@@ -66,6 +66,9 @@ class ConfirmSettlementUseCaseTest : IntegrationTestSupport() {
     private lateinit var withdrawMemberUseCase: WithdrawMemberUseCase
 
     @Autowired
+    private lateinit var getSettlementDetailUseCase: GetSettlementDetailUseCase
+
+    @Autowired
     private lateinit var tripRepository: TripRepository
 
     @Autowired
@@ -548,6 +551,116 @@ class ConfirmSettlementUseCaseTest : IntegrationTestSupport() {
                 findSettlement(settlementId)["status"] shouldBe "COMPLETED"
                 findSettlementExpenses(settlementId).map { it[0] } shouldBe listOf(expenseId)
                 count("transfer", trip.tripId) shouldBe 0
+            }
+        }
+
+        test(
+            "탈퇴 회원이 낀 정산을 송금 관계 없이 바로 COMPLETED로 발행하면 같은 요청에서 탈퇴 회원의 부담액과 정산 결과를 지우고 records_deleted_at을 기록하며, 확정 응답과 정산 상세 조회가 같은 값으로 일부 기록 삭제를 알린다",
+        ) {
+            // given
+            val trip = createTrip()
+            val withdrawnId = addTripMember(trip.tripId, createMember(), "하준", "MEMBER", "WITHDRAWN")
+            val token = UUID.randomUUID()
+            val settlementId =
+                insertSettlement(trip.tripId, trip.adminId, token, Instant.now().plusSeconds(180), settlementMethod = "SINGLE_CURRENCY")
+            // 관리자와 탈퇴 회원이 서로 10,000원씩 결제해 상대가 부담하므로 주고받을 금액이 없음
+            val adminPaidExpenseId =
+                insertExpense(
+                    trip.tripId,
+                    settlementId,
+                    currency = "KRW",
+                    amount = 10000,
+                    krwAmount = 10000,
+                    payerTripMemberId = trip.adminId,
+                    shares = listOf(Share(withdrawnId, 10000)),
+                )
+            val withdrawnPaidExpenseId =
+                insertExpense(
+                    trip.tripId,
+                    settlementId,
+                    currency = "KRW",
+                    amount = 10000,
+                    krwAmount = 10000,
+                    payerTripMemberId = withdrawnId,
+                    shares = listOf(Share(trip.adminId, 10000)),
+                )
+
+            // when
+            val confirmed = confirmAsAdmin(trip, settlementId, token, SettlementMethod.SINGLE_CURRENCY)
+            val detail = getSettlementDetailUseCase.get(trip.adminMemberId, trip.tripId, settlementId)
+
+            // then
+            assertSoftly {
+                confirmed shouldBe
+                    SettlementDetailResult(
+                        settlementId = settlementId,
+                        tripId = trip.tripId,
+                        status = SettlementStatus.COMPLETED,
+                        settlementMethod = SettlementMethod.SINGLE_CURRENCY,
+                        expenseCount = 2,
+                        createdAt = confirmed.createdAt,
+                        totals = listOf(total(ExpenseCurrency.KRW, "20000")),
+                        hasDeletedRecords = true,
+                        tripMemberIds = listOf(trip.adminId),
+                        transfers = emptyList(),
+                    )
+                detail shouldBe confirmed
+                findRecordsDeletedAt(settlementId) shouldBe Timestamp.from(confirmed.createdAt)
+                findSettlementBalances(settlementId) shouldBe listOf(listOf(trip.adminId, "KRW", 10000L, 10000L))
+                findSettlementTotals(settlementId) shouldBe listOf(listOf("KRW", 20000L, 2))
+                findSettlementShareMembers(settlementId) shouldBe listOf(trip.adminId)
+                findSettlementExpenses(settlementId).map { it[0] } shouldBe listOf(adminPaidExpenseId, withdrawnPaidExpenseId)
+                count("transfer", trip.tripId) shouldBe 0
+            }
+        }
+
+        test("탈퇴 회원이 없이 바로 COMPLETED로 발행하거나 송금 관계가 있어 IN_PROGRESS로 발행하면 확정할 때 기록을 지우지 않고 records_deleted_at을 비워 둔다") {
+            // given
+            val trip = createTrip()
+            val withdrawnId = addTripMember(trip.tripId, createMember(), "하준", "MEMBER", "WITHDRAWN")
+            val token = UUID.randomUUID()
+            val valid = Instant.now().plusSeconds(180)
+            val noWithdrawnId = insertSettlement(trip.tripId, trip.adminId, token, valid, settlementMethod = "SINGLE_CURRENCY")
+            val transferId = insertSettlement(trip.tripId, trip.adminId, token, valid, settlementMethod = "SINGLE_CURRENCY")
+            // 관리자가 결제하고 혼자 부담해 주고받을 금액이 없음
+            insertExpense(
+                trip.tripId,
+                noWithdrawnId,
+                currency = "KRW",
+                amount = 5000,
+                krwAmount = 5000,
+                payerTripMemberId = trip.adminId,
+                shares = listOf(Share(trip.adminId, 5000)),
+            )
+            // 관리자가 결제하고 탈퇴 회원이 부담해 탈퇴 회원이 관리자에게 보낼 송금 관계가 생김
+            insertExpense(
+                trip.tripId,
+                transferId,
+                currency = "KRW",
+                amount = 8000,
+                krwAmount = 8000,
+                payerTripMemberId = trip.adminId,
+                shares = listOf(Share(withdrawnId, 8000)),
+            )
+
+            // when
+            val noWithdrawn = confirmAsAdmin(trip, noWithdrawnId, token, SettlementMethod.SINGLE_CURRENCY)
+            val withTransfer = confirmAsAdmin(trip, transferId, token, SettlementMethod.SINGLE_CURRENCY)
+
+            // then
+            assertSoftly {
+                noWithdrawn.status shouldBe SettlementStatus.COMPLETED
+                noWithdrawn.hasDeletedRecords shouldBe false
+                findRecordsDeletedAt(noWithdrawnId) shouldBe null
+                findSettlementBalances(noWithdrawnId) shouldBe listOf(listOf(trip.adminId, "KRW", 5000L, 5000L))
+
+                withTransfer.status shouldBe SettlementStatus.IN_PROGRESS
+                withTransfer.hasDeletedRecords shouldBe false
+                findRecordsDeletedAt(transferId) shouldBe null
+                findSettlementBalances(transferId) shouldContainExactlyInAnyOrder
+                    listOf(listOf(trip.adminId, "KRW", 8000L, 0L), listOf(withdrawnId, "KRW", 0L, 8000L))
+                findSettlementShareMembers(transferId) shouldBe listOf(withdrawnId)
+                findTransfers(transferId) shouldBe listOf(listOf(trip.tripId, withdrawnId, trip.adminId, "KRW", 8000L, null))
             }
         }
 
@@ -1459,6 +1572,20 @@ class ConfirmSettlementUseCaseTest : IntegrationTestSupport() {
             },
             settlementId,
         )
+
+    private fun findRecordsDeletedAt(settlementId: Long): Timestamp? =
+        jdbc.queryForObject("SELECT records_deleted_at FROM settlement WHERE id = ?", Timestamp::class.java, settlementId)
+
+    /** [settlementId]의 포함 지출 스냅샷에 남은 부담자를 여행 참여자 ID 오름차순으로 읽습니다. */
+    private fun findSettlementShareMembers(settlementId: Long): List<Long> =
+        jdbc
+            .queryForList(
+                "SELECT sh.trip_member_id FROM settlement_expense_share sh " +
+                    "JOIN settlement_expense se ON se.id = sh.settlement_expense_id " +
+                    "WHERE se.settlement_id = ? ORDER BY sh.trip_member_id",
+                Long::class.java,
+                settlementId,
+            ).filterNotNull()
 
     private fun findTransferIds(settlementId: Long): List<Long> =
         jdbc.queryForList("SELECT id FROM transfer WHERE settlement_id = ? ORDER BY id", Long::class.java, settlementId).filterNotNull()

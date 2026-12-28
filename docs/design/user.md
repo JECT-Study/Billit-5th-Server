@@ -115,7 +115,7 @@ sequenceDiagram
 - 서버는 탈퇴 회원이 결제한 포함 지출을 정산서 스냅샷에서 삭제할 때 결제자 연결만 끊지 않고 그 지출의 부담액 행까지 삭제한다.
 - 서버는 탈퇴 회원의 기록을 삭제해도 `settlement_total`과 남은 참여자의 `settlement_balance`를 바꾸지 않는다. 이유: [ADR settlement-store-result-on-confirm](../adr/2026-12-23-settlement-store-result-on-confirm.md)
 - 서버는 정산서 스냅샷이나 송금 관계를 삭제한 정산에 `settlement.records_deleted_at`을 기록한다. 컬럼은 [정산서 조회](settlement.md#정산서-조회)를 따른다.
-- 수령 확인으로 정산이 완료되면 서버는 같은 트랜잭션에서 그 정산의 탈퇴 회원 송금 관계, 부담액과 `settlement_balance` 행을 삭제하고 `records_deleted_at`을 기록한다.
+- 수령 확인으로 정산이 완료되거나 송금 관계가 없어 확정과 동시에 완료되면 서버는 같은 트랜잭션에서 그 정산의 탈퇴 회원 송금 관계, 부담액과 `settlement_balance` 행을 삭제하고 `records_deleted_at`을 기록한다.
 - 서버는 조회할 때 보존 기간을 계산하지 않는다. 탈퇴일로부터 90일이 지난 기록은 그 뒤 첫 배치가 삭제하므로, 배치 전까지 하루 안의 기간 동안 응답에 남을 수 있다.
 - 서버 배치는 보존 기간이 끝난 기록을 매일 삭제한다.
 - Apple 로그인 회원이 탈퇴하면 서버는 저장한 Apple Refresh Token으로 Apple 토큰 해지 API(`/auth/revoke`)를 호출한다. 토큰의 저장 구조는 [소셜 로그인](authentication.md#소셜-로그인)을 따른다.

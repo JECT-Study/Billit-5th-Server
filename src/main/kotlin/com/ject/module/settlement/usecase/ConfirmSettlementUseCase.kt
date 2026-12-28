@@ -53,10 +53,12 @@ class ConfirmSettlementUseCase(
      * 6. 점유한 지출마다 포함 지출 스냅샷과 부담액 스냅샷을, 정산 통화별 총액과 참여자별 결제액과 부담액을, 금액이 0보다 큰 송금 관계마다 송금 관계를 저장합니다.
      * 7. 송금 관계가 있으면 `IN_PROGRESS`, 없으면 `COMPLETED`로 발행하며 발행 시각을 기록하고 준비 잠금의 만료 시각을 비웁니다.
      *    지출의 점유(`settlement_id`)는 풀지 않습니다. 발행한 정산의 지출도 수정하거나 삭제할 수 없어야 하기 때문입니다.
+     *    `COMPLETED`로 발행하면 수령 확인으로 완료할 때처럼 정산 결과에 있는 탈퇴 회원의 송금 관계, 부담액 스냅샷과 정산 결과를 지우고
+     *    `records_deleted_at`을 발행 시각으로 기록합니다. 정산 총액과 남은 참여자의 정산 결과는 6에서 저장한 그대로입니다.
      *
      * 8. 송금 관계가 있으면 [SettlementConfirmed]를 발행합니다. 알림은 커밋한 뒤 따로 저장하므로, 알림 처리가 실패해도 확정은 되돌리지 않습니다.
      *
-     * 6과 7은 한 트랜잭션에서 함께 반영되며, 하나라도 실패하면 모두 롤백해 준비 상태 그대로 남습니다.
+     * 6과 7은 삭제까지 한 트랜잭션에서 함께 반영되며, 하나라도 실패하면 모두 롤백해 준비 상태 그대로 남습니다.
      * 대상 지출이 없거나 부담액 합계가 결제액과 다른 지출처럼 저장된 값이 어긋나 계산할 수 없으면 예외로 롤백합니다.
      *
      * 응답은 발행 정산 상세(SETTLE-09)와 같이 탈퇴 회원을 다룹니다. 탈퇴 회원의 개인 정산서는 다른 참여자에게 보여 주지 않으므로 정산서 조회 대상에서 빼고,
@@ -153,6 +155,20 @@ class ConfirmSettlementUseCase(
             )
         val status = if (calculation.transfers.isEmpty()) SettlementStatus.COMPLETED else SettlementStatus.IN_PROGRESS
         settlementRepository.publishSettlement(settlementId, status, publishedAt)
+        val statuses = participants.associate { it.tripMemberId to it.status }
+        val isWithdrawn = { tripMemberId: Long -> statuses[tripMemberId] == TripMemberStatus.WITHDRAWN }
+        val deletedTripMemberIds =
+            if (status == SettlementStatus.COMPLETED) {
+                calculation.balances
+                    .map { it.tripMemberId }
+                    .distinct()
+                    .filter(isWithdrawn)
+            } else {
+                emptyList()
+            }
+        if (deletedTripMemberIds.isNotEmpty()) {
+            settlementRepository.deleteWithdrawnMemberRecords(settlementId, deletedTripMemberIds, publishedAt)
+        }
         if (calculation.transfers.isNotEmpty()) {
             eventPublisher.publishEvent(
                 SettlementConfirmed(
@@ -170,8 +186,6 @@ class ConfirmSettlementUseCase(
             )
         }
 
-        val statuses = participants.associate { it.tripMemberId to it.status }
-        val isWithdrawn = { tripMemberId: Long -> statuses[tripMemberId] == TripMemberStatus.WITHDRAWN }
         return SettlementDetailResult(
             settlementId = settlementId,
             tripId = tripId,
@@ -186,7 +200,7 @@ class ConfirmSettlementUseCase(
                         amount = BigDecimal.valueOf(it.amount, it.currency.fractionDigits),
                     )
                 },
-            hasDeletedRecords = false,
+            hasDeletedRecords = deletedTripMemberIds.isNotEmpty(),
             tripMemberIds =
                 calculation.balances
                     .map { it.tripMemberId }
