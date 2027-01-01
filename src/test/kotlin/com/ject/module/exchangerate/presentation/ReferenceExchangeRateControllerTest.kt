@@ -60,7 +60,7 @@ class ReferenceExchangeRateControllerTest : IntegrationTestSupport() {
             test("결제일에 고시된 환율을 200으로 반환하고 환율은 소수점 셋째 자리에서 반올림한 2자리 문자열이다") {
                 // given
                 val paidDate = today.minusDays(10)
-                insertRate("JPY", paidDate, "9.0909")
+                insertRate("JPY", paidDate, "9.125")
 
                 // when
                 val response = get("JPY", paidDate.toString(), accessToken())
@@ -70,7 +70,7 @@ class ReferenceExchangeRateControllerTest : IntegrationTestSupport() {
                     response.statusCode() shouldBe 200
                     body(response) shouldBe
                         mapOf(
-                            "data" to mapOf("currency" to "JPY", "rate" to "9.09", "provider" to "ECB", "baseDate" to paidDate.toString()),
+                            "data" to mapOf("currency" to "JPY", "rate" to "9.13", "provider" to "ECB", "baseDate" to paidDate.toString()),
                         )
                     fetchCount() shouldBe 0
                 }

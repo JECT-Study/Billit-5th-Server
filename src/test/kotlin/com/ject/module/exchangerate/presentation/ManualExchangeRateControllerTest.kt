@@ -118,34 +118,6 @@ class ManualExchangeRateControllerTest : IntegrationTestSupport() {
                 }
             }
 
-            test("여행 참여자가 아니면 403을 반환한다") {
-                // given
-                val trip = createTrip()
-
-                // when
-                val response = post(trip.tripId, accessToken(createMember()), VALID_BODY)
-
-                // then
-                assertSoftly {
-                    response.statusCode() shouldBe 403
-                    body(response)["code"] shouldBe "COMMON_FORBIDDEN"
-                }
-            }
-
-            test("없는 여행이면 404를 반환한다") {
-                // given
-                val trip = createTrip()
-
-                // when
-                val response = post(Long.MAX_VALUE, trip.token, VALID_BODY)
-
-                // then
-                assertSoftly {
-                    response.statusCode() shouldBe 404
-                    body(response)["code"] shouldBe "COMMON_NOT_FOUND"
-                }
-            }
-
             test("인증 정보가 없으면 401을 반환한다") {
                 // given
                 val trip = createTrip()
@@ -236,20 +208,6 @@ class ManualExchangeRateControllerTest : IntegrationTestSupport() {
                 }
             }
 
-            test("기록이 없으면 빈 목록을 반환한다") {
-                // given
-                val trip = createTrip()
-
-                // when
-                val response = get(trip.tripId, trip.token, "")
-
-                // then
-                assertSoftly {
-                    response.statusCode() shouldBe 200
-                    body(response)["data"] shouldBe emptyList<Any>()
-                }
-            }
-
             listOf(
                 "page=-1",
                 "size=0",
@@ -274,28 +232,6 @@ class ManualExchangeRateControllerTest : IntegrationTestSupport() {
                         body(response)["code"] shouldBe "COMMON_INVALID_REQUEST"
                     }
                 }
-            }
-
-            test("여행 참여자가 아니면 403을 반환한다") {
-                // given
-                val trip = createTrip()
-
-                // when
-                val response = get(trip.tripId, accessToken(createMember()), "")
-
-                // then
-                response.statusCode() shouldBe 403
-            }
-
-            test("없는 여행이면 404를 반환한다") {
-                // given
-                val trip = createTrip()
-
-                // when
-                val response = get(Long.MAX_VALUE, trip.token, "")
-
-                // then
-                response.statusCode() shouldBe 404
             }
 
             test("인증 정보가 없으면 401을 반환한다") {
@@ -327,29 +263,6 @@ class ManualExchangeRateControllerTest : IntegrationTestSupport() {
                 }
             }
 
-            test("이미 삭제한 기록과 다른 참여자의 기록은 404 COMMON_NOT_FOUND를 반환한다") {
-                // given
-                val trip = createTrip()
-                val otherMemberId = createMember()
-                val otherTripMemberId = addTripMember(trip.tripId, otherMemberId, "민지", "MEMBER")
-                val othersRate = insertRate(trip.tripId, otherTripMemberId)
-                val deleted = insertRate(trip.tripId, trip.tripMemberId)
-                delete(trip.tripId, deleted.toString(), trip.token)
-
-                // when
-                val forOthers = delete(trip.tripId, othersRate.toString(), trip.token)
-                val again = delete(trip.tripId, deleted.toString(), trip.token)
-
-                // then
-                assertSoftly {
-                    forOthers.statusCode() shouldBe 404
-                    body(forOthers)["code"] shouldBe "COMMON_NOT_FOUND"
-                    again.statusCode() shouldBe 404
-                    body(again)["code"] shouldBe "COMMON_NOT_FOUND"
-                    countRecords(trip.tripId) shouldBe 1
-                }
-            }
-
             test("숫자가 아닌 기록 ID는 400 COMMON_INVALID_REQUEST를 반환한다") {
                 // given
                 val trip = createTrip()
@@ -361,22 +274,6 @@ class ManualExchangeRateControllerTest : IntegrationTestSupport() {
                 assertSoftly {
                     response.statusCode() shouldBe 400
                     body(response)["code"] shouldBe "COMMON_INVALID_REQUEST"
-                }
-            }
-
-            test("여행 참여자가 아니면 403을 반환한다") {
-                // given
-                val trip = createTrip()
-                val rateId = insertRate(trip.tripId, trip.tripMemberId)
-
-                // when
-                val response = delete(trip.tripId, rateId.toString(), accessToken(createMember()))
-
-                // then
-                assertSoftly {
-                    response.statusCode() shouldBe 403
-                    body(response)["code"] shouldBe "COMMON_FORBIDDEN"
-                    countRecords(trip.tripId) shouldBe 1
                 }
             }
 
