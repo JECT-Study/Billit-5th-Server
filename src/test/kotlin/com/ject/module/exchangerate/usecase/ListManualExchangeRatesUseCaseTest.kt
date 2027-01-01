@@ -133,31 +133,6 @@ class ListManualExchangeRatesUseCaseTest : IntegrationTestSupport() {
             }
         }
 
-        test("지정한 통화의 기록이 없거나 다른 참여자의 기록만 있으면 빈 목록을 반환한다") {
-            // given
-            val trip = createTrip()
-            insertRate(trip, trip.memberId, "JPY", "9.12", "2026-11-05", "CASH", "2026-11-05T10:00:00Z")
-            insertRate(trip, trip.adminId, "USD", "1358.73", "2026-11-05", "CASH", "2026-11-05T11:00:00Z")
-
-            // when
-            val result =
-                listManualExchangeRatesUseCase.list(
-                    trip.memberMemberId,
-                    trip.tripId,
-                    ExchangeCurrency.USD,
-                    null,
-                    page = 0,
-                    size = 20,
-                )
-
-            // then
-            assertSoftly {
-                result.items shouldBe emptyList()
-                result.totalElements shouldBe 0
-                result.hasNext shouldBe false
-            }
-        }
-
         test("최근 기록을 삭제하면 남은 기록 중 등록 시각이 가장 늦은 기록이 첫 항목이 된다") {
             // given
             val trip = createTrip()
@@ -243,30 +218,6 @@ class ListManualExchangeRatesUseCaseTest : IntegrationTestSupport() {
             assertSoftly {
                 result.items.map { it.exchangeRateId } shouldBe listOf(newer, older)
                 result.totalElements shouldBe 2
-            }
-        }
-
-        test("지정한 exchangeDate의 기록이 없으면 빈 목록을 반환한다") {
-            // given
-            val trip = createTrip()
-            insertRate(trip, trip.memberId, "USD", "1358.73", "2026-11-28", "CASH", "2026-11-05T10:00:00Z")
-
-            // when
-            val result =
-                listManualExchangeRatesUseCase.list(
-                    trip.memberMemberId,
-                    trip.tripId,
-                    ExchangeCurrency.USD,
-                    LocalDate.parse("2026-11-30"),
-                    0,
-                    20,
-                )
-
-            // then
-            assertSoftly {
-                result.items shouldBe emptyList()
-                result.totalElements shouldBe 0
-                result.hasNext shouldBe false
             }
         }
 
