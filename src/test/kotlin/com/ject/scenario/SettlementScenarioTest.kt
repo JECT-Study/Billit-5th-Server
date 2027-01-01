@@ -50,8 +50,8 @@ class SettlementScenarioTest : IntegrationTestSupport() {
         test("각자 결제한 지출로 정산을 확정하면 보낼 사람과 금액이 정산서에 담기고, 수령인이 모두 확인하면 정산이 완료된다") {
             // given
             val trip = createConfirmedTrip()
-            val hotel = recordExpense(trip, trip.minji, "숙소", "90000.00", listOf(trip.minjiId, trip.jihunId, trip.seoyeonId))
-            val dinner = recordExpense(trip, trip.jihun, "저녁", "30000.00", listOf(trip.minjiId, trip.jihunId))
+            val hotel = recordExpense(trip, trip.minji, trip.minjiId, "숙소", "90000.00", listOf(trip.minjiId, trip.jihunId, trip.seoyeonId))
+            val dinner = recordExpense(trip, trip.jihun, trip.jihunId, "저녁", "30000.00", listOf(trip.minjiId, trip.jihunId))
 
             // when
             val settlement = confirmSettlement(trip, listOf(hotel, dinner))
@@ -81,41 +81,41 @@ class SettlementScenarioTest : IntegrationTestSupport() {
             }
         }
 
-        test("수정 중인 지출이 있으면 정산 준비를 통째로 거절하고, 준비에 담긴 지출은 취소하기 전까지 고치거나 지울 수 없다") {
+        test("수정 중인 지출이 있으면 정산 준비를 통째로 거절해 다른 지출도 잠그지 않는다") {
             // given
             val trip = createConfirmedTrip()
-            val hotel = recordExpense(trip, trip.minji, "숙소", "90000.00", listOf(trip.minjiId, trip.jihunId))
-            val dinner = recordExpense(trip, trip.minji, "저녁", "30000.00", listOf(trip.minjiId, trip.jihunId))
-            val hotelPath = "/api/v1/trips/${trip.id}/expenses/$hotel"
-            val dinnerPath = "/api/v1/trips/${trip.id}/expenses/$dinner"
-            val editing = data(send("POST", "$hotelPath/edit-lock", trip.minji)).text("lockToken")
+            val hotel = recordExpense(trip, trip.minji, trip.minjiId, "숙소", "90000.00", listOf(trip.minjiId, trip.jihunId))
+            val dinner = recordExpense(trip, trip.minji, trip.minjiId, "저녁", "30000.00", listOf(trip.minjiId, trip.jihunId))
+            send("POST", "/api/v1/trips/${trip.id}/expenses/$hotel/edit-lock", trip.minji).expect(201)
 
             // when
             val rejected = startPreparation(trip, listOf(hotel, dinner))
-            // 통째로 거절했다면 수정 중이 아니던 지출도 점유하지 않아 수정 잠금을 얻을 수 있습니다.
-            val otherExpenseLock = send("POST", "$dinnerPath/edit-lock", trip.minji)
-            send("DELETE", "$dinnerPath/edit-lock", trip.minji, lockToken = data(otherExpenseLock).text("lockToken")).expect(204)
-            send("DELETE", "$hotelPath/edit-lock", trip.minji, lockToken = editing).expect(204)
-
-            val started = startPreparation(trip, listOf(hotel, dinner))
-            val preparation = data(started)
-            val editDuringPreparation = send("POST", "$hotelPath/edit-lock", trip.minji)
-            val deleteDuringPreparation = send("DELETE", hotelPath, trip.minji)
-
-            val canceled =
-                send(
-                    "DELETE",
-                    "/api/v1/trips/${trip.id}/settlements/${preparation.text("settlementId")}/preparation",
-                    trip.minji,
-                    lockToken = preparation.text("lockToken"),
-                )
-            val deleteAfterCancel = send("DELETE", hotelPath, trip.minji)
+            // 통째로 거절했다면 수정 중이 아니던 지출은 점유되지 않아 수정 잠금을 얻을 수 있습니다.
+            val otherExpenseLock = send("POST", "/api/v1/trips/${trip.id}/expenses/$dinner/edit-lock", trip.minji)
 
             // then
             assertSoftly {
                 rejected.statusAndCode() shouldBe (409 to "SETTLEMENT_EXPENSE_UNAVAILABLE")
                 otherExpenseLock.statusCode() shouldBe 201
-                started.statusCode() shouldBe 201
+            }
+        }
+
+        test("정산 준비에 담긴 지출은 취소하기 전까지 고치거나 지울 수 없다") {
+            // given
+            val trip = createConfirmedTrip()
+            val hotel = recordExpense(trip, trip.minji, trip.minjiId, "숙소", "90000.00", listOf(trip.minjiId, trip.jihunId))
+            val hotelPath = "/api/v1/trips/${trip.id}/expenses/$hotel"
+            val preparation = data(startPreparation(trip, listOf(hotel)).expect(201))
+            val preparationPath = "/api/v1/trips/${trip.id}/settlements/${preparation.text("settlementId")}/preparation"
+
+            // when
+            val editDuringPreparation = send("POST", "$hotelPath/edit-lock", trip.minji)
+            val deleteDuringPreparation = send("DELETE", hotelPath, trip.minji)
+            val canceled = send("DELETE", preparationPath, trip.minji, lockToken = preparation.text("lockToken"))
+            val deleteAfterCancel = send("DELETE", hotelPath, trip.minji)
+
+            // then
+            assertSoftly {
                 editDuringPreparation.statusAndCode() shouldBe (409 to "EXPENSE_SETTLEMENT_LOCKED")
                 deleteDuringPreparation.statusAndCode() shouldBe (409 to "EXPENSE_SETTLEMENT_LOCKED")
                 canceled.statusCode() shouldBe 204
@@ -126,8 +126,8 @@ class SettlementScenarioTest : IntegrationTestSupport() {
         test("송금인이 여행을 나가고 탈퇴해도 수령인의 정산 금액은 그대로이고 상대 이름만 바뀌며 수령을 확인할 수 있다") {
             // given
             val trip = createConfirmedTrip()
-            val hotel = recordExpense(trip, trip.minji, "숙소", "90000.00", listOf(trip.minjiId, trip.jihunId, trip.seoyeonId))
-            val dinner = recordExpense(trip, trip.jihun, "저녁", "30000.00", listOf(trip.minjiId, trip.jihunId))
+            val hotel = recordExpense(trip, trip.minji, trip.minjiId, "숙소", "90000.00", listOf(trip.minjiId, trip.jihunId, trip.seoyeonId))
+            val dinner = recordExpense(trip, trip.jihun, trip.jihunId, "저녁", "30000.00", listOf(trip.minjiId, trip.jihunId))
             val settlementId = confirmSettlement(trip, listOf(hotel, dinner)).text("settlementId")
             val statementPath = "/api/v1/me/settlement-statements/$settlementId"
             val before = data(get(statementPath, trip.minji))
@@ -199,15 +199,15 @@ class SettlementScenarioTest : IntegrationTestSupport() {
         )
     }
 
-    /** [token]의 회원이 직접 결제한 원화 지출을 [sharerIds]가 똑같이 나누어 부담하도록 등록합니다. */
+    /** [token]의 회원이 [payerId]를 결제자로, [sharerIds]가 똑같이 나누어 부담하는 원화 지출을 등록합니다. */
     private fun recordExpense(
         trip: Trip,
         token: String,
+        payerId: String,
         name: String,
         amount: String,
         sharerIds: List<String>,
     ): String {
-        val payerId = if (token == trip.minji) trip.minjiId else trip.jihunId
         val requestBody =
             jsonMapper.writeValueAsString(
                 mapOf(
